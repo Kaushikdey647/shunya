@@ -215,3 +215,36 @@ def test_alpaca_bars_coverage_refresh(timescale_dsn: str, monkeypatch: pytest.Mo
                 assert dict(cur.fetchall()) == {sid: True, sid_none: False}
         finally:
             conn.rollback()
+
+
+def test_alpaca_bar_upsert_and_action_factors(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real ingest SQL: bar upsert overwrites, action links to symbol, LATERAL prev-close factor; rolled back."""
+    import json
+
+    import psycopg
+
+    monkeypatch.setenv("DATABASE_URL", timescale_dsn)
+    from shunya.data.timescale import alpaca_ingest as ai
+    from shunya.data.timescale.dbutil import apply_migrations
+
+    apply_migrations()
+    with psycopg.connect(timescale_dsn) as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO symbols (ticker) VALUES ('__SHY_ACT__') RETURNING id")
+                sid = cur.fetchone()[0]
+                bar = lambda d, c: (sid, d, "sip", c, c, c, c, 100, c, 5)  # noqa: E731
+                cur.executemany(ai.UPSERT_BARS_SQL, [bar("2099-02-02", 99.0), bar("2099-02-03", 100.0)])
+                cur.executemany(ai.UPSERT_BARS_SQL, [bar("2099-02-03", 101.0)])  # late correction
+                cur.execute("SELECT count(*), max(close) FROM alpaca_bars_daily WHERE symbol_id = %s", (sid,))
+                assert cur.fetchone() == (2, 101.0)
+                act = ("00000000-0000-0000-0000-0000000000aa", "cash_dividend", "__SHY_ACT__", "__SHY_ACT__", None,
+                       "2099-02-03", None, None, None, None, None, 1.0, False, json.dumps({}))
+                cur.executemany(ai.UPSERT_ACTION_SQL, [act])
+                assert ai.recompute_factors(cur, ai.date(2099, 2, 1), ai.date(2099, 2, 28)) >= 1
+                cur.execute(
+                    "SELECT symbol_id, price_factor FROM alpaca_corporate_actions WHERE id = %s", (act[0],)
+                )
+                assert cur.fetchone() == (sid, pytest.approx(1 - 1.0 / 99.0))
+        finally:
+            conn.rollback()

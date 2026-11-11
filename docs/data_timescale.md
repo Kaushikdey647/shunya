@@ -38,7 +38,7 @@ Do not commit secrets; use compose defaults locally or your own credentials.
    `SHUNYA_SEC_USER_AGENT="Shunya research you@example.com" shunya-timescale sync-reference`
 
    - Loads SEC `company_tickers.json` (ticker → 10-digit CIK) into `symbols` / `sec_companies`.
-   - Sets the indexed `symbols.is_alpaca_tradable` from Alpaca `/v2/assets` (active, tradable US equities; needs `APCA_*`).
+   - Sets the indexed `symbols.is_alpaca_tradable` from Alpaca `/v2/assets` (active, tradable US equities; needs `APCA_*`). Inactive (delisted) assets are added as `active=false` rows with `alpaca_asset_id`, so their history stays joinable. A ticker that already has a row keeps it (reused tickers are not split yet).
    - Fetches `data.sec.gov/submissions/CIK##########.json` only for CIKs not fetched yet. It writes `sic_codes(sic, description, owner_org)` and the company profile; `filings` is ignored. The run is throttled to SEC's 10 req/s.
    - View `symbol_reference` gives one row per symbol: sector = `owner_org`, industry = SIC description.
    - Backtests, universes, `ingest-ohlcv --symbols-from-db` and live deploys use tradable symbols only. They never call SEC or Alpaca at run time.
@@ -55,6 +55,14 @@ Do not commit secrets; use compose defaults locally or your own credentials.
    - Adjusted series are built at read time by `shunya.data.adjustments.adjust_bars` (modes `raw` / `split` / `all`). A bar is scaled by the product of the factors of later actions, so the latest close is never scaled and stored history never goes stale.
    - `market_sessions`: Alpaca calendar. `symbol_data_coverage`: first/last session, bar count and calendar gaps per symbol and feed.
    - `SELECT refresh_symbol_data_coverage('sip')` recomputes coverage and sets `symbols.has_alpaca_data`.
+
+   **Alpaca ingest** (`shunya/data/timescale/alpaca_ingest.py`; needs `APCA_*` keys):
+
+   - `shunya-timescale ingest-bars (--symbols "AAPL MSFT" | --scope tradable|data|all) --start 2016-01-01 --end 2026-11-10 [--feed sip|iex]`: syncs the calendar, then fetches raw SIP daily bars in chunks of 100 symbols and upserts them (idempotent). Then ingests corporate actions and recomputes factors (`--skip-corporate-actions` to skip), and refreshes coverage and `has_alpaca_data`.
+     - `--scope all` also probes delisted symbols. Symbols that return no bars are reported as `empty` in the JSON summary, not as errors.
+     - The request end is clamped to 16 minutes ago. Bars of sessions not yet closed past that delay are dropped.
+   - `shunya-timescale ingest-corporate-actions --start --end`: actions in 90-day windows, linked to `symbols` by ticker. Run it after the bars, because cash-dividend factors need the raw prior close.
+   - `shunya-timescale update-daily [--sessions 5]`: the cron job. After the close it re-fetches the last N closed sessions for `is_alpaca_tradable` symbols, overwriting late corrections, then refreshes actions, factors and coverage. A new ticker needs one `ingest-bars` backfill first.
 
 3. Ingest OHLCV (Yahoo path, normalized the same way as `finTs` defaults):
 

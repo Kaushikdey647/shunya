@@ -15,6 +15,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, List, Mapping, Optional, Sequence
 
+from .alpaca_ingest import add_inactive_assets, alpaca_inactive_assets
+
 COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 # SEC fair-access limit is 10 requests/second.
@@ -292,8 +294,10 @@ def sync_reference(
             trading_client = build_trading_client(load_alpaca_settings_from_env())
         with conn.cursor() as cur:
             stats["alpaca_tradable"] = apply_alpaca_tradable(cur, alpaca_tradable_assets(trading_client))
+            # After the flag pass, which clears alpaca_asset_id on rows not in the active map.
+            stats["alpaca_inactive"] = add_inactive_assets(cur, alpaca_inactive_assets(trading_client))
         conn.commit()
-        log(f"alpaca tradable: {stats['alpaca_tradable']}")
+        log(f"alpaca tradable: {stats['alpaca_tradable']}, inactive added: {stats['alpaca_inactive']}")
 
     stats["submissions"] = 0
     stats["submissions_failed"] = 0

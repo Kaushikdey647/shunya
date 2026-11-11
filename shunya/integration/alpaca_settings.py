@@ -32,6 +32,7 @@ def _warn_alpaca_insecure_tls_once() -> None:
 if TYPE_CHECKING:
     from alpaca.data.enums import DataFeed
     from alpaca.data.historical import StockHistoricalDataClient
+    from alpaca.data.historical.corporate_actions import CorporateActionsClient
     from alpaca.data.live.stock import StockDataStream
     from alpaca.trading.client import TradingClient
     from alpaca.trading.stream import TradingStream
@@ -126,6 +127,15 @@ def build_stock_historical_data_client(settings: AlpacaRuntimeSettings) -> "Stoc
         secret_key=settings.secret_key,
         sandbox=settings.paper,
     )
+    _relax_alpaca_rest_tls_verify(client)
+    return client
+
+
+def build_corporate_actions_client(settings: AlpacaRuntimeSettings) -> "CorporateActionsClient":
+    """Construct an Alpaca corporate-actions client with the same TLS policy."""
+    from alpaca.data.historical.corporate_actions import CorporateActionsClient
+
+    client = CorporateActionsClient(api_key=settings.api_key_id, secret_key=settings.secret_key)
     _relax_alpaca_rest_tls_verify(client)
     return client
 

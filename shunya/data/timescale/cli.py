@@ -104,6 +104,82 @@ def cmd_sync_reference(args: argparse.Namespace) -> int:
     return 0
 
 
+def _alpaca_clients() -> tuple:
+    """``(trading, historical data, corporate actions)`` clients from env keys.
+
+    Market data is not served from the paper sandbox host, so the data client always uses live
+    data endpoints (paper keys work there).
+    """
+    from dataclasses import replace
+
+    from shunya.integration.alpaca_settings import (
+        build_corporate_actions_client,
+        build_stock_historical_data_client,
+        build_trading_client,
+        load_alpaca_settings_from_env,
+    )
+
+    st = load_alpaca_settings_from_env()
+    return (
+        build_trading_client(st),
+        build_stock_historical_data_client(replace(st, paper=False)),
+        build_corporate_actions_client(st),
+    )
+
+
+def cmd_ingest_bars(args: argparse.Namespace) -> int:
+    """Calendar, raw Alpaca daily bars and (unless skipped) corporate actions for a date range."""
+    import psycopg
+
+    from . import alpaca_ingest as ai
+
+    start, end = date.fromisoformat(args.start), date.fromisoformat(args.end)
+    trading, data, corp = _alpaca_clients()
+    with psycopg.connect(get_database_url()) as conn:
+        with conn.cursor() as cur:
+            ai.sync_calendar(cur, trading, start, end)
+            if args.symbols:
+                symbol_ids = ensure_symbols(cur, _parse_symbols(args.symbols))
+            else:
+                symbol_ids = ai.symbols_to_ingest(cur, args.scope, limit=args.db_limit, offset=int(args.db_offset or 0))
+        conn.commit()
+        stats = ai.ingest_bars(conn, data, symbol_ids, start, end, feed=args.feed)
+        if not args.skip_corporate_actions:
+            stats["corporate_actions"] = ai.ingest_corporate_actions(conn, corp, start, end, feed=args.feed)
+    stats["empty"] = len(stats["empty"])
+    print(json.dumps(stats))
+    return 0
+
+
+def cmd_ingest_corporate_actions(args: argparse.Namespace) -> int:
+    """Corporate actions for a date range, then factor recompute (run after bars)."""
+    import psycopg
+
+    from . import alpaca_ingest as ai
+
+    _, _, corp = _alpaca_clients()
+    with psycopg.connect(get_database_url()) as conn:
+        stats = ai.ingest_corporate_actions(
+            conn, corp, date.fromisoformat(args.start), date.fromisoformat(args.end), feed=args.feed
+        )
+    print(json.dumps(stats))
+    return 0
+
+
+def cmd_update_daily(args: argparse.Namespace) -> int:
+    """Cron job: heal the last N closed sessions for tradable symbols."""
+    import psycopg
+
+    from . import alpaca_ingest as ai
+
+    trading, data, corp = _alpaca_clients()
+    with psycopg.connect(get_database_url()) as conn:
+        stats = ai.update_daily(conn, trading, data, corp, sessions=args.sessions, feed=args.feed)
+    stats["empty"] = len(stats["empty"])
+    print(json.dumps(stats))
+    return 0
+
+
 def cmd_migrate(_: argparse.Namespace) -> int:
     """Apply packaged SQL migrations via :func:`apply_migrations`."""
     apply_migrations()
@@ -603,6 +679,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_ohlcv.add_argument("--bar-unit", default=None, help="Override BarUnit name e.g. DAYS")
     p_ohlcv.add_argument("--bar-step", type=int, default=1)
 
+    p_b = sub.add_parser(
+        "ingest-bars",
+        help="Alpaca raw daily bars + calendar + corporate actions into alpaca_bars_daily (needs APCA_* keys)",
+    )
+    b_sym = p_b.add_mutually_exclusive_group(required=True)
+    b_sym.add_argument("--symbols", default=None, help="Space or comma separated tickers")
+    b_sym.add_argument(
+        "--scope",
+        choices=["tradable", "data", "all"],
+        help="Symbols from the DB: tradable, has_alpaca_data, or all (probes delisted names for data too)",
+    )
+    p_b.add_argument("--start", required=True, help="YYYY-MM-DD (SIP history begins 2016)")
+    p_b.add_argument("--end", required=True, help="YYYY-MM-DD; clamped to 15 min before now, open sessions skipped")
+    p_b.add_argument("--feed", choices=["sip", "iex"], default="sip", help="iex only as a fallback")
+    p_b.add_argument("--skip-corporate-actions", action="store_true")
+    p_b.add_argument("--db-limit", type=int, default=None)
+    p_b.add_argument("--db-offset", type=int, default=0)
+
+    p_ca = sub.add_parser("ingest-corporate-actions", help="Alpaca corporate actions for a range; recompute factors")
+    p_ca.add_argument("--start", required=True)
+    p_ca.add_argument("--end", required=True)
+    p_ca.add_argument("--feed", choices=["sip", "iex"], default="sip", help="Feed whose raw closes feed cash-dividend factors")
+
+    p_u = sub.add_parser(
+        "update-daily",
+        help="Cron: after the close, re-fetch the last N closed sessions for tradable symbols (heals corrections)",
+    )
+    p_u.add_argument("--sessions", type=int, default=5)
+    p_u.add_argument("--feed", choices=["sip", "iex"], default="sip")
+
     p_f = sub.add_parser("ingest-fundamentals", help="Fetch fundamentals and upsert fundamentals_field_values")
     p_f.add_argument("--symbols", required=True)
     p_f.add_argument("--start", required=True)
@@ -661,6 +767,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_sync_reference(args)
     if args.cmd == "sync-index-memberships":
         return cmd_sync_index_memberships(args)
+    if args.cmd == "ingest-bars":
+        return cmd_ingest_bars(args)
+    if args.cmd == "ingest-corporate-actions":
+        return cmd_ingest_corporate_actions(args)
+    if args.cmd == "update-daily":
+        return cmd_update_daily(args)
     if args.cmd == "ingest-ohlcv":
         return cmd_ingest_ohlcv(args)
     if args.cmd == "ingest-fundamentals":

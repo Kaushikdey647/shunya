@@ -159,9 +159,18 @@ class _Sec:
 def test_sync_reference_order_and_failure_isolation() -> None:
     conn = _Conn(["0001045810", "0000000002"])
     sec = _Sec(fail={"0000000002"})
-    client = SimpleNamespace(get_all_assets=lambda req: [SimpleNamespace(symbol="NVDA", id="a1", tradable=True)])
+    from alpaca.trading.enums import AssetStatus
+
+    active = [SimpleNamespace(symbol="NVDA", id="a1", tradable=True)]
+    client = SimpleNamespace(get_all_assets=lambda req: active if req.status == AssetStatus.ACTIVE else [])
     stats = rs.sync_reference(conn, sec=sec, trading_client=client, log=lambda m: None)
-    assert stats == {"sec_tickers": 1, "alpaca_tradable": 1, "submissions": 1, "submissions_failed": 1}
+    assert stats == {
+        "sec_tickers": 1,
+        "alpaca_tradable": 1,
+        "alpaca_inactive": 0,
+        "submissions": 1,
+        "submissions_failed": 1,
+    }
     assert sec.fetched == ["0001045810", "0000000002"]
     # tickers pass, then the Alpaca flag, then per-CIK submissions
     first_update = conn.log.index("UPDATE:symbols")
