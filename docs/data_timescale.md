@@ -100,7 +100,7 @@ Use the DB-backed providers with the same contracts as Yahoo:
 ```python
 import os
 from shunya.data import finTs
-from shunya.data.timescale import TimescaleMarketDataProvider, TimescaleFundamentalDataProvider
+from shunya.data.timescale import TimescaleAlpacaProvider, TimescaleFundamentalDataProvider
 
 os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@localhost:5432/shunya"
 
@@ -108,12 +108,14 @@ fts = finTs(
     "2020-01-01",
     "2024-01-01",
     ["AAPL", "MSFT"],
-    market_data=TimescaleMarketDataProvider(),
+    market_data=TimescaleAlpacaProvider(),  # required: finTs has no implicit data source
     fundamental_data=TimescaleFundamentalDataProvider(),  # optional
 )
 ```
 
-Technicals (`SMA_*`, `RSI_*`, …) are still computed in memory from stored OHLCV, same as the live Yahoo path.
+`TimescaleAlpacaProvider` reads `alpaca_bars_daily` (daily only, `end` exclusive, feed `sip` by default) and adjusts at read time (`adjustment="all"|"split"|"raw"`). The panel is an **outer join on `market_sessions`**: a symbol without a bar on a session (halt, pre-listing, delisting) gets an all-NaN row, so no date is dropped for the rest of the universe. Rows with a partly non-finite OHLC or negative volume are also blanked to gaps. Columns are `Open High Low Close Volume VWAP TradeCount`, with Alpaca's real VWAP. It never filters by current tradability and never calls an external API.
+
+`finTs` keeps gap rows as NaN (`strict_ohlcv` rejects only partly-NaN rows). Technicals (`SMA_*`, `RSI_*`, …) are computed in memory from the stored OHLCV and are NaN where a window contains a gap. `FinStrat` skips non-finite names per date. `align_universe` is opt-in and still intersects dates.
 
 ## Tests
 

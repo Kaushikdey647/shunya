@@ -32,7 +32,6 @@ import ApiErrorAlert from './ApiErrorAlert'
 function initialAdvForIndexBacktest(): FinTsAdvancedState {
   const s = initialFinTsAdvancedState()
   s.marketDataProvider = 'timescale'
-  s.attachYf = false
   s.attachFund = false
   return s
 }
@@ -160,7 +159,6 @@ export default function BacktestConfigPanel({
       })
       applyFinTsAdvanced(fin_ts, finTsAdv)
       fin_ts.market_data_provider = 'timescale'
-      fin_ts.attach_yfinance_classifications = false
       fin_ts.attach_fundamentals = false
 
       let finstrat_override: FinStratConfig | undefined

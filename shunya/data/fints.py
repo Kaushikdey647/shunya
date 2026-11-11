@@ -4,19 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
 
-import requests
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
 from finta import TA
 
-from .providers import (
-    MarketDataProvider,
-    YFinanceMarketDataProvider,
-    env_yfinance_repair_default,
-    fetch_yfinance_classifications,
-)
+from .providers import MarketDataProvider
 from .fundamentals import (
     FinanceToolkitFundamentalDataProvider,
     FundamentalDailyDataProvider,
@@ -161,20 +155,22 @@ class ContextOhlcvTensorBundle:
 
 class finTs:
     """
-    Download OHLCV via a :class:`~shunya.data.providers.MarketDataProvider` (default: Yahoo)
-    and attach technical / stationary features.
+    Load OHLCV from a required :class:`~shunya.data.providers.MarketDataProvider`
+    (:class:`~shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider` for backtests) and attach technical / stationary features.
 
     ``bar_spec`` sets bar cadence for the provider (default: one trading day per bar); see
     :class:`~shunya.data.timeframes.BarSpec`.
 
-    **Strict loading (defaults on):** ``strict_provider_universe`` fails if any requested
-    ticker is missing from the provider frame; ``strict_ohlcv`` fails on non-finite core
-    OHLCV or index outside ``[start_date, end_date]``; ``strict_empty`` fails on an empty
+    **Gaps:** an all-NaN row for a symbol on a session is a gap (halt, pre-listing, delisting),
+    kept as NaN so every calendar date survives. **Strict loading (defaults on):**
+    ``strict_provider_universe`` fails if any requested ticker is missing from the provider
+    frame; ``strict_ohlcv`` fails on partially non-finite or invalid OHLCV rows (not on gap rows)
+    or index outside ``[start_date, end_date]``; ``strict_empty`` fails on an empty
     download when symbols were requested. See :func:`~shunya.data.validation.validate_core_ohlcv_coverage`.
 
     **Features:** ``feature_mode='full'`` adds rolling indicators (needs **≥200** bars
     per series for ``SMA_200`` unless ``require_history_bars`` is set lower). Use
-    ``feature_mode='ohlcv_only'`` for VWAP proxy + OHLCV only (e.g. short intraday samples).
+    ``feature_mode='ohlcv_only'`` for OHLCV + VWAP only (e.g. short intraday samples).
 
     Raw ``Open``, ``High``, ``Low``, ``Close``, and ``Volume`` are kept on the frame and
     are the first columns in :obj:`shunya.utils.indicators.STRATEGY_FEATURES` / ``IX_LIVE``
@@ -194,10 +190,8 @@ class finTs:
         start_date: Union[str, pd.Timestamp],
         end_date: Union[str, pd.Timestamp],
         ticker_list: Union[str, List[str]],
-        session: Optional[requests.Session] = None,
-        market_data: Optional[MarketDataProvider] = None,
+        market_data: MarketDataProvider,
         classifications: Optional[Mapping[str, Mapping[str, str]]] = None,
-        attach_yfinance_classifications: bool = True,
         fundamental_data: Optional[FundamentalDataProvider] = None,
         attach_fundamentals: bool = False,
         fundamental_fields: Optional[Sequence[str]] = None,
@@ -220,7 +214,6 @@ class finTs:
     ) -> None:
         self.start_date = start_date
         self.end_date = end_date
-        self.session = session
         if isinstance(ticker_list, str):
             self.ticker_list = [ticker_list]
         else:
@@ -253,11 +246,7 @@ class finTs:
         if self._require_history_bars_opt is not None and self._require_history_bars_opt < 1:
             raise ValueError("require_history_bars must be >= 1 when set")
 
-        provider = market_data or YFinanceMarketDataProvider(
-            session=session,
-            repair=env_yfinance_repair_default(),
-        )
-        raw = provider.download(
+        raw = market_data.download(
             self.ticker_list,
             self.start_date,
             self.end_date,
@@ -283,17 +272,11 @@ class finTs:
         class_map: Dict[str, Dict[str, str]] = {
             str(t): dict(v) for t, v in (classifications or {}).items()
         }
-        if attach_yfinance_classifications:
-            fetched = fetch_yfinance_classifications(self.ticker_list, session=session)
-            for t, fields in fetched.items():
-                merged = dict(class_map.get(t, {}))
-                merged.update(fields)
-                class_map[t] = merged
         self._attach_classifications(class_map)
         if attach_fundamentals:
-            provider = fundamental_data or FinanceToolkitFundamentalDataProvider()
+            fund_provider = fundamental_data or FinanceToolkitFundamentalDataProvider()
             self._attach_fundamentals(
-                provider,
+                fund_provider,
                 fields=fundamental_fields,
                 quarterly=fundamental_quarterly,
                 append_columns=False,
@@ -301,7 +284,7 @@ class finTs:
             )
             if attach_fundamentals_annual and fundamental_quarterly:
                 self._attach_fundamentals(
-                    provider,
+                    fund_provider,
                     fields=fundamental_annual_fields or fundamental_fields,
                     quarterly=False,
                     append_columns=True,
@@ -461,7 +444,7 @@ class finTs:
         if "VWAP" in out.columns:
             out["VWAP"] = pd.to_numeric(out["VWAP"], errors="coerce")
         else:
-            # Daily fallback when provider VWAP is unavailable.
+            # Only for providers that do not report VWAP; Alpaca bars carry the real one.
             out["VWAP"] = (out["High"] + out["Low"] + out["Close"]) / 3.0
 
         out["SMA_50"] = TA.SMA(out, 50)

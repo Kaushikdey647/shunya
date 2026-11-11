@@ -372,6 +372,8 @@ class AlpacaHistoricalMarketDataProvider:
                         "Low": float(b.low),
                         "Close": float(b.close),
                         "Volume": float(b.volume),
+                        "VWAP": float("nan") if b.vwap is None else float(b.vwap),
+                        "TradeCount": float("nan") if b.trade_count is None else float(b.trade_count),
                     }
                 )
                 idx.append(pd.Timestamp(b.timestamp))

@@ -37,7 +37,6 @@ export function defaultFinTsRequest(
     ...partial,
     bar_spec: undefined,
     market_data_provider: 'auto',
-    attach_yfinance_classifications: true,
     attach_fundamentals: false,
     feature_mode: 'full',
     require_history_bars: undefined,

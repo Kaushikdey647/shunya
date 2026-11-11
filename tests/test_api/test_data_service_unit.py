@@ -18,7 +18,7 @@ def test_compute_data_summary_with_stub(monkeypatch) -> None:
         start_date="2020-01-02",
         end_date="2020-01-06",
         ticker_list=tickers,
-        market_data_provider="yfinance",
+        market_data_provider="auto",
     )
     out = compute_data_summary(req)
     assert out.tickers == tickers

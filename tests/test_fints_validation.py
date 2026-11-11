@@ -221,7 +221,6 @@ def test_finTs_insufficient_history_full_features() -> None:
                     "MSFT": raw["MSFT"],
                 }
             ),
-            attach_yfinance_classifications=False,
             feature_mode="full",
         )
 
@@ -258,7 +257,6 @@ def test_align_report_includes_n_bars() -> None:
         "2024-01-10",
         ["AAPL", "MSFT"],
         market_data=_StubMulti({"AAPL": raw["AAPL"], "MSFT": raw["MSFT"]}),
-        attach_yfinance_classifications=False,
         feature_mode="ohlcv_only",
         require_history_bars=1,
     )
@@ -281,6 +279,5 @@ def test_strict_empty_raises() -> None:
             "2024-01-10",
             ["AAPL"],
             market_data=_Empty(),
-            attach_yfinance_classifications=False,
             feature_mode="ohlcv_only",
         )

@@ -89,7 +89,6 @@ def load_daily_fin_ts(
             end,
             sorted(set(tickers)),
             market_data=market_data,
-            attach_yfinance_classifications=False,
             strict_provider_universe=False,
             strict_ohlcv=False,
         )

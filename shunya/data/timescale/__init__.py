@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from .alpaca_provider import TimescaleAlpacaProvider
     from .market_provider import TimescaleMarketDataProvider
     from .fundamental_provider import TimescaleDailyFundamentalDataProvider, TimescaleFundamentalDataProvider
 
 __all__ = [
+    "TimescaleAlpacaProvider",
     "TimescaleMarketDataProvider",
     "TimescaleFundamentalDataProvider",
     "TimescaleDailyFundamentalDataProvider",
@@ -17,6 +19,10 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
+    if name == "TimescaleAlpacaProvider":
+        from .alpaca_provider import TimescaleAlpacaProvider
+
+        return TimescaleAlpacaProvider
     if name == "TimescaleMarketDataProvider":
         from .market_provider import TimescaleMarketDataProvider
 

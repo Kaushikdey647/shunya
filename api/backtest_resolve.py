@@ -139,7 +139,6 @@ def resolve_index_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
         update={
             "ticker_list": tickers,
             "market_data_provider": "timescale",
-            "attach_yfinance_classifications": False,
         }
     )
     return body.model_copy(

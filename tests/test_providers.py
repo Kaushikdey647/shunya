@@ -21,6 +21,8 @@ class _Bar:
     close: float
     volume: float
     timestamp: pd.Timestamp
+    vwap: float | None = None
+    trade_count: int | None = None
 
 
 class _BarSet:

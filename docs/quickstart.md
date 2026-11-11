@@ -23,9 +23,9 @@ Minimal simulation; deeper narrative in [Concepts](concepts/index.md) and [Signa
 
 ```python
 import jax.numpy as jnp
-from shunya import FinBT, FinStrat, finTs
+from shunya import FinBT, FinStrat, TimescaleAlpacaProvider, finTs
 
-fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"])
+fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"], market_data=TimescaleAlpacaProvider())
 
 def alpha(ctx) -> jnp.ndarray:
     signal = ctx.close / ctx.ts.mean(ctx.close, 50)

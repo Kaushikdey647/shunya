@@ -248,3 +248,52 @@ def test_alpaca_bar_upsert_and_action_factors(timescale_dsn: str, monkeypatch: p
                 assert cur.fetchone() == (sid, pytest.approx(1 - 1.0 / 99.0))
         finally:
             conn.rollback()
+
+
+def test_timescale_alpaca_provider_reads_gaps_and_adjusts(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provider SQL end to end: calendar outer join, split adjustment, no tradability filter; rolled back."""
+    import psycopg
+
+    monkeypatch.setenv("DATABASE_URL", timescale_dsn)
+    from shunya.data.timescale.alpaca_provider import (
+        _BARS_SQL, _CALENDAR_SQL, _EVENTS_SQL, _LAST_SESSION_SQL, assemble_panel,
+    )
+    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.data.adjustments import AdjustmentEvent
+    import pandas as pd
+
+    apply_migrations()
+    with psycopg.connect(timescale_dsn) as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO symbols (ticker, is_alpaca_tradable) VALUES ('__SHY_P__', false) RETURNING id")
+                sid = cur.fetchone()[0]  # delisted-style row: not tradable, must still be readable
+                for d in ("2098-03-02", "2098-03-03", "2098-03-04"):
+                    cur.execute(
+                        "INSERT INTO market_sessions VALUES (%s, %s::date + time '14:30', %s::date + time '21:00') ON CONFLICT DO NOTHING",
+                        (d, d, d),
+                    )
+                for d in ("2098-03-02", "2098-03-04"):  # 03-03 missing
+                    cur.execute(
+                        "INSERT INTO alpaca_bars_daily VALUES (%s, %s, 'sip', 100, 100, 100, 100, 1000, 100, 5)", (sid, d)
+                    )
+                cur.execute("SELECT refresh_symbol_data_coverage('sip', %s)", ([sid],))
+                cur.execute(
+                    "INSERT INTO alpaca_corporate_actions (id, action_type, symbol, symbol_id, ex_date, payload, price_factor, volume_factor) "
+                    "VALUES ('00000000-0000-0000-0000-0000000000bb', 'forward_split', '__SHY_P__', %s, '2098-03-04', '{}', 0.5, 2)",
+                    (sid,),
+                )
+                args = (["__SHY_P__"], "sip", "2098-03-01", "2098-03-10")
+                cur.execute(_BARS_SQL, args)
+                bars = pd.DataFrame(cur.fetchall(), columns=["ticker", "session_date", "Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"])
+                cur.execute(_EVENTS_SQL, (["__SHY_P__"], "2098-03-01"))
+                events = {t: [AdjustmentEvent(ex, a, float(pf), float(vf))] for t, ex, a, pf, vf in cur.fetchall()}
+                cur.execute(_LAST_SESSION_SQL, (["__SHY_P__"], "sip"))
+                last = dict(cur.fetchall())
+                cur.execute(_CALENDAR_SQL, ("2098-03-01", "2098-03-10"))
+                cal = pd.DatetimeIndex([r[0] for r in cur.fetchall()])
+            out = assemble_panel(bars, events, last, cal, ["__SHY_P__"])
+            assert len(out) == 3 and out["Close"].isna().sum() == 1
+            assert out.loc["2098-03-02", "Close"] == 50.0 and out.loc["2098-03-04", "Close"] == 100.0
+        finally:
+            conn.rollback()

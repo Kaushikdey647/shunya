@@ -29,10 +29,10 @@ Where `ctx` provides:
 ## Usage
 
 ```python
-from shunya import FinStrat, finTs
+from shunya import FinStrat, TimescaleAlpacaProvider, finTs
 from examples.alphas import sma_ratio_50
 
-fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"])
+fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"], market_data=TimescaleAlpacaProvider())
 fs = FinStrat(fts, sma_ratio_50, neutralization="market")
 ```
 

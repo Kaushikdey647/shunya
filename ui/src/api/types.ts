@@ -10,7 +10,7 @@ export type BarUnit =
 
 export type FeatureMode = 'full' | 'ohlcv_only'
 export type TradingAxisMode = 'observed' | 'canonical'
-export type MarketDataProvider = 'auto' | 'timescale' | 'yfinance'
+export type MarketDataProvider = 'auto' | 'timescale'
 export type DecayMode = 'ema' | 'linear'
 export type NanPolicy = 'strict' | 'zero_fill'
 export type TemporalMode = 'bar_step' | 'elapsed_trading_time'
@@ -29,7 +29,6 @@ export interface FinTsRequest {
   ticker_list: string[]
   bar_spec?: BarSpecModel | null
   market_data_provider?: MarketDataProvider
-  attach_yfinance_classifications?: boolean
   attach_fundamentals?: boolean
   feature_mode?: FeatureMode
   require_history_bars?: number | null

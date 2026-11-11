@@ -31,6 +31,7 @@ from .timeframes import (
 
 from .timescale.dbutil import apply_migrations, get_database_url
 from .timescale.fundamental_provider import TimescaleDailyFundamentalDataProvider, TimescaleFundamentalDataProvider
+from .timescale.alpaca_provider import TimescaleAlpacaProvider
 from .timescale.market_provider import TimescaleMarketDataProvider
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     "TiingoMarketDataProvider",
     "TimescaleDailyFundamentalDataProvider",
     "TimescaleFundamentalDataProvider",
+    "TimescaleAlpacaProvider",
     "TimescaleMarketDataProvider",
     "YFinanceMarketDataProvider",
     "apply_migrations",

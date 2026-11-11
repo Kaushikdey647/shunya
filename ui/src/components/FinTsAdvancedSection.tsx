@@ -95,7 +95,6 @@ export default function FinTsAdvancedSection({
                 data={[
                   { value: 'auto', label: 'auto' },
                   { value: 'timescale', label: 'timescale' },
-                  { value: 'yfinance', label: 'yfinance' },
                 ]}
                 value={a.marketDataProvider}
                 onChange={(v) =>
@@ -137,13 +136,6 @@ export default function FinTsAdvancedSection({
                 }))
               }
             />
-            {!timescaleOnly && (
-              <Checkbox
-                label="attach_yfinance_classifications"
-                checked={a.attachYf}
-                onChange={(e) => set((s) => ({ ...s, attachYf: e.currentTarget.checked }))}
-              />
-            )}
             {!timescaleOnly && (
               <Checkbox
                 label="attach_fundamentals"
