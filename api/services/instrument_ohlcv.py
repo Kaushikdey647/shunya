@@ -1,10 +1,8 @@
-"""Instrument OHLCV: Timescale-first with Alpaca live fallback and optional writeback."""
+"""Instrument OHLCV: stored Alpaca bars first, Alpaca live fallback (read-only)."""
 
 from __future__ import annotations
 
-import logging
 import os
-from dataclasses import dataclass
 
 import pandas as pd
 from fastapi import HTTPException
@@ -14,43 +12,16 @@ from api.schemas.models import (
     OhlcvBar,
     OhlcvProvenance,
 )
-from api.tunable_config import get_effective_tunables
-from shunya.data.market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.decision import MarketRouteDecision
 from shunya.data.market_data.errors import MarketRouteError
 from shunya.data.market_data.resolve import resolve_market_route
 from shunya.data.market_data.types import is_upstream_source_id
 from shunya.data.market_router import try_timescale_then_live_ohlcv
-from shunya.data.ohlcv_multindex import flatten_ohlcv_for_symbol as _flatten_ohlcv_for_symbol
 from shunya.data.timeframes import bar_spec_is_intraday, default_bar_index_policy
-from shunya.data.timescale.intervals import bar_spec_to_interval_key
 from shunya.data.timescale.ohlcv_window import interval_key_to_bar_spec, period_to_utc_bounds
-from shunya.data.timescale.ohlcv_writeback import replace_ohlcv_range_sync
-
-_log = logging.getLogger(__name__)
 
 MAX_OHLCV_ROWS = 5000
-
-
-@dataclass
-class PendingOhlcvWriteback:
-    """Router schedules :func:`replace_ohlcv_range_sync` after creating a deferred ingestion row."""
-
-    dsn: str
-    symbol: str
-    interval_key: str
-    source: str
-    start_inclusive: pd.Timestamp
-    end_exclusive: pd.Timestamp
-    ohlcv_df: pd.DataFrame
-
-
-@dataclass
-class InstrumentOhlcvResult:
-    """OHLCV HTTP response plus optional deferred Timescale writeback work."""
-    response: InstrumentOhlcvResponse
-    pending_deferred_writeback: PendingOhlcvWriteback | None = None
 
 
 def _validation_window(
@@ -134,17 +105,14 @@ def resolve_instrument_ohlcv_sync(
     interval: str,
     period: str,
     *,
-    defer_storage: bool = False,
     route: str = "auto",
-) -> InstrumentOhlcvResult:
-    """Resolve market route, fetch OHLCV, and optionally schedule Timescale writeback."""
+) -> InstrumentOhlcvResponse:
+    """Resolve the market route and return OHLCV from stored bars or a live Alpaca fetch."""
     bar_spec = interval_key_to_bar_spec(interval)
-    interval_key = bar_spec_to_interval_key(bar_spec)
     start_inclusive, end_exclusive = period_to_utc_bounds(period)
     policy = default_bar_index_policy()
     intraday = bar_spec_is_intraday(bar_spec)
     val_start, val_end = _validation_window(start_inclusive, end_exclusive, intraday=intraday)
-    cache_ttl_days = get_effective_tunables().market_data_cache_ttl_days
 
     mode = _normalize_instrument_route(route)
     ctx = MarketDataRouteContext(symbols=(symbol,), bar_spec=bar_spec, dataset="ohlcv", demo_relaxed=False)
@@ -158,24 +126,9 @@ def resolve_instrument_ohlcv_sync(
 
     dsn: str | None = None
     if os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL"):
-        try:
-            from shunya.data.timescale.dbutil import get_database_url
+        from shunya.data.timescale.dbutil import get_database_url
 
-            dsn = get_database_url()
-        except ValueError:
-            dsn = None
-
-    timescale_ok = False
-    if dsn is not None:
-        try:
-            import psycopg
-
-            with psycopg.connect(dsn, connect_timeout=5) as conn:
-                conn.execute("SELECT 1")
-            timescale_ok = True
-        except Exception as exc:  # noqa: BLE001
-            _log.info("timescale unavailable, using live fetch only: %s", exc)
-            timescale_ok = False
+        dsn = get_database_url()
 
     flat_df, outcome, read_path, upstream = try_timescale_then_live_ohlcv(
         symbol=symbol,
@@ -184,128 +137,22 @@ def resolve_instrument_ohlcv_sync(
         end_exclusive=end_exclusive,
         decision=decision,
         dsn=dsn,
-        timescale_ok=timescale_ok,
         val_start=val_start,
         val_end=val_end,
         intraday=intraday,
-        cache_ttl_days=int(max(1, round(cache_ttl_days))),
         bar_index_policy=policy,
     )
 
-    prov = _provenance_from(
-        read_path=read_path,
-        upstream_source_id=upstream,
-        decision=decision,
-        attempted=outcome.attempted,
-        partial_coverage=outcome.partial_coverage,
+    return InstrumentOhlcvResponse(
+        symbol=symbol,
+        interval=interval,
+        period=period,
+        bars=_dataframe_to_bars(flat_df, max_rows=MAX_OHLCV_ROWS),
+        provenance=_provenance_from(
+            read_path=read_path,
+            upstream_source_id=upstream,
+            decision=decision,
+            attempted=outcome.attempted,
+            partial_coverage=outcome.partial_coverage,
+        ),
     )
-
-    if flat_df is None or flat_df.empty:
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=[],
-                provenance=prov,
-                storage_status="none",
-                storage_error=None,
-                storage_job_id=None,
-                storage_skipped=not timescale_ok,
-            )
-        )
-
-    bars = _dataframe_to_bars(flat_df, max_rows=MAX_OHLCV_ROWS)
-    write_source = outcome.satisfied_source or upstream
-
-    if read_path == "timescale":
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=bars,
-                provenance=prov,
-                storage_status="none",
-                storage_error=None,
-                storage_job_id=None,
-                storage_skipped=False,
-            )
-        )
-
-    if not timescale_ok or dsn is None:
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=bars,
-                provenance=prov,
-                storage_status="none",
-                storage_error=None,
-                storage_job_id=None,
-                storage_skipped=True,
-            )
-        )
-
-    if defer_storage:
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=bars,
-                provenance=prov,
-                storage_status="deferred",
-                storage_error=None,
-                storage_job_id=None,
-                storage_skipped=False,
-            ),
-            pending_deferred_writeback=PendingOhlcvWriteback(
-                dsn=dsn,
-                symbol=symbol,
-                interval_key=interval_key,
-                source=write_source,
-                start_inclusive=start_inclusive,
-                end_exclusive=end_exclusive,
-                ohlcv_df=flat_df.copy(),
-            ),
-        )
-
-    try:
-        replace_ohlcv_range_sync(
-            dsn,
-            symbol=symbol,
-            interval_key=interval_key,
-            source=write_source,
-            start_inclusive=start_inclusive,
-            end_exclusive=end_exclusive,
-            ohlcv_df=flat_df,
-        )
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=bars,
-                provenance=prov,
-                storage_status="ok",
-                storage_error=None,
-                storage_job_id=None,
-                storage_skipped=False,
-            )
-        )
-    except Exception as exc:  # noqa: BLE001
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=symbol,
-                interval=interval,
-                period=period,
-                bars=bars,
-                provenance=prov,
-                storage_status="failed",
-                storage_error=str(exc)[:2048],
-                storage_job_id=None,
-                storage_skipped=False,
-            )
-        )

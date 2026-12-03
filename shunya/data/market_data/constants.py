@@ -1,8 +1,4 @@
-"""Single source of truth for Alpaca-ingested rows stored in ``ohlcv_bars.source``.
-
-Classification rows, fundamentals EAV, and other tables may use different ``source`` values;
-do not reuse this constant for those unless intentionally aligned.
-"""
+"""Stored Alpaca bar feed (``alpaca_bars_daily.feed``) and its mapping from routing upstream ids."""
 
 from __future__ import annotations
 
@@ -11,16 +7,20 @@ from typing import Final, Literal
 
 STORED_OHLCV_DEFAULT_UPSTREAM_ID: Final[Literal["alpaca_sip"]] = "alpaca_sip"
 
+_STORED_FEEDS: Final[tuple[str, ...]] = ("sip", "iex")
 
-_STORED_SOURCES: Final[tuple[str, ...]] = ("alpaca_iex", "alpaca_sip", "alpaca_delayed_sip")
 
+def stored_bar_feed() -> str:
+    """``alpaca_bars_daily.feed`` that Timescale-backed finTs / backtests / dashboards read.
 
-def stored_daily_ohlcv_source() -> str:
-    """``ohlcv_bars.source`` that Timescale-backed finTs / backtests read.
-
-    ``SHUNYA_STORED_OHLCV_SOURCE`` (default ``alpaca_sip``).
+    ``SHUNYA_STORED_BAR_FEED`` (default ``sip``; ``iex`` only if that is what was ingested).
     """
-    raw = (os.environ.get("SHUNYA_STORED_OHLCV_SOURCE") or STORED_OHLCV_DEFAULT_UPSTREAM_ID).strip().lower()
-    if raw not in _STORED_SOURCES:
-        raise ValueError(f"SHUNYA_STORED_OHLCV_SOURCE must be one of {_STORED_SOURCES}, got {raw!r}")
+    raw = (os.environ.get("SHUNYA_STORED_BAR_FEED") or "sip").strip().lower()
+    if raw not in _STORED_FEEDS:
+        raise ValueError(f"SHUNYA_STORED_BAR_FEED must be one of {_STORED_FEEDS}, got {raw!r}")
     return raw
+
+
+def upstream_to_feed(upstream: str) -> str:
+    """Routing upstream id (``alpaca_sip`` / ``alpaca_iex`` / ``alpaca_delayed_sip``) → stored feed."""
+    return "iex" if upstream == "alpaca_iex" else "sip"

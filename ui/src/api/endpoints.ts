@@ -382,14 +382,12 @@ export async function postDataSummary(
 }
 
 export async function getDataDashboard(params: {
-  interval?: string
-  source?: string
+  feed?: 'sip' | 'iex'
   bucket?: DashboardBucketParam
   max_buckets?: number
 }): Promise<DataDashboardResponse> {
   const sp = new URLSearchParams()
-  if (params.interval != null) sp.set('interval', params.interval)
-  if (params.source != null) sp.set('source', params.source)
+  if (params.feed != null) sp.set('feed', params.feed)
   if (params.bucket != null) sp.set('bucket', params.bucket)
   if (params.max_buckets != null) sp.set('max_buckets', String(params.max_buckets))
   const q = sp.toString()

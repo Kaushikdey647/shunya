@@ -40,7 +40,7 @@ def _backtest_fin_ts_auto_fundamentals(body: BacktestCreate, source_code: str | 
     if _FUN_IN_ALPHA_SOURCE.search(source_code) is None:
         return body
     ft = body.fin_ts
-    if ft.attach_fundamentals or ft.attach_fundamentals_daily or ft.attach_fundamentals_annual:
+    if ft.attach_fundamentals or ft.attach_fundamentals_annual:
         return body
     return body.model_copy(
         update={"fin_ts": ft.model_copy(update={"attach_fundamentals": True})}
@@ -80,21 +80,32 @@ def _benchmark_equity_curve_records(
     return equity_curve_to_records(out_df)
 
 
+def _ticker_benchmark_close(bench_ticker: str, fin_ts_request_dict: dict[str, Any]) -> pd.Series:
+    """Close series of an explicit benchmark ticker through the same provider routing as the strategy."""
+    req = FinTsRequest.model_validate({**fin_ts_request_dict, "ticker_list": [bench_ticker]})
+    df = build_fin_ts(req).df
+    if df.empty or "Close" not in df.columns:
+        return pd.Series(dtype=float)
+    if isinstance(df.index, pd.MultiIndex):
+        return df.xs(bench_ticker, level=0)["Close"].astype(float).sort_index()
+    return df["Close"].astype(float).sort_index()
+
+
+def _universe_benchmark_close(fin_ts: FinTsRequest) -> tuple[pd.Series, dict[str, Any]]:
+    """Cap-weighted total-return level of the backtest's own members (stored bars + SEC shares)."""
+    from shunya.data.timescale.benchmark import cap_weighted_benchmark
+
+    return cap_weighted_benchmark(list(fin_ts.ticker_list), fin_ts.start_date, fin_ts.end_date)
+
+
 def _benchmark_block(
-    bench_ticker: str,
-    fin_ts_request_dict: dict[str, Any],
+    bench_close: pd.Series,
     strategy_equity: pd.DataFrame,
 ) -> dict[str, Any]:
     """Build benchmark correlation and optional buy-and-hold equity curve vs strategy bars."""
-    req = FinTsRequest.model_validate({**fin_ts_request_dict, "ticker_list": [bench_ticker]})
-    bfts = build_fin_ts(req)
-    df = bfts.df
-    if df.empty or "Close" not in df.columns:
+    bench_close = bench_close.dropna()
+    if bench_close.empty:
         return {"error": "empty_benchmark_panel"}
-    if isinstance(df.index, pd.MultiIndex):
-        bench_close = df.xs(bench_ticker, level=0)["Close"].astype(float).sort_index()
-    else:
-        bench_close = df["Close"].astype(float).sort_index()
     br = bench_close.pct_change().dropna().replace([np.inf, -np.inf], np.nan).dropna()
     if strategy_equity.empty or "Equity" not in strategy_equity.columns:
         return {"error": "no_strategy_equity"}
@@ -117,7 +128,6 @@ def _benchmark_block(
     curve = _benchmark_equity_curve_records(strategy_equity, bench_close)
 
     out: dict[str, Any] = {
-        "ticker": bench_ticker,
         "correlation": cor,
         "n_overlap": int(len(joined)),
         "benchmark_total_return_pct": bench_tr_pct,
@@ -125,6 +135,21 @@ def _benchmark_block(
     if curve:
         out["benchmark_equity_curve"] = curve
     return out
+
+
+def _benchmark_result(body: BacktestCreate, strategy_equity: pd.DataFrame) -> dict[str, Any]:
+    """Explicit ``benchmark_ticker`` when set, else the cap-weighted universe benchmark."""
+    if body.benchmark_ticker:
+        close = _ticker_benchmark_close(body.benchmark_ticker, body.fin_ts.model_dump(mode="json"))
+        meta: dict[str, Any] = {"kind": "ticker", "ticker": body.benchmark_ticker, "label": body.benchmark_ticker}
+    else:
+        close, stats = _universe_benchmark_close(body.fin_ts)
+        meta = {
+            "kind": "cap_weighted_universe",
+            "label": f"Cap-weighted universe ({stats.get('n_members_with_shares', 0)}/{stats.get('n_members', 0)} with shares)",
+            "coverage": stats,
+        }
+    return {**meta, **_benchmark_block(close, strategy_equity)}
 
 
 def run_backtest_job(
@@ -155,15 +180,10 @@ def run_backtest_job(
         max_exposure_history=tun.max_exposure_history_points,
         max_trade_events=tun.max_trade_events,
     )
-    if body.benchmark_ticker:
-        try:
-            serialized["benchmark"] = _benchmark_block(
-                body.benchmark_ticker,
-                body.fin_ts.model_dump(mode="json"),
-                out["equity_curve"],
-            )
-        except Exception as exc:  # noqa: BLE001
-            serialized["benchmark"] = {"error": str(exc)}
+    try:
+        serialized["benchmark"] = _benchmark_result(body, out["equity_curve"])
+    except Exception as exc:  # noqa: BLE001
+        serialized["benchmark"] = {"error": str(exc)}
     summary = result_summary_from_metrics(serialized["metrics"])
     return serialized, summary
 

@@ -32,8 +32,6 @@ const FIELD_LABELS: Record<AppRuntimeTunableKey, string> = {
   max_group_exposure_history_points: 'Max group exposure history points',
   max_exposure_history_points: 'Max exposure history points',
   max_trade_events: 'Max trade events',
-  index_ohlcv_backfill_batch_size: 'Index OHLCV backfill batch size',
-  market_data_cache_ttl_days: 'Market data cache TTL (days)',
   ollama_timeout_seconds: 'Ollama timeout (s)',
   ollama_model: 'Ollama model id',
 }

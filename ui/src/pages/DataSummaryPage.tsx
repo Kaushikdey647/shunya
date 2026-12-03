@@ -40,22 +40,6 @@ import type {
 import ApiErrorAlert from '../components/ApiErrorAlert'
 import PageScaffold from '../components/PageScaffold'
 
-const INTERVAL_OPTIONS = [
-  '1m',
-  '2m',
-  '5m',
-  '15m',
-  '30m',
-  '60m',
-  '90m',
-  '1h',
-  '1d',
-  '5d',
-  '1wk',
-  '1mo',
-  '3mo',
-] as const
-
 const BUCKET_OPTIONS: DashboardBucketParam[] = ['auto', 'day', 'week', 'month']
 
 const MISSING_PIE_TOP_N = 10
@@ -105,7 +89,6 @@ function collapseClassificationCounts(
 export default function DataSummaryPage() {
   const theme = useMantineTheme()
   const { colorScheme } = useMantineColorScheme()
-  const [interval, setInterval] = useState('1d')
   const [bucket, setBucket] = useState<DashboardBucketParam>('auto')
 
   const chartMuted =
@@ -153,8 +136,8 @@ export default function DataSummaryPage() {
   )
 
   const query = useQuery({
-    queryKey: ['dataDashboard', interval, bucket],
-    queryFn: () => getDataDashboard({ interval, bucket }),
+    queryKey: ['dataDashboard', bucket],
+    queryFn: () => getDataDashboard({ bucket }),
   })
 
   const data = query.data
@@ -222,19 +205,12 @@ export default function DataSummaryPage() {
       <Stack gap="xs">
         <Title order={1}>Data integrity & analytics</Title>
         <Text c="dimmed" size="sm">
-          Coverage across the database reference window (global span for this interval and source),
+          Daily-bar coverage across the database reference window (global span for the stored feed),
           plus risk versus log total return from stored closes. Refresh pulls the latest Timescale snapshot.
         </Text>
       </Stack>
 
       <Group align="flex-end" wrap="wrap">
-        <Select
-          label="Interval"
-          value={interval}
-          onChange={(v) => v && setInterval(v)}
-          data={INTERVAL_OPTIONS.map((iv) => ({ value: iv, label: iv }))}
-          w={120}
-        />
         <Select
           label="Coverage buckets"
           value={bucket}

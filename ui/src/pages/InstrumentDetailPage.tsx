@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -222,16 +221,6 @@ export default function InstrumentDetailPage() {
           )}
           <ApiErrorAlert error={ohlcv.error} />
           <ApiErrorAlert error={newsQuery.error} />
-          {ohlcv.data?.storage_error && (
-            <Alert color="red" variant="light">
-              {ohlcv.data.storage_error}
-            </Alert>
-          )}
-          {ohlcv.data?.storage_status === 'deferred' && ohlcv.data.storage_job_id != null && (
-            <Text c="dimmed" size="sm">
-              Database sync queued (job {ohlcv.data.storage_job_id}).
-            </Text>
-          )}
           {ohlcv.data && ohlcv.data.bars.length === 0 && !ohlcv.isLoading && (
             <Text c="dimmed" size="sm">
               No bars returned for this range.

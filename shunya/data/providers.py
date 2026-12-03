@@ -116,8 +116,7 @@ class AlpacaHistoricalMarketDataProvider:
     data may differ by symbol universe; handle API errors at call time.
     """
 
-    # TODO(market-data-router): Drive bar_feed_upstream / _data_feed from capability registry;
-    # persist matching SourceId on ohlcv_bars.source (no drift vs router).
+    # TODO(market-data-router): Drive bar_feed_upstream / _data_feed from capability registry.
 
     def __init__(
         self,

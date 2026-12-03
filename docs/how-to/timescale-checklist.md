@@ -25,10 +25,10 @@ Use this checklist alongside the full guide [Local Timescale](../data_timescale.
 
    If you use **Docker Compose** for the **API** service, migrations normally run automatically when the **`bootstrap`** and **`api`** containers start (**`RUN_MIGRATIONS=1`** on **`api`** in [docker-compose.yml](https://github.com/Kaushikdey647/shunya/blob/main/docker-compose.yml)). Use the commands above when running **`shunya-timescale`** from the host against **`localhost:5432`**, or after disabling auto-migrate.
 
-4. **Ingest OHLCV** (Alpaca; requires `APCA_*` keys):
+4. **Ingest daily bars** (Alpaca; requires `APCA_*` keys):
 
    ```bash
-   shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01 --source alpaca_sip
+   shunya-timescale ingest-bars --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01 --feed sip
    ```
 
 5. **Optional — SEC fundamentals** (`SHUNYA_SEC_USER_AGENT`; after `sync-reference`):
@@ -53,4 +53,4 @@ Pass **`--database-url ...`** to `shunya-timescale` subcommands if you do not wa
 
 ## Read panels from Timescale in code
 
-See the example in [Local Timescale](../data_timescale.md#reading-in-fints) using `TimescaleMarketDataProvider` and optional `TimescaleFundamentalDataProvider`.
+See the example in [Local Timescale](../data_timescale.md#reading-in-fints) using `TimescaleAlpacaProvider` and optional `SecCompanyfactsFundamentalProvider`.

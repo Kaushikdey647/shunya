@@ -55,7 +55,7 @@ export default function BacktestConfigPanel({
   const [universeMode, setUniverseMode] = useState<'index' | 'saved'>('index')
   const [indexCode, setIndexCode] = useState('')
   const [savedUniverseId, setSavedUniverseId] = useState('')
-  const [savedBenchmark, setSavedBenchmark] = useState('SPY')
+  const [savedBenchmark, setSavedBenchmark] = useState('')
   const [includeTestInResults, setIncludeTestInResults] = useState(false)
   const [omitMembersMissingOhlcv, setOmitMembersMissingOhlcv] = useState(true)
   const [omitUniverseMembersMissingOhlcv, setOmitUniverseMembersMissingOhlcv] = useState(true)
@@ -99,12 +99,6 @@ export default function BacktestConfigPanel({
       setIndexCode('')
     }
   }, [indexCode, indicesWithMembers])
-
-  const selectedBenchmark = useMemo(() => {
-    if (!indexCode || !indicesQ.data) return null
-    const row = indicesQ.data.find((x) => x.code === indexCode)
-    return row?.benchmark_ticker ?? null
-  }, [indexCode, indicesQ.data])
 
   const indexSelectData = useMemo(() => {
     const placeholder =
@@ -193,12 +187,11 @@ export default function BacktestConfigPanel({
         })
       }
       if (!savedUniverseId.trim()) throw new Error('Select a saved universe.')
-      const bench = (savedBenchmark || 'SPY').trim()
-      if (!bench) throw new Error('Benchmark ticker is required for saved universes.')
+      const bench = savedBenchmark.trim()
       return enqueueBacktest({
         alpha_id: aid,
         universe_id: savedUniverseId.trim(),
-        benchmark_ticker: bench,
+        benchmark_ticker: bench || null,
         fin_ts,
         finstrat_override,
         finbt,
@@ -257,14 +250,14 @@ export default function BacktestConfigPanel({
                 disabled={universesQ.isLoading || !universesWithMembers.length}
               />
               <TextInput
-                label="Benchmark ticker (e.g. SPY, ^GSPC)"
-                description="Required for performance comparison; must have OHLCV in Timescale for the simulation window."
+                label="Benchmark ticker (optional, e.g. SPY)"
+                description="Leave empty for the cap-weighted total return of the universe members. A ticker must have daily bars in Timescale for the simulation window."
                 value={savedBenchmark}
                 onChange={(e) => setSavedBenchmark(e.currentTarget.value)}
                 ff="monospace"
               />
               <Checkbox
-                label="Skip universe members with no OHLCV in the simulation window (benchmark must still have data)"
+                label="Skip universe members with no OHLCV in the simulation window"
                 checked={omitUniverseMembersMissingOhlcv}
                 onChange={(e) => setOmitUniverseMembersMissingOhlcv(e.currentTarget.checked)}
               />
@@ -279,18 +272,13 @@ export default function BacktestConfigPanel({
               <Text size="sm" c="dimmed">
                 Timescale has index catalog rows but no{' '}
                 <Code>symbol_index_membership</Code> data. From the repo:{' '}
-                <Code>shunya-timescale sync-index-memberships</Code> (or run{' '}
-                <Code>shunya-timescale ingest-ohlcv</Code> (Alpaca)
-                ), then refresh this page.
+                <Code>shunya-timescale sync-index-memberships</Code>, then refresh this page.
               </Text>
             )}
 
-          {universeMode === 'index' && selectedBenchmark && (
+          {universeMode === 'index' && indexCode && (
             <Text size="sm" c="dimmed">
-              Benchmark index (raw ticker):{' '}
-              <Text span ff="monospace">
-                {selectedBenchmark}
-              </Text>
+              Benchmark: cap-weighted total return of the index members (SEC shares × close).
             </Text>
           )}
 
@@ -321,7 +309,7 @@ export default function BacktestConfigPanel({
           />
 
           <Checkbox
-            label="Skip index members with no OHLCV in the simulation window (benchmark ticker must still have data in Timescale)"
+            label="Skip index members with no OHLCV in the simulation window"
             checked={omitMembersMissingOhlcv}
             onChange={(e) => setOmitMembersMissingOhlcv(e.currentTarget.checked)}
             disabled={universeMode !== 'index'}

@@ -34,7 +34,7 @@ _ALPHA_DESCRIPTIONS: dict[str, str] = {
     "breakout_20": "20-bar momentum via delayed-close ratio.",
     "sma20_deviation_rank": "Inverted cross-sectional rank of close − SMA(20), scaled to ~[−1, 1].",
     "sma20_deviation_zscore": "Inverted cross-sectional z-score of close − SMA(20).",
-    "fundamental_quality_yf": "Fundamentals-based signal (yfinance path); see examples notebook.",
+    "fundamental_quality_yf": "Fundamentals-based signal (SEC companyfacts fun.*); see examples notebook.",
 }
 
 

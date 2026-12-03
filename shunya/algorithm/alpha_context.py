@@ -11,7 +11,6 @@ import jax.numpy as jnp
 from . import cross_section, time_series
 
 from ..data.fundamentals import (
-    DAILY_FUNDAMENTAL_FIELDS,
     FUNDAMENTAL_FIELDS,
     resolve_fundamental_feature_alias,
 )
@@ -213,9 +212,8 @@ class FunNamespace:
     Fundamental columns as attributes: ``ctx.fun.Revenue`` is equivalent to
     ``ctx.feature('Revenue')``.
 
-    Statement and daily field names from :data:`~shunya.data.fundamentals.FUNDAMENTAL_FIELDS`
-    and :data:`~shunya.data.fundamentals.DAILY_FUNDAMENTAL_FIELDS` are installed as properties for
-    editor completion; any other attached name (e.g. ``Revenue_Annual``) is resolved via
+    Field names from :data:`~shunya.data.fundamentals.FUNDAMENTAL_FIELDS` are installed as
+    properties for editor completion; any other attached name (e.g. ``Revenue_Annual``) is resolved via
     ``__getattr__``.
     """
 
@@ -237,7 +235,7 @@ class FunNamespace:
 
 
 def _install_fun_namespace_properties() -> None:
-    for fname in (*FUNDAMENTAL_FIELDS, *DAILY_FUNDAMENTAL_FIELDS):
+    for fname in FUNDAMENTAL_FIELDS:
         if not fname.isidentifier():
             continue
 

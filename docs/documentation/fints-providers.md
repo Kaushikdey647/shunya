@@ -13,7 +13,7 @@ History loading is abstracted under `shunya.data.providers`:
 | Provider | Typical use |
 |----------|-------------|
 | **`AlpacaHistoricalMarketDataProvider`** | Live Alpaca bars; **strict** if any requested symbol lacks bars beyond `max_missing_fraction`. |
-| **`TimescaleAlpacaProvider` / `TimescaleMarketDataProvider`** | Read stored Alpaca OHLCV from Postgres/Timescale after ingest. |
+| **`TimescaleAlpacaProvider`** | Read stored Alpaca daily bars (`alpaca_bars_daily`) from Postgres/Timescale after ingest, adjusted at read time. |
 
 **Contract:** `DatetimeIndex` named `Date`, normalized per `BarSpec` / `BarIndexPolicy`.
 

@@ -26,7 +26,7 @@ def test_return_analytics_invalid_period() -> None:
     uid = str(uuid.uuid4())
     r = client.get(
         f"/universes/{uid}/return-analytics",
-        params={"period": "bogus", "interval": "1d", "source": "alpaca_sip"},
+        params={"period": "bogus"},
     )
     assert r.status_code == 400
     assert r.json().get("detail", {}).get("code") == "VALIDATION_ERROR"

@@ -21,16 +21,6 @@ const FUN_STMT = [
   'Debt_To_Equity',
   'Free_Cash_Flow_Yield',
   'Price_To_Earnings',
-] as const
-const FUN_DAILY = [
-  'Market_Cap',
-  'Enterprise_Value',
-  'Trailing_PE',
-  'Forward_PE',
-  'PEG_Ratio',
-  'Price_To_Book',
-  'Dividend_Yield',
-  'Beta',
   'Shares_Outstanding',
 ] as const
 
@@ -39,12 +29,6 @@ const funEntries: AlphaDslEntry[] = [
     label: `fun.${fn}`,
     insertText: `fun.${fn}`,
     detail: `AlphaSeries (statement); ctx.feature('${fn}')`,
-    inline: true,
-  })),
-  ...FUN_DAILY.map((fn) => ({
-    label: `fun.${fn}`,
-    insertText: `fun.${fn}`,
-    detail: 'AlphaSeries (daily)',
     inline: true,
   })),
 ]

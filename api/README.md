@@ -3,15 +3,15 @@
 **`api`** is distributed inside the **`shunya-py`** wheel (same install as the **`shunya`** library). The **`[api]`** optional extra adds **FastAPI**, **uvicorn**, and related dependencies needed to **run** the HTTP process (`pip install "shunya-py[api,timescale]"` is typical). Clone-only workflows use **`uv sync --extra api --extra timescale`** from the repository root.
 
 - **`/alphas`** — CRUD on alpha definitions: optional **inline** `source_code` (Python saved in `api_alphas`, executed in the worker) or module **`import_ref`** (allow-list: `examples.alphas.<module>:alpha` when not using inline). At least one must be set. If `source_code` is non-empty, it takes precedence at backtest time. Run migration **`003_alpha_source_code.sql`** (via `shunya-timescale migrate`) for the `source_code` column. Stored `finstrat_config` JSON.
-- **`/indices`** — List equity indexes from Timescale (`equity_indexes` + membership counts) with **raw index tickers** (e.g. `^GSPC`, `^BFX`) as `benchmark_ticker` for comparison series.
-- **`/universes`** — CRUD on **`api_universes`**, membership under **`api_universe_members`** (equity-only when `symbol_classifications.quote_type` is present), **`GET /universes/{id}/tickers`** (flat member list), **`GET /universes/{id}/summary`** (sector/industry breakdown excluding unknown/other buckets; fundamentals aggregates from latest **`fundamentals_daily`** per member), **`GET /universes/{id}/return-analytics`** (aligned daily closes from **`ohlcv_bars`**: simple and log return correlations, cross-sectional volatility, PCA on standardized returns, HHI/CR5/CR10 from latest market caps). Migration **`014_api_universes.sql`** adds tables and optional **`api_alphas.default_universe_id`**.
-- **`/backtests`** — Enqueue async jobs (`POST`), list/get status, fetch JSON results when `succeeded` (same shape as `FinBT.results(show=False)` plus optional `benchmark`). **`POST` body** always uses the fixed simulation window **`[2020-01-01, 2026-01-01)`** (end exclusive) and **daily** bars; client-supplied `fin_ts.start_date`, `end_date`, and `bar_spec` are overwritten. **`include_test_period_in_results`** (default `false`): when `false`, stored metrics and time series exclude the **test** slice from **2025-01-01** onward (tune-only view). **`POST` with `index_code`**: resolves constituents from `symbol_index_membership`, sets `benchmark_ticker` to the catalog **raw index** symbol, forces **`market_data_provider=timescale`** and **no Yahoo** for the run. **`POST` with `universe_id`** (mutually exclusive with `index_code`): resolves members from **`api_universe_members`**, requires client **`benchmark_ticker`**, Timescale-only panel, optional **`omit_universe_members_missing_ohlcv`** (mirror of the index omit flag). By default OHLCV must exist for **every** constituent plus the benchmark; set **`omit_index_members_missing_ohlcv`: true** for index jobs (or the universe omit flag above) to drop members with no bars in the window (benchmark still required — ingest e.g. `^NDX` / `^GSPC` if missing).
+- **`/indices`** — List equity indexes from Timescale (`equity_indexes` + membership counts).
+- **`/universes`** — CRUD on **`api_universes`**, membership under **`api_universe_members`**, **`GET /universes/{id}/tickers`** (flat member list), **`GET /universes/{id}/summary`** (sector/industry breakdown excluding unknown/other buckets; **`median_market_cap`** and **`market_cap_coverage_count`** from latest SEC shares outstanding × latest close), **`GET /universes/{id}/return-analytics`** (optional **`feed`** `sip`|`iex`; aligned adjusted daily closes from **`alpaca_bars_daily`**: simple and log return correlations, cross-sectional volatility, PCA on standardized returns, HHI/CR5/CR10 from SEC shares × latest close). Migration **`014_api_universes.sql`** adds tables and optional **`api_alphas.default_universe_id`**.
+- **`/backtests`** — Enqueue async jobs (`POST`), list/get status, fetch JSON results when `succeeded` (same shape as `FinBT.results(show=False)` plus optional `benchmark`). **`POST` body** always uses the fixed simulation window **`[2020-01-01, 2026-01-01)`** (end exclusive) and **daily** bars; client-supplied `fin_ts.start_date`, `end_date`, and `bar_spec` are overwritten. **`include_test_period_in_results`** (default `false`): when `false`, stored metrics and time series exclude the **test** slice from **2025-01-01** onward (tune-only view). **`POST` with `index_code`**: resolves constituents from `symbol_index_membership` and forces **`market_data_provider=timescale`**. Without **`benchmark_ticker`**, the result `benchmark` is the **cap-weighted total return of the members** (stored Alpaca bars × point-in-time SEC shares, split-consistent; `kind: cap_weighted_universe`); an explicit ticker such as `SPY` is used as-is. **`POST` with `universe_id`** (mutually exclusive with `index_code`): resolves members from **`api_universe_members`**, optional **`benchmark_ticker`** (same default), Timescale-only panel, optional **`omit_universe_members_missing_ohlcv`** (mirror of the index omit flag). By default daily bars must exist for **every** constituent (plus an explicit `benchmark_ticker`); set **`omit_index_members_missing_ohlcv`: true** for index jobs (or the universe omit flag above) to drop members with no bars in the window.
 - **`POST /data`** — Panel NaN counts per ticker/column and per-ticker **`return_pct`**, **`log_return_pct`** (`100 * ln(c_last / c_first)` when endpoint closes are strictly positive), annualized vol, Sharpe, and Sortino from `finTs` (Timescale when `DATABASE_URL` is set and `market_data_provider` is `auto` or `timescale`).
-- **`GET /data/dashboard`** — Database-wide analytics for a stored `interval` / `source`: reference window `[MIN(ts), MAX(ts)]` over `ohlcv_bars`, per-ticker completeness vs that window (coverage time buckets), **`return_pct`** / **`log_return_pct`** / vol / Sharpe / Sortino from stored closes, and completeness histogram bins. Bucket granularity defaults to **`auto`** (chooses day, week, or month so the column count stays within `max_buckets`, default **200**); adjacent periods may be merged (logical OR). Optional **`SHUNYA_DASHBOARD_MAX_TICKERS`** caps symbols (alphabetical order).
-- **`/instruments/...`** — Search, news, and OHLCV (Alpaca-first): **`GET .../ohlcv`** accepts **`route`** (`auto`, `best_effort`, `timescale`, or explicit upstream such as `alpaca_sip`); responses expose **`provenance`** (`read_path`, `upstream_source_id`, `route_rule_id`, …). Prefers Timescale when the DB is reachable, manifest-fresh, and coverage validates; otherwise live Alpaca fetch per route. Optional write-back uses the **upstream** that satisfied the fetch. Env: **`SHUNYA_ALPACA_BAR_FEED`** (`sip`|`iex`|`delayed_sip`). See **`docs/market_data_routing.md`**.
+- **`GET /data/dashboard`** — Database-wide daily-bar analytics for a stored **`feed`** (`sip`|`iex`, default **`SHUNYA_STORED_BAR_FEED`**): reference window `[MIN(session_date), MAX(session_date)]` over `alpaca_bars_daily`, per-ticker completeness vs that window (coverage time buckets), **`return_pct`** / **`log_return_pct`** / vol / Sharpe / Sortino from adjusted closes, and completeness histogram bins. Bucket granularity defaults to **`auto`** (chooses day, week, or month so the column count stays within `max_buckets`, default **200**); adjacent periods may be merged (logical OR). Optional **`SHUNYA_DASHBOARD_MAX_TICKERS`** caps symbols (alphabetical order).
+- **`/instruments/...`** — Search, news, and OHLCV (Alpaca-first): **`GET .../ohlcv`** accepts **`route`** (`auto`, `best_effort`, `timescale`, or explicit upstream such as `alpaca_sip`); responses expose **`provenance`** (`read_path`, `upstream_source_id`, `route_rule_id`, …). Read-only: prefers stored **`alpaca_bars_daily`** (daily) when `DATABASE_URL` is set and coverage validates; otherwise live Alpaca fetch per route. Nothing is written back. Env: **`SHUNYA_ALPACA_BAR_FEED`** (`sip`|`iex`|`delayed_sip`). See **`docs/market_data_routing.md`**.
 - **`/market/...`** — Dashboard-oriented market data: **`POST /market/snapshot`** (batched daily OHLCV-derived quotes for macro strip / watchlists), **`GET /market/movers`**, **`GET /market/headlines`**. Implemented in `api/services/market_*.py` (Alpaca-era providers; search may return empty `news` / `nav_links`).
 - **`GET /settings/app`** — Read-only **environment** flags (no secrets) plus **effective runtime tunables** (env defaults merged with the optional DB overlay in `api_runtime_config`) and per-field **`sources`** (`database` vs `environment`). Does not require the trade-desk token.
-- **`PATCH /settings/app`** — Merge **non-secret operator tunables** into `api_runtime_config` (same keys as `SHUNYA_API_*` caps such as worker poll interval, serialization caps, Ollama model/timeout, cache TTL). Requires **`DATABASE_URL`** (or equivalent) and migration **`013_api_runtime_config.sql`**. **Auth:** same **`X-Shunya-Trade-Desk-Token`** as **`POST /trade/paper/cycle`** when **`SHUNYA_API_TRADE_DESK_TOKEN`** is set; if that token is unset, returns **503** (writes disabled). Secrets (DB URL, Alpaca keys, `SHUNYA_API_OLLAMA_HOST`, CORS, trade-desk token) are **never** stored in the overlay.
+- **`PATCH /settings/app`** — Merge **non-secret operator tunables** into `api_runtime_config` (same keys as `SHUNYA_API_*` caps such as worker poll interval, serialization caps, Ollama model/timeout). Requires **`DATABASE_URL`** (or equivalent) and migration **`013_api_runtime_config.sql`**. **Auth:** same **`X-Shunya-Trade-Desk-Token`** as **`POST /trade/paper/cycle`** when **`SHUNYA_API_TRADE_DESK_TOKEN`** is set; if that token is unset, returns **503** (writes disabled). Secrets (DB URL, Alpaca keys, `SHUNYA_API_OLLAMA_HOST`, CORS, trade-desk token) are **never** stored in the overlay.
 
 ## Install
 
@@ -43,7 +43,7 @@ uv run python scripts/bootstrap_example_alphas.py
 uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-For OHLCV ingest use **`shunya-timescale sync-reference`** then **`shunya-timescale ingest-ohlcv`** (Alpaca). Compose bootstrap does this automatically.
+For OHLCV ingest use **`shunya-timescale sync-reference`** then **`shunya-timescale ingest-bars --scope tradable --start … --end …`** (Alpaca). Compose bootstrap does this automatically.
 
 ### TimescaleDB (local, optional)
 
@@ -84,7 +84,6 @@ At process start the API loads a **repo-root `.env`** (if present) via `python-d
 | `SHUNYA_API_OLLAMA_TIMEOUT_SECONDS` | Default HTTP timeout for Ollama; may be overridden by the DB overlay. |
 | `SHUNYA_API_DATABASE_URL` | Optional override (via `pydantic-settings`) |
 | `SHUNYA_API_WORKER_POLL_INTERVAL_SECONDS` | Worker poll interval (default `1.0`) |
-| `SHUNYA_API_INDEX_OHLCV_BACKFILL_BATCH_SIZE` | Tickers per Yahoo batch when the worker backfills OHLCV after a recoverable index backtest data error (default `40`). |
 | `SHUNYA_TLS_VERIFY` | **Unset** or `1` / `true` / `yes` / `on`: verify TLS certificates for **Alpaca** clients built via `shunya.integration.alpaca_settings`. `0` / `false` / `no` / `off`: disable verification (Alpaca REST `requests` session uses `verify=False`)—**dev / broken corporate inspection only**. |
 
 ## High-level design (HLD)
@@ -122,7 +121,7 @@ flowchart TB
 
 ### Logical components
 
-Routers validate requests and delegate to **repositories** (SQL) or **services** (Timescale analytics, market helpers). **`api/db.py`** opens short-lived **psycopg** connections. Backtest execution flows through **`api/worker.py`** → **`api/worker_job.py`** → **`api/runner.py`**, which builds **`finTs`** via **`api/fin_ts_factory.py`**: **`resolve_market_data_provider`** (in **`shunya.data.market_data.fints_bridge`**) aligns eligibility with **`resolve_market_route`**, then attaches **`TimescaleMarketDataProvider`**, **`AlpacaHistoricalMarketDataProvider`**, or implicit Yahoo when appropriate. Simulation uses **`shunya`** (**FinStrat**, **FinBT** / `BacktraderBacktestEngine`).
+Routers validate requests and delegate to **repositories** (SQL) or **services** (Timescale analytics, market helpers). **`api/db.py`** opens short-lived **psycopg** connections. Backtest execution flows through **`api/worker.py`** → **`api/worker_job.py`** → **`api/runner.py`**, which builds **`finTs`** via **`api/fin_ts_factory.py`**: **`resolve_market_data_provider`** (in **`shunya.data.market_data.fints_bridge`**) aligns eligibility with **`resolve_market_route`**, then attaches **`TimescaleAlpacaProvider`** (stored `alpaca_bars_daily`) or **`AlpacaHistoricalMarketDataProvider`**. Simulation uses **`shunya`** (**FinStrat**, **FinBT** / `BacktraderBacktestEngine`).
 
 ```mermaid
 flowchart TB
@@ -135,7 +134,7 @@ flowchart TB
   WL --> WJ[worker_job]
   WJ --> Run[runner]
   Run --> FTS[fin_ts_factory]
-  FTS --> TS[TimescaleMarketDataProvider]
+  FTS --> TS[TimescaleAlpacaProvider]
   TS --> PG
   Run --> SH[shunya_FinStrat_FinBT]
   FTS --> FinTs[finTs_alpaca_or_auto]
@@ -151,11 +150,8 @@ flowchart LR
   M --> T[timescale]
   M --> A[alpaca]
   M --> A[auto]
-  T --> TS[TimescaleMarketDataProvider]
-  A --> D{DSN_and_psycopg}
-  D -->|ok| TS
-  D -->|fail| FinTs[finTs_no_provider_Yahoo]
-  Y --> FinTs
+  T --> TS[TimescaleAlpacaProvider]
+  A --> AH[AlpacaHistoricalMarketDataProvider]
 ```
 
 ### Component architecture
@@ -189,7 +185,7 @@ flowchart TB
   end
   subgraph md [Market_data_in_finTs]
     fts[fin_ts_factory]
-    tsmd[TimescaleMarketDataProvider]
+    tsmd[TimescaleAlpacaProvider]
   end
 
   http --> repos
@@ -256,8 +252,6 @@ sequenceDiagram
   JR->>PG: UPDATE api_backtest_jobs
 ```
 
-Optional retry: for Timescale-backed jobs and recoverable `finTs` strictness errors, [`worker_job`](worker_job.py) may refresh OHLCV then retry once (Alpaca-backed paths).
-
 ### Sequence — dashboard read path
 
 ```mermaid
@@ -269,7 +263,7 @@ sequenceDiagram
 
   C->>R: GET /data/dashboard
   R->>DD: compute_data_dashboard
-  DD->>PG: SQL on ohlcv_bars symbols
+  DD->>PG: SQL on alpaca_bars_daily symbols
   PG-->>DD: aggregates
   DD-->>R: DataDashboardResponse
   R-->>C: JSON
@@ -277,11 +271,11 @@ sequenceDiagram
 
 ### Data model
 
-Schema is defined by SQL migrations under [`shunya/data/timescale/migrations/`](../shunya/data/timescale/migrations/). The diagram below shows **primary keys and foreign keys** only; hypertables include **`ohlcv_bars`** (time `ts`) and **`fundamentals_daily`** (`as_of_ts`). Full column lists live in **`001_init.sql`** through **`015_*.sql`**.
+Schema is defined by SQL migrations under [`shunya/data/timescale/migrations/`](../shunya/data/timescale/migrations/). The diagram below shows **primary keys and foreign keys** only; the hypertable is **`alpaca_bars_daily`** (`session_date`). Full column lists live in **`001_init.sql`** through **`020_*.sql`** (020 drops the Yahoo-era tables).
 
 **API tables:** `api_alphas` (optional `default_universe_id` → `api_universes`), `api_backtest_jobs` (`alpha_id`, `request_payload`, `result_payload`, `status`, `execution_log`, `error_code`, …), `api_universe_members` (composite PK `universe_id` + `symbol_id`), `api_runtime_config` (singleton `id = 1`).
 
-**Market / research tables:** `symbols`, `ohlcv_bars`, `equity_indexes`, `symbol_index_membership`, `symbol_classifications`, wide fundamentals (`fundamentals_daily`, `fundamentals_quarterly`, `fundamentals_annual`), events (`corporate_actions`, `insider_transactions`, `earnings_dates`), legacy EAV `fundamentals_field_values`, cache `ohlcv_symbol_interval_refresh`, `instrument_yfinance_documents`, `ingestion_runs`.
+**Market / research tables:** `symbols`, `alpaca_bars_daily`, `alpaca_corporate_actions`, `market_sessions`, `symbol_data_coverage`, `equity_indexes`, `symbol_index_membership`, SEC reference (`sec_companies`, `sic_codes`, view `symbol_reference`), SEC fundamentals `sec_facts`.
 
 ```mermaid
 erDiagram
@@ -289,17 +283,11 @@ erDiagram
   api_universes ||--o{ api_universe_members : universe_id
   api_alphas }o--o| api_universes : default_universe_id
   symbols ||--o{ api_universe_members : symbol_id
-  symbols ||--o{ ohlcv_bars : symbol_id
-  symbols ||--o{ symbol_classifications : symbol_id
-  symbols ||--o{ fundamentals_field_values : symbol_id
-  symbols ||--o{ fundamentals_daily : symbol_id
-  symbols ||--o{ fundamentals_quarterly : symbol_id
-  symbols ||--o{ fundamentals_annual : symbol_id
-  symbols ||--o{ corporate_actions : symbol_id
-  symbols ||--o{ insider_transactions : symbol_id
-  symbols ||--o{ earnings_dates : symbol_id
-  symbols ||--o{ ohlcv_symbol_interval_refresh : symbol_id
-  symbols ||--o{ instrument_yfinance_documents : symbol_id
+  symbols ||--o{ alpaca_bars_daily : symbol_id
+  symbols ||--o{ alpaca_corporate_actions : symbol_id
+  symbols ||--o{ symbol_data_coverage : symbol_id
+  sec_companies ||--o{ symbols : cik
+  sec_companies ||--o{ sec_facts : cik
   equity_indexes ||--o{ symbol_index_membership : index_code
   symbols ||--o{ symbol_index_membership : symbol_id
 
@@ -336,11 +324,10 @@ erDiagram
     bigint id PK
     text ticker UK
   }
-  ohlcv_bars {
-    bigint symbol_id FK
-    timestamptz ts
-    text interval
-    text source
+  alpaca_bars_daily {
+    bigint symbol_id PK_FK
+    date session_date PK
+    text feed PK
   }
   equity_indexes {
     text code PK
@@ -351,18 +338,6 @@ erDiagram
     text index_code PK_FK
   }
 ```
-
-## Optional: prune stored OHLCV to the HTTP backtest window
-
-HTTP backtests use daily bars in **`[2020-01-01, 2026-01-01)`** (end exclusive). To drop older or newer `ohlcv_bars` rows so stored data matches that policy (adjust if your `ts` semantics differ), run SQL once as an operator:
-
-```sql
-DELETE FROM ohlcv_bars
-WHERE ts < TIMESTAMPTZ '2020-01-01'
-   OR ts >= TIMESTAMPTZ '2026-01-01';
-```
-
-Re-ingest with `shunya-timescale ingest-ohlcv --symbols-from-db` (Alpaca) to refill bars. See [Local Timescale](https://kaushikdey647.github.io/shunya/data_timescale/).
 
 ## Tests
 

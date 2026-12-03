@@ -144,4 +144,33 @@ class SecCompanyfactsFundamentalProvider:
         return panel.sort_index()
 
 
-__all__ = ["SecCompanyfactsFundamentalProvider"]
+_MARKET_CAP_SQL = """
+SELECT s.ticker, sh.val * b.close
+FROM symbols s
+JOIN LATERAL (
+    SELECT f.val FROM sec_facts f
+    WHERE f.cik = s.cik AND f.taxonomy = 'dei' AND f.concept = 'EntityCommonStockSharesOutstanding'
+    ORDER BY f.filed DESC, f.period_end DESC
+    LIMIT 1
+) sh ON true
+JOIN LATERAL (
+    SELECT b.close FROM alpaca_bars_daily b
+    WHERE b.symbol_id = s.id AND b.feed = %s
+    ORDER BY b.session_date DESC
+    LIMIT 1
+) b ON true
+WHERE s.ticker = ANY(%s) AND sh.val > 0 AND b.close > 0
+"""
+
+
+def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: str) -> dict[str, float]:
+    """``ticker -> latest SEC shares outstanding × latest raw close``; tickers without either are omitted.
+
+    Raw (unadjusted) close matches the reported share count, except across a split between the
+    last filing and the last bar.
+    """
+    cur.execute(_MARKET_CAP_SQL, (feed, [str(t) for t in tickers]))
+    return {str(t): float(v) for t, v in cur.fetchall()}
+
+
+__all__ = ["SecCompanyfactsFundamentalProvider", "latest_market_caps"]

@@ -15,7 +15,6 @@ from api.schemas.models import (
     OhlcvBar,
     OhlcvProvenance,
 )
-from api.services.instrument_ohlcv import InstrumentOhlcvResult
 from api.services.market_exceptions import MarketProviderError
 
 
@@ -52,31 +51,26 @@ def test_ohlcv_invalid_symbol() -> None:
 
 
 def test_ohlcv_returns_bars(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _fake(
-        sym: str, interval: str, period: str, *, defer_storage: bool = False, route: str = "auto"
-    ) -> InstrumentOhlcvResult:
-        return InstrumentOhlcvResult(
-            response=InstrumentOhlcvResponse(
-                symbol=sym,
-                interval=interval,
-                period=period,
-                bars=[
-                    OhlcvBar(
-                        time="2024-01-02T00:00:00+00:00",
-                        open=1.0,
-                        high=2.0,
-                        low=0.5,
-                        close=1.5,
-                        volume=100.0,
-                    ),
-                ],
-                provenance=OhlcvProvenance(
-                    read_path="live_fetch",
-                    upstream_source_id="alpaca_sip",
-                    route_rule_id="test",
+    def _fake(sym: str, interval: str, period: str, *, route: str = "auto") -> InstrumentOhlcvResponse:
+        return InstrumentOhlcvResponse(
+            symbol=sym,
+            interval=interval,
+            period=period,
+            bars=[
+                OhlcvBar(
+                    time="2024-01-02T00:00:00+00:00",
+                    open=1.0,
+                    high=2.0,
+                    low=0.5,
+                    close=1.5,
+                    volume=100.0,
                 ),
-                storage_status="none",
-            )
+            ],
+            provenance=OhlcvProvenance(
+                read_path="live_fetch",
+                upstream_source_id="alpaca_sip",
+                route_rule_id="test",
+            ),
         )
 
     monkeypatch.setattr("api.routers.instruments.resolve_instrument_ohlcv_sync", _fake)
@@ -89,14 +83,6 @@ def test_ohlcv_returns_bars(monkeypatch: pytest.MonkeyPatch) -> None:
     assert data["bars"][0]["close"] == 1.5
     assert data["provenance"]["read_path"] == "live_fetch"
     assert data["provenance"]["upstream_source_id"] == "alpaca_sip"
-
-
-def test_ingestion_run_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("SHUNYA_DATABASE_URL", raising=False)
-    client = TestClient(create_app())
-    r = client.get("/instruments/ingestion-runs/1")
-    assert r.status_code == 503
 
 
 def test_ticker_news_returns_items(monkeypatch: pytest.MonkeyPatch) -> None:

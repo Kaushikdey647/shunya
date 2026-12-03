@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-# --- Upstream vendors / feeds (stored in ohlcv_bars.source; never use "timescale" here) ---
+# --- Upstream vendors / feeds (map to alpaca_bars_daily.feed via upstream_to_feed; never use "timescale" here) ---
 UpstreamSourceId = Literal[
     "alpaca_sip",
     "alpaca_iex",

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 
-import pandas as pd
 import pytest
 
 pytestmark = pytest.mark.timescale
@@ -30,109 +29,6 @@ def timescale_dsn() -> str:
         if "+psycopg2" in url:
             url = url.replace("postgresql+psycopg2", "postgresql", 1)
         yield url
-
-
-def test_migrate_and_ohlcv_roundtrip(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    import psycopg
-
-    pytest.importorskip("psycopg")
-    monkeypatch.setenv("DATABASE_URL", timescale_dsn)
-
-    from shunya.data.timescale.dbutil import apply_migrations
-    from shunya.data.timescale.ingest_lib import UPSERT_OHLCV_SQL, ensure_symbols, rows_from_provider_ohlcv
-    from shunya.data.timescale.market_provider import TimescaleMarketDataProvider
-
-    apply_migrations()
-
-    sym = "__SHUNYA_TS_TEST__"
-    raw = pd.DataFrame(
-        {
-            "Open": [100.0],
-            "High": [101.0],
-            "Low": [99.0],
-            "Close": [100.5],
-            "Volume": [1_000_000.0],
-        },
-        index=pd.DatetimeIndex([pd.Timestamp("2024-06-03")]),
-    )
-    with psycopg.connect(timescale_dsn) as conn:
-        with conn.cursor() as cur:
-            tmap = ensure_symbols(cur, [sym])
-            rows = rows_from_provider_ohlcv(raw, tmap, interval="1d", source="alpaca_sip")
-            cur.executemany(UPSERT_OHLCV_SQL, rows)
-        conn.commit()
-
-    prov = TimescaleMarketDataProvider(dsn=timescale_dsn, source="alpaca_sip")
-    out = prov.download([sym], "2024-06-01", "2024-06-10")
-    assert not out.empty
-    assert float(out["Close"].iloc[-1]) == pytest.approx(100.5)
-
-
-def test_fundamentals_wide_daily_roundtrip(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    import psycopg
-    from datetime import date, datetime, timezone
-
-    pytest.importorskip("psycopg")
-    monkeypatch.setenv("DATABASE_URL", timescale_dsn)
-
-    from shunya.data.timescale.dbutil import apply_migrations
-    from shunya.data.timescale.fundamental_provider import (
-        TimescaleDailyFundamentalDataProvider,
-        TimescaleFundamentalDataProvider,
-    )
-    from shunya.data.timescale.ingest_lib import (
-        UPSERT_FUND_DAILY_SQL,
-        UPSERT_FUND_QUARTERLY_SQL,
-        ensure_symbols,
-    )
-
-    apply_migrations()
-
-    sym = "__FUND_WIDE_TEST__"
-    fe = date(2024, 6, 30)
-    nums = [float(i + 1) for i in range(16)]
-
-    with psycopg.connect(timescale_dsn) as conn:
-        with conn.cursor() as cur:
-            tmap = ensure_symbols(cur, [sym])
-            sid = tmap[sym]
-            row_q = (sid, fe, "unit_test", *nums)
-            cur.execute(UPSERT_FUND_QUARTERLY_SQL, row_q)
-            cur.execute(UPSERT_FUND_QUARTERLY_SQL, row_q)
-            row_d = (
-                sid,
-                datetime(2024, 6, 3, tzinfo=timezone.utc),
-                "unit_test",
-                1e9,
-                None,
-                15.0,
-                None,
-                None,
-                None,
-                1.0,
-                None,
-                None,
-            )
-            cur.execute(UPSERT_FUND_DAILY_SQL, row_d)
-            cur.execute(UPSERT_FUND_DAILY_SQL, row_d)
-        conn.commit()
-
-    fp = TimescaleFundamentalDataProvider(dsn=timescale_dsn, source="unit_test")
-    out = fp.fetch([sym], "2024-01-01", "2024-12-31", quarterly=True, fields=["Revenue", "Net_Income"])
-    assert not out.empty
-    ts = pd.Timestamp(fe).normalize()
-    key = (sym, ts)
-    assert key in out.index
-    assert float(out.loc[key, "Revenue"]) == pytest.approx(1.0)
-    assert float(out.loc[key, "Net_Income"]) == pytest.approx(2.0)
-
-    dp = TimescaleDailyFundamentalDataProvider(dsn=timescale_dsn, source="unit_test")
-    dout = dp.fetch([sym], "2024-06-01", "2024-06-10", fields=["Market_Cap", "Trailing_PE"])
-    assert not dout.empty
-    dkey = (sym, pd.Timestamp("2024-06-03").normalize())
-    assert dkey in dout.index
-    assert float(dout.loc[dkey, "Market_Cap"]) == pytest.approx(1e9)
-    assert float(dout.loc[dkey, "Trailing_PE"]) == pytest.approx(15.0)
 
 
 def test_sec_reference_flag_and_view(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -295,5 +191,40 @@ def test_timescale_alpaca_provider_reads_gaps_and_adjusts(timescale_dsn: str, mo
             out = assemble_panel(bars, events, last, cal, ["__SHY_P__"])
             assert len(out) == 3 and out["Close"].isna().sum() == 1
             assert out.loc["2098-03-02", "Close"] == 50.0 and out.loc["2098-03-04", "Close"] == 100.0
+        finally:
+            conn.rollback()
+
+
+def test_latest_market_caps_shares_times_close(timescale_dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Latest-filed SEC shares × latest raw close; symbols missing either are omitted; rolled back."""
+    import psycopg
+
+    monkeypatch.setenv("DATABASE_URL", timescale_dsn)
+    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.data.timescale.sec_facts_provider import latest_market_caps
+
+    apply_migrations()
+    with psycopg.connect(timescale_dsn) as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO sec_companies (cik) VALUES ('0009999993')")
+                cur.execute("INSERT INTO symbols (ticker, cik) VALUES ('__SHY_MC__', '0009999993') RETURNING id")
+                sid = cur.fetchone()[0]
+                cur.execute("INSERT INTO symbols (ticker) VALUES ('__SHY_NOCIK__')")
+                for filed, shares in (("2099-01-10", 1_000.0), ("2099-04-10", 2_000.0)):
+                    cur.execute(
+                        "INSERT INTO sec_facts (cik, taxonomy, concept, unit, period_end, val, filed, accn) "
+                        "VALUES ('0009999993', 'dei', 'EntityCommonStockSharesOutstanding', 'shares', %s, %s, %s, %s)",
+                        (filed, shares, filed, f"accn-{filed}"),
+                    )
+                for d, close in (("2099-05-01", 10.0), ("2099-05-02", 12.0)):
+                    cur.execute(
+                        "INSERT INTO alpaca_bars_daily (symbol_id, session_date, feed, open, high, low, close, volume) "
+                        "VALUES (%s, %s, 'sip', %s, %s, %s, %s, 100)",
+                        (sid, d, close, close, close, close),
+                    )
+                caps = latest_market_caps(cur, ["__SHY_MC__", "__SHY_NOCIK__"], feed="sip")
+                assert caps == {"__SHY_MC__": pytest.approx(24_000.0)}
+                assert latest_market_caps(cur, ["__SHY_MC__"], feed="iex") == {}
         finally:
             conn.rollback()

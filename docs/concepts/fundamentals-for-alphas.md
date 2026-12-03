@@ -28,6 +28,7 @@ These map to **`_FUNDAMENTAL_FIELD_SPECS`** in **`shunya/data/fundamentals.py`**
 | `Debt_To_Equity` | derived | Leverage relative to equity book value. |
 | `Free_Cash_Flow_Yield` | optional / price-linked | Often NaN unless combined with market value. |
 | `Price_To_Earnings` | optional / price-linked | Often NaN unless combined with price. |
+| `Shares_Outstanding` | SEC `dei` (instant) | Common shares outstanding from the cover page. |
 
 ### Example: value tilt on FCF
 
@@ -36,21 +37,9 @@ def alpha(ctx):
     return cs.zscore(fun.Free_Cash_Flow)
 ```
 
-## Daily / price-linked fields (`fun.*`)
+## Size
 
-From **`DAILY_FUNDAMENTAL_FIELDS`**. Statement attach does not populate Yahoo valuation caches; prefer deriving size from SEC shares × close where needed.
-
-| `fun.*` | Meaning |
-|---------|---------|
-| `Market_Cap` | Shares × price; size of the equity. |
-| `Enterprise_Value` | Debt-inclusive firm value. |
-| `Trailing_PE` | Price / trailing twelve-month earnings. |
-| `Forward_PE` | Price / forward earnings (when available). |
-| `PEG_Ratio` | P/E relative to expected growth. |
-| `Price_To_Book` | Price / book value per share. |
-| `Dividend_Yield` | Dividends / price. |
-| `Beta` | Sensitivity vs a reference index. |
-| `Shares_Outstanding` | Share count (SEC `dei` when mapped). |
+There are no daily valuation fields (`Market_Cap`, `Trailing_PE`, `Beta`, … were Yahoo-only and are removed). Derive size from `fun.Shares_Outstanding × ctx.close`.
 
 ### Example: quality tilt on ROE
 
@@ -59,7 +48,7 @@ def alpha(ctx):
     return cs.zscore(fun.Return_On_Equity)
 ```
 
-To **size-adjust** in research, combine with `fun.Market_Cap` ranks in a second step (see [Alpha design](alpha-design-rank-zscore-and-gates.md)); the DSL exposes `ts.*` helpers listed in `alphaDslCatalog.ts`—avoid calling non-catalog helpers unless your wrapped template imports them.
+To **size-adjust** in research, combine with ranks of `fun.Shares_Outstanding * ctx.close` in a second step (see [Alpha design](alpha-design-rank-zscore-and-gates.md)); the DSL exposes `ts.*` helpers listed in `alphaDslCatalog.ts`—avoid calling non-catalog helpers unless your wrapped template imports them.
 
 ## Using fundamentals well
 

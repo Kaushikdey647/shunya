@@ -24,8 +24,6 @@ class RuntimeOverlayPatch(BaseModel):
     max_group_exposure_history_points: int | None = Field(default=None, ge=1, le=50_000)
     max_exposure_history_points: int | None = Field(default=None, ge=1, le=50_000)
     max_trade_events: int | None = Field(default=None, ge=1, le=100_000)
-    index_ohlcv_backfill_batch_size: int | None = Field(default=None, ge=1, le=500)
-    market_data_cache_ttl_days: int | None = Field(default=None, ge=1, le=3650)
     ollama_timeout_seconds: float | None = Field(default=None, gt=0, le=3600.0)
     ollama_model: str | None = Field(default=None, max_length=128)
 
@@ -46,8 +44,6 @@ class EffectiveTunables:
     max_group_exposure_history_points: int
     max_exposure_history_points: int
     max_trade_events: int
-    index_ohlcv_backfill_batch_size: int
-    market_data_cache_ttl_days: int
     ollama_timeout_seconds: float
     ollama_model: str
 
@@ -59,8 +55,6 @@ class EffectiveTunables:
             "max_group_exposure_history_points": self.max_group_exposure_history_points,
             "max_exposure_history_points": self.max_exposure_history_points,
             "max_trade_events": self.max_trade_events,
-            "index_ohlcv_backfill_batch_size": self.index_ohlcv_backfill_batch_size,
-            "market_data_cache_ttl_days": self.market_data_cache_ttl_days,
             "ollama_timeout_seconds": self.ollama_timeout_seconds,
             "ollama_model": self.ollama_model,
         }
@@ -127,8 +121,6 @@ def get_effective_tunables(*, force_refresh: bool = False) -> EffectiveTunables:
         ),
         max_exposure_history_points=fint("max_exposure_history_points", s.max_exposure_history_points),
         max_trade_events=fint("max_trade_events", s.max_trade_events),
-        index_ohlcv_backfill_batch_size=fint("index_ohlcv_backfill_batch_size", s.index_ohlcv_backfill_batch_size),
-        market_data_cache_ttl_days=fint("market_data_cache_ttl_days", s.market_data_cache_ttl_days),
         ollama_timeout_seconds=fnum("ollama_timeout_seconds", s.ollama_timeout_seconds),
         ollama_model=ollama_model,
     )

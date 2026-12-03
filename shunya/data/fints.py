@@ -13,11 +13,8 @@ from finta import TA
 from .providers import MarketDataProvider
 from .fundamentals import (
     default_fundamental_data_provider,
-    FundamentalDailyDataProvider,
     FundamentalDataProvider,
-    align_daily_fundamental_panel_to_panel_index,
     align_fundamental_panel_to_panel_index,
-    validate_daily_fundamental_fields,
     validate_fundamental_fields,
 )
 from .timeframes import (
@@ -199,9 +196,6 @@ class finTs:
         fundamental_quarterly: bool = True,
         attach_fundamentals_annual: bool = False,
         fundamental_annual_fields: Optional[Sequence[str]] = None,
-        fundamental_daily_data: Optional[FundamentalDailyDataProvider] = None,
-        attach_fundamentals_daily: bool = False,
-        fundamental_daily_fields: Optional[Sequence[str]] = None,
         bar_spec: Optional[BarSpec] = None,
         bar_index_policy: Optional[BarIndexPolicy] = None,
         *,
@@ -293,14 +287,6 @@ class finTs:
                     append_columns=True,
                     column_suffix="_Annual",
                 )
-        if attach_fundamentals_daily:
-            from .timescale.fundamental_provider import TimescaleDailyFundamentalDataProvider
-
-            daily_prov = fundamental_daily_data or TimescaleDailyFundamentalDataProvider()
-            self._attach_fundamentals_daily(
-                daily_prov,
-                fields=fundamental_daily_fields,
-            )
 
     @property
     def bar_index_policy(self) -> BarIndexPolicy:
@@ -541,38 +527,6 @@ class finTs:
             self._fundamental_feature_columns = tuple(self._fundamental_feature_columns) + tuple(out_cols)
         else:
             self._fundamental_feature_columns = tuple(out_cols)
-        self._invalidate_context_ohlcv_tensor_cache()
-
-    def _attach_fundamentals_daily(
-        self,
-        provider: FundamentalDailyDataProvider,
-        *,
-        fields: Optional[Sequence[str]] = None,
-    ) -> None:
-        if not isinstance(self.df, pd.DataFrame) or self.df.empty:
-            return
-        requested = list(validate_daily_fundamental_fields(fields))
-        daily = provider.fetch(
-            self.ticker_list,
-            self.start_date,
-            self.end_date,
-            fields=requested,
-            bar_spec=self.bar_spec,
-        )
-        if not isinstance(daily, pd.DataFrame):
-            raise TypeError(
-                f"fundamental_daily_data.fetch(...) must return pandas.DataFrame, got {type(daily)!r}"
-            )
-        if daily.empty:
-            aligned = pd.DataFrame(index=self.df.index, columns=requested, dtype=float)
-        else:
-            aligned = align_daily_fundamental_panel_to_panel_index(daily, self.df.index)
-        aligned = aligned.reindex(self.df.index)
-        for col in requested:
-            if col not in aligned.columns:
-                aligned[col] = np.nan
-            self.df[col] = pd.to_numeric(aligned[col], errors="coerce").to_numpy(dtype=float)
-        self._fundamental_feature_columns = tuple(self._fundamental_feature_columns) + tuple(requested)
         self._invalidate_context_ohlcv_tensor_cache()
 
     def _require_nonempty_df(self) -> None:

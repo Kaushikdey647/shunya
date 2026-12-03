@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Query, status
@@ -24,6 +24,7 @@ from api.schemas.models import (
 )
 from api.services.universe_return_analytics import compute_universe_return_analytics
 from api.services.notify_background import schedule_notification
+from shunya.data.market_data.constants import stored_bar_feed
 from shunya.errors import ErrorCode, ShunyaError
 
 router = APIRouter(prefix="/universes", tags=["universes"])
@@ -260,12 +261,11 @@ def replace_universe_members(
 async def get_universe_return_analytics(
     universe_id: str,
     period: str = Query("1y", description="Lookback (same values as instrument OHLCV ``period``)."),
-    interval: str = Query("1d", description="Only ``1d`` is supported."),
-    source: str = Query("alpaca_sip", min_length=1, max_length=64),
+    feed: Literal["sip", "iex"] | None = Query(None, description="Stored bar feed (default SHUNYA_STORED_BAR_FEED)."),
     max_members: int = Query(500, ge=2, le=5000),
     n_pca_components: int = Query(5, ge=1, le=15),
 ) -> UniverseReturnAnalyticsOut:
-    """Correlations, cross-sectional volatility, PCA, and cap-weight concentration from Timescale OHLCV."""
+    """Correlations, cross-sectional volatility, PCA, and cap-weight concentration from stored daily bars."""
     uid = _require_uuid(universe_id)
     if period not in ALLOWED_PERIODS:
         raise ShunyaError(
@@ -278,8 +278,7 @@ async def get_universe_return_analytics(
         compute_universe_return_analytics,
         uid,
         period=period,
-        interval=interval,
-        source=source,
+        feed=feed or stored_bar_feed(),
         max_members=max_members,
         n_pca_components=n_pca_components,
     )

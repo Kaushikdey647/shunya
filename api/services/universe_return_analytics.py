@@ -1,4 +1,4 @@
-"""Universe return panel: correlations, cross-sectional vol, PCA, cap-weight concentration (Timescale OHLCV)."""
+"""Universe return panel: correlations, cross-sectional vol, PCA, cap-weight concentration (stored Alpaca bars)."""
 
 from __future__ import annotations
 
@@ -51,46 +51,15 @@ def _corr_matrix_to_lists(corr: pd.DataFrame, tickers: list[str]) -> list[list[f
     return out
 
 
-def _fetch_latest_market_caps(dsn: str, universe_id: str) -> tuple[dict[str, float], bool]:
-    """Return ticker -> positive market_cap and whether any member had missing/zero cap."""
+def _fetch_latest_market_caps(dsn: str, tickers: Sequence[str], *, feed: str) -> tuple[dict[str, float], bool]:
+    """Return ticker -> SEC shares × close market cap and whether any member had no cap."""
     import psycopg
 
-    caps: dict[str, float] = {}
-    partial = False
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.ticker, d.market_cap
-                FROM api_universe_members m
-                JOIN symbols s ON s.id = m.symbol_id
-                LEFT JOIN LATERAL (
-                    SELECT fd.market_cap
-                    FROM fundamentals_daily fd
-                    WHERE fd.symbol_id = s.id
-                    ORDER BY fd.as_of_ts DESC
-                    LIMIT 1
-                ) d ON true
-                WHERE m.universe_id = %s
-                ORDER BY s.ticker
-                """,
-                (universe_id,),
-            )
-            for tk, mc in cur.fetchall():
-                tks = str(tk)
-                if mc is None or (isinstance(mc, float) and (np.isnan(mc) or mc <= 0)):
-                    partial = True
-                    continue
-                try:
-                    v = float(mc)
-                except (TypeError, ValueError):
-                    partial = True
-                    continue
-                if v > 0 and not np.isnan(v):
-                    caps[tks] = v
-                else:
-                    partial = True
-    return caps, partial
+    from shunya.data.timescale.sec_facts_provider import latest_market_caps
+
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        caps = latest_market_caps(cur, tickers, feed=feed)
+    return caps, len(caps) < len(tickers)
 
 
 def _concentration_from_caps(tickers: Sequence[str], caps: dict[str, float], partial: bool) -> UniverseConcentrationOut:
@@ -141,8 +110,7 @@ def compute_universe_return_analytics(
     universe_id: str,
     *,
     period: str,
-    interval: str,
-    source: str,
+    feed: str,
     max_members: int,
     n_pca_components: int = _DEFAULT_PCA_COMPONENTS,
 ) -> UniverseReturnAnalyticsOut:
@@ -168,13 +136,6 @@ def compute_universe_return_analytics(
             http_status=400,
             context={"member_count": len(tickers), "max_members": max_members},
         )
-    if interval != "1d":
-        raise ShunyaError(
-            "Only interval=1d is supported for universe return analytics.",
-            code=ErrorCode.VALIDATION_ERROR,
-            http_status=400,
-        )
-
     try:
         from shunya.data.timescale.dbutil import get_database_url
 
@@ -188,46 +149,29 @@ def compute_universe_return_analytics(
 
     start_inclusive, end_exclusive = period_to_utc_bounds(period)
 
-    import psycopg
+    from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
 
-    rows: list[tuple[object, str, float]] = []
     try:
-        with psycopg.connect(dsn) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT b.ts, s.ticker, b.close::double precision AS close
-                    FROM ohlcv_bars b
-                    JOIN symbols s ON s.id = b.symbol_id
-                    WHERE b.interval = %s
-                      AND b.source = %s
-                      AND b.ts >= %s
-                      AND b.ts < %s
-                      AND s.ticker = ANY(%s)
-                    ORDER BY b.ts ASC, s.ticker ASC
-                    """,
-                    (interval, source, start_inclusive, end_exclusive, list(tickers)),
-                )
-                rows = cur.fetchall()
+        panel = TimescaleAlpacaProvider(dsn=dsn, feed=feed).download(
+            list(tickers), start_inclusive, end_exclusive
+        )
     except Exception as exc:  # noqa: BLE001
         _log.warning("universe_return_analytics query failed: %s", exc)
         raise ShunyaError(
-            "Failed to read OHLCV from Timescale.",
+            "Failed to read daily bars from Timescale.",
             code=ErrorCode.FIN_TS_TIMESCALE_UNAVAILABLE,
             http_status=503,
         ) from exc
 
-    if not rows:
+    if panel.empty:
         raise ShunyaError(
-            "No OHLCV bars found for universe members in the selected window.",
+            "No daily bars found for universe members in the selected window.",
             code=ErrorCode.VALIDATION_ERROR,
             http_status=400,
         )
 
-    df = pd.DataFrame(rows, columns=["ts", "ticker", "close"])
-    df["ts"] = pd.to_datetime(df["ts"], utc=True)
-    df = df.drop_duplicates(subset=["ts", "ticker"], keep="last")
-    wide = df.pivot(index="ts", columns="ticker", values="close")
+    # Adjusted closes (splits + dividends); >= 2 tickers, so columns are (Ticker, field).
+    wide = panel.xs("Close", axis=1, level=1)
     wide = wide.reindex(columns=list(tickers))
     n_t = len(tickers)
     thresh_prices = max(2, min(n_t, int(np.ceil(_MIN_FRAC_CLOSES_PER_DAY * n_t))))
@@ -309,7 +253,7 @@ def compute_universe_return_analytics(
                 )
             )
 
-    caps, cap_partial = _fetch_latest_market_caps(dsn, universe_id)
+    caps, cap_partial = _fetch_latest_market_caps(dsn, tickers, feed=feed)
     concentration = _concentration_from_caps(tickers, caps, cap_partial)
 
     align_note = (
@@ -321,8 +265,8 @@ def compute_universe_return_analytics(
     return UniverseReturnAnalyticsOut(
         universe_id=universe_id,
         period=period,
-        interval=interval,
-        source=source,
+        interval="1d",
+        source=feed,
         start_date=_iso_date(start_inclusive),
         end_date_exclusive=pd.Timestamp(end_exclusive).isoformat(),
         tickers=list(tickers),

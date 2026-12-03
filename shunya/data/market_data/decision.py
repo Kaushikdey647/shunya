@@ -14,7 +14,7 @@ class MarketRouteDecision:
     primary_upstream: str
     fallbacks: tuple[str, ...]
     cache_policy: CachePolicy
-    #: Ordered ``ohlcv_bars.source`` values to try when ``cache_policy == prefer_timescale``.
+    #: Ordered upstream ids whose stored feed (``alpaca_bars_daily.feed``) is tried when ``cache_policy == prefer_timescale``.
     timescale_upstream_attempts: tuple[str, ...]
     rule_id: str
     reason: str

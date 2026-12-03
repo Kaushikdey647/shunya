@@ -1,9 +1,10 @@
-"""Timescale OHLCV dashboard and per-ticker data summary routes."""
+"""Daily-bar coverage dashboard and per-ticker data summary routes."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Query
 
@@ -15,37 +16,19 @@ from api.schemas.models import (
     DataSummaryRequest,
     DataSummaryResponse,
 )
+from shunya.data.market_data.constants import stored_bar_feed
 from shunya.errors import ErrorCode, ShunyaError
 
 _log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/data", tags=["data"])
 
-DASHBOARD_INTERVALS = frozenset(
-    {
-        "1m",
-        "2m",
-        "5m",
-        "15m",
-        "30m",
-        "60m",
-        "90m",
-        "1h",
-        "1d",
-        "5d",
-        "1wk",
-        "1mo",
-        "3mo",
-    }
-)
-
-
 @router.get(
     "/dashboard",
     response_model=DataDashboardResponse,
     summary="DB coverage heatmap and risk metrics",
     description=(
-        "Reference window is global MIN(ts)..MAX(ts) for the chosen interval and source. "
+        "Daily bars from alpaca_bars_daily. Reference window is global MIN..MAX session for the feed. "
         "Completeness is the fraction of heatmap buckets with at least one bar. "
         "Bucket granularity defaults to auto (day → week → month) so columns stay under "
         "`max_buckets` (default 200); adjacent periods may be merged (OR). "
@@ -53,11 +36,9 @@ DASHBOARD_INTERVALS = frozenset(
     ),
 )
 async def get_data_dashboard(
-    interval: str = Query(
-        "1d",
-        description="Stored `ohlcv_bars.interval` key (same as instrument OHLCV API).",
+    feed: Literal["sip", "iex"] | None = Query(
+        None, description="Stored bar feed (default SHUNYA_STORED_BAR_FEED)."
     ),
-    source: str = Query("alpaca_sip", description="Stored `ohlcv_bars.source`."),
     bucket: DashboardBucketParamLiteral = Query(
         "auto",
         description="Coverage column granularity; auto picks day/week/month within max_buckets.",
@@ -70,23 +51,10 @@ async def get_data_dashboard(
     ),
 ) -> DataDashboardResponse:
     """Builds Timescale coverage dashboard; maps failures to ShunyaError data codes."""
-    if interval not in DASHBOARD_INTERVALS:
-        raise ShunyaError(
-            "invalid interval",
-            code=ErrorCode.DATA_INVALID_INTERVAL,
-            http_status=400,
-        )
-    if not source or len(source) > 64:
-        raise ShunyaError(
-            "invalid source",
-            code=ErrorCode.DATA_INVALID_SOURCE,
-            http_status=400,
-        )
     try:
         return await asyncio.to_thread(
             compute_data_dashboard,
-            interval=interval,
-            source=source,
+            feed=feed or stored_bar_feed(),
             bucket=bucket,
             max_buckets=max_buckets,
         )

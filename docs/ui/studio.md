@@ -40,7 +40,7 @@ Other query parameters on the route (not all exposed in the UI) include **`inter
 ## Backtests (`/backtests`, `/backtests/new`, `/backtests/:jobId`)
 
 - **List** — job status and navigation to detail.
-- **New** — configure and submit **`POST /backtests`** (index universe, saved **`universe_id`** + **`benchmark_ticker`**, or explicit ticker list per API rules).
+- **New** — configure and submit **`POST /backtests`** (index universe, saved **`universe_id`** (optional **`benchmark_ticker`**), or explicit ticker list per API rules).
 - **Detail** — logs, charts, and payload when `succeeded`.
 
 Example metrics strip and indexed performance vs benchmark on a succeeded job:
