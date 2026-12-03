@@ -1,6 +1,5 @@
 /**
- * Client-side command & control state for portfolios/risk/sentinel — not OMS/EMS.
- * Real orders/positions/fills come from the API (`api/endpoints.ts` + `live/omsStore.tsx`).
+ * Client-side portfolio / risk / sentinel state for the research UI.
  */
 
 export type BlendMode = 'alpha_blend' | 'target_blend'
@@ -18,7 +17,7 @@ export type PortfolioRecord = {
   name: string
   blendMode: BlendMode
   slots: PortfolioSlot[]
-  /** When true, UI prefers streaming / live feeds over backtest snapshots. */
+  /** When true, mark portfolio as intended for the daily live runner. */
   goLive: boolean
   /** Bump when StrategySpec / blend config changes (for audit trail in UI). */
   strategySpecVersion: number
@@ -52,9 +51,7 @@ export type TradeDeskState = {
   risk: RiskSettings
   advCaps: AdvCapRow[]
   sentinel: SentinelState
-  /** Last EMS parent ids the user opened (for /execution hub). */
-  recentParentIds: string[]
-  /** Last union of default-universe tickers for the active portfolio (for EMS / desk context). */
+  /** Last union of default-universe tickers for the active portfolio. */
   lastPortfolioUniverseTickers: string[]
   lastPortfolioUniverseNote: string | null
 }
@@ -81,7 +78,6 @@ const defaultState = (): TradeDeskState => ({
   risk: defaultRisk,
   advCaps: defaultAdv,
   sentinel: { killed: false, drawdownFromHwm: 0.018 },
-  recentParentIds: [],
   lastPortfolioUniverseTickers: [],
   lastPortfolioUniverseNote: null,
 })
@@ -106,7 +102,6 @@ function load(): TradeDeskState {
       risk: { ...defaultRisk, ...parsed.risk },
       advCaps: Array.isArray(parsed.advCaps) && parsed.advCaps.length ? parsed.advCaps : defaultAdv,
       sentinel: { ...defaultState().sentinel, ...parsed.sentinel },
-      recentParentIds: Array.isArray(parsed.recentParentIds) ? parsed.recentParentIds : [],
       lastPortfolioUniverseTickers: Array.isArray(parsed.lastPortfolioUniverseTickers)
         ? parsed.lastPortfolioUniverseTickers.map((t) => String(t).toUpperCase())
         : [],
@@ -267,12 +262,6 @@ export function setSentinel(patch: Partial<SentinelState>) {
   mutate((s) => ({ ...s, sentinel: { ...s.sentinel, ...patch } }))
 }
 
-export function touchRecentParent(parentId: string) {
-  mutate((s) => {
-    const rest = s.recentParentIds.filter((x) => x !== parentId)
-    return { ...s, recentParentIds: [parentId, ...rest].slice(0, 20) }
-  })
-}
 
 export function setLastPortfolioUniverseSnapshot(tickers: string[], note?: string | null) {
   const seen = new Set<string>()

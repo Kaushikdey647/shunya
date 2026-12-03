@@ -1,7 +1,7 @@
 """
 Bar cadence types for :class:`~shunya.data.fints.finTs` and market data providers.
 
-``BarUnit`` + :class:`BarSpec` map to yfinance ``interval`` and Alpaca :class:`~alpaca.data.timeframe.TimeFrame`
+``BarUnit`` + :class:`BarSpec` map to storage interval keys and Alpaca :class:`~alpaca.data.timeframe.TimeFrame`
 where supported. Unsupported combinations raise :class:`ValueError` at mapping time.
 """
 
@@ -57,7 +57,7 @@ class BarIndexPolicy:
     """
     How provider timestamps are converted before panels are built.
 
-    Default targets **America/New_York** (US equities session clock). Yahoo and Alpaca
+    Default targets **America/New_York** (US equities session clock). Providers
     emit UTC-aware instants; converting to this zone before optional ``naive`` stripping
     keeps RTH bar labels stable across DST.
 
@@ -128,8 +128,20 @@ def bar_spec_is_intraday(spec: BarSpec) -> bool:
     True when bar timestamps must preserve clock time (no midnight normalization).
 
     Hourly bars are treated as intraday so session/time-of-day remains meaningful.
+    Used by storage / OHLCV chart paths. Algorithm constructors must call
+    :func:`require_algorithm_bar_spec` instead (daily-or-coarser only).
     """
     return spec.unit in (BarUnit.SECONDS, BarUnit.MINUTES, BarUnit.HOURS)
+
+
+def require_algorithm_bar_spec(spec: BarSpec) -> BarSpec:
+    """Reject SECONDS/MINUTES/HOURS for algorithms (daily timeframe at minimum; #16)."""
+    if bar_spec_is_intraday(spec):
+        raise ValueError(
+            f"algorithm bar_spec must be daily or coarser (got {spec.unit} step={spec.step}); "
+            "intraday BarSpecs are not supported for finTs / FinStrat / FinBT"
+        )
+    return spec
 
 
 def bar_spec_is_daily_like(spec: BarSpec) -> bool:
@@ -278,28 +290,28 @@ def normalize_bar_timestamp(ts: pd.Timestamp, spec: BarSpec) -> pd.Timestamp:
     return t.normalize()
 
 
-def bar_spec_to_yfinance_interval(spec: BarSpec) -> str | Literal["__monthly_then_year_resample"]:
+def bar_spec_to_storage_interval(spec: BarSpec) -> str | Literal["__monthly_then_year_resample"]:
     """
-    Map to yfinance ``download(..., interval=...)``.
+    Map to a stable storage / API interval key (e.g. ``1d``, ``5m``, ``1wk``).
 
     Returns a sentinel for :attr:`BarUnit.YEARS` — callers fetch monthly then resample to yearly bars.
     """
     u, s = spec.unit, spec.step
 
     if u == BarUnit.SECONDS:
-        raise ValueError("yfinance does not support sub-minute intervals; use BarUnit.MINUTES or higher.")
+        raise ValueError("storage intervals do not support sub-minute bars; use BarUnit.MINUTES or higher.")
 
     if u == BarUnit.MINUTES:
         allowed = {1, 2, 5, 15, 30, 60, 90}
         if s not in allowed:
             raise ValueError(
-                f"yfinance minute interval: step must be one of {sorted(allowed)}, got {s}"
+                f"minute interval: step must be one of {sorted(allowed)}, got {s}"
             )
         return f"{s}m"
 
     if u == BarUnit.HOURS:
         if s != 1:
-            raise ValueError(f"yfinance hourly interval supports step=1 only, got step={s}")
+            raise ValueError(f"hourly interval supports step=1 only, got step={s}")
         return "1h"
 
     if u == BarUnit.DAYS:
@@ -307,11 +319,11 @@ def bar_spec_to_yfinance_interval(spec: BarSpec) -> str | Literal["__monthly_the
             return "1d"
         if s == 5:
             return "5d"
-        raise ValueError(f"yfinance daily interval: step must be 1 or 5, got {s}")
+        raise ValueError(f"daily interval: step must be 1 or 5, got {s}")
 
     if u == BarUnit.WEEKS:
         if s != 1:
-            raise ValueError(f"yfinance weekly interval supports step=1 only, got step={s}")
+            raise ValueError(f"weekly interval supports step=1 only, got step={s}")
         return "1wk"
 
     if u == BarUnit.MONTHS:
@@ -319,12 +331,12 @@ def bar_spec_to_yfinance_interval(spec: BarSpec) -> str | Literal["__monthly_the
             return "1mo"
         if s == 3:
             return "3mo"
-        raise ValueError(f"yfinance monthly interval: step must be 1 or 3, got {s}")
+        raise ValueError(f"monthly interval: step must be 1 or 3, got {s}")
 
     if u == BarUnit.YEARS:
         return "__monthly_then_year_resample"
 
-    raise ValueError(f"unsupported BarSpec for yfinance: {spec!r}")
+    raise ValueError(f"unsupported BarSpec for storage interval: {spec!r}")
 
 
 def bar_spec_to_alpaca_timeframe(

@@ -7,10 +7,8 @@ import {
   Paper,
   PasswordInput,
   SegmentedControl,
-  Select,
   SimpleGrid,
   Stack,
-  Switch,
   Table,
   Text,
   TextInput,
@@ -18,10 +16,8 @@ import {
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { getAppSettings, getTradeAccountConfigurations, patchAppSettings, patchTradeAccountConfigurations } from '../api/endpoints'
+import { getAppSettings, patchAppSettings } from '../api/endpoints'
 import type {
-  AlpacaAccountConfigurationsOut,
-  AlpacaAccountConfigurationsPatch,
   AppRuntimeTunableKey,
   AppRuntimeTunables,
 } from '../api/types'
@@ -56,31 +52,7 @@ function cloneRuntime(r: AppRuntimeTunables): AppRuntimeTunables {
   return { ...r }
 }
 
-function cloneAlpacaCfg(r: AlpacaAccountConfigurationsOut): AlpacaAccountConfigurationsOut {
-  return { ...r }
-}
 
-function buildAlpacaPatch(
-  baseline: AlpacaAccountConfigurationsOut,
-  current: AlpacaAccountConfigurationsOut,
-): AlpacaAccountConfigurationsPatch {
-  const out: AlpacaAccountConfigurationsPatch = {}
-  if (current.dtbp_check !== baseline.dtbp_check) out.dtbp_check = current.dtbp_check
-  if (current.pdt_check !== baseline.pdt_check) out.pdt_check = current.pdt_check
-  if (current.trade_confirm_email !== baseline.trade_confirm_email)
-    out.trade_confirm_email = current.trade_confirm_email
-  if (current.max_margin_multiplier !== baseline.max_margin_multiplier)
-    out.max_margin_multiplier = current.max_margin_multiplier
-  if (current.fractional_trading !== baseline.fractional_trading)
-    out.fractional_trading = current.fractional_trading
-  if (current.no_shorting !== baseline.no_shorting) out.no_shorting = current.no_shorting
-  if (current.suspend_trade !== baseline.suspend_trade) out.suspend_trade = current.suspend_trade
-  if (current.ptp_no_exception_entry !== baseline.ptp_no_exception_entry)
-    out.ptp_no_exception_entry = current.ptp_no_exception_entry
-  if (current.max_options_trading_level !== baseline.max_options_trading_level)
-    out.max_options_trading_level = current.max_options_trading_level
-  return out
-}
 
 export default function SettingsPage() {
   const qc = useQueryClient()
@@ -88,9 +60,6 @@ export default function SettingsPage() {
   const [baseline, setBaseline] = useState<AppRuntimeTunables | null>(null)
   const [form, setForm] = useState<AppRuntimeTunables | null>(null)
   const [tradeToken, setTradeToken] = useState('')
-  const [alpacaDeskToken, setAlpacaDeskToken] = useState('')
-  const [alpacaBaseline, setAlpacaBaseline] = useState<AlpacaAccountConfigurationsOut | null>(null)
-  const [alpacaForm, setAlpacaForm] = useState<AlpacaAccountConfigurationsOut | null>(null)
   const [density, setDensity] = useState<TableDensity>(() => resolveInitialTableDensity())
 
   useEffect(() => {
@@ -115,34 +84,10 @@ export default function SettingsPage() {
     },
   })
 
-  const alpacaLoad = useMutation({
-    mutationFn: async () => getTradeAccountConfigurations(alpacaDeskToken.trim()),
-    onSuccess: (data) => {
-      setAlpacaBaseline(cloneAlpacaCfg(data))
-      setAlpacaForm(cloneAlpacaCfg(data))
-    },
-  })
 
-  const alpacaSave = useMutation({
-    mutationFn: async () => {
-      if (!alpacaForm || !alpacaBaseline) throw new Error('Load Alpaca configuration first')
-      const body = buildAlpacaPatch(alpacaBaseline, alpacaForm)
-      if (Object.keys(body).length === 0) {
-        return getTradeAccountConfigurations(alpacaDeskToken.trim())
-      }
-      return patchTradeAccountConfigurations(alpacaDeskToken.trim(), body)
-    },
-    onSuccess: (data) => {
-      setAlpacaBaseline(cloneAlpacaCfg(data))
-      setAlpacaForm(cloneAlpacaCfg(data))
-    },
-  })
 
   const writeEnabled = q.data?.environment.trade_desk_write_configured ?? false
   const dirty = baseline && form ? Object.keys(buildPatch(baseline, form)).length > 0 : false
-  const alpacaEnabled = q.data?.environment.alpaca_enabled ?? false
-  const alpacaDirty =
-    alpacaBaseline && alpacaForm ? Object.keys(buildAlpacaPatch(alpacaBaseline, alpacaForm)).length > 0 : false
 
   return (
     <PageScaffold>
@@ -174,8 +119,6 @@ export default function SettingsPage() {
 
       <ApiErrorAlert error={q.error} />
       <ApiErrorAlert error={mut.error} />
-      <ApiErrorAlert error={alpacaLoad.error} />
-      <ApiErrorAlert error={alpacaSave.error} />
 
       {q.isLoading && <Text size="sm">Loading…</Text>}
 
@@ -284,163 +227,6 @@ export default function SettingsPage() {
                 )}
               </Stack>
             )}
-          </Paper>
-
-          <Paper withBorder p="md" radius="md">
-            <Title order={4} mb="sm">
-              Alpaca
-            </Title>
-            <Text size="sm" c="dimmed" mb="md">
-              Load and update broker account configuration via <code>GET/PATCH /trade/account/configurations</code>.
-              Requires <code>SHUNYA_API_TRADE_DESK_TOKEN</code> and Alpaca enabled on the API.
-            </Text>
-            {!alpacaEnabled && (
-              <Alert color="yellow" mb="md" title="Alpaca disabled on API">
-                Broker proxy routes return 503 until Alpaca is enabled and keys are configured.
-              </Alert>
-            )}
-            <Stack gap="md">
-              <PasswordInput
-                label="X-Shunya-Trade-Desk-Token (Alpaca section)"
-                description="Used only for Alpaca configuration requests below."
-                value={alpacaDeskToken}
-                onChange={(e) => setAlpacaDeskToken(e.currentTarget.value)}
-                disabled={!alpacaEnabled}
-              />
-              <Group>
-                <Button
-                  variant="light"
-                  loading={alpacaLoad.isPending}
-                  disabled={!alpacaEnabled || !alpacaDeskToken.trim()}
-                  onClick={() => alpacaLoad.mutate()}
-                >
-                  Load configuration
-                </Button>
-              </Group>
-              {alpacaForm && (
-                <>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                    <Select
-                      label="DTBP check"
-                      data={[
-                        { value: 'both', label: 'both' },
-                        { value: 'entry', label: 'entry' },
-                        { value: 'exit', label: 'exit' },
-                      ]}
-                      value={alpacaForm.dtbp_check}
-                      onChange={(v) =>
-                        v &&
-                        setAlpacaForm((prev) => (prev ? { ...prev, dtbp_check: v } : prev))
-                      }
-                    />
-                    <Select
-                      label="PDT check"
-                      data={[
-                        { value: 'both', label: 'both' },
-                        { value: 'entry', label: 'entry' },
-                        { value: 'exit', label: 'exit' },
-                      ]}
-                      value={alpacaForm.pdt_check}
-                      onChange={(v) =>
-                        v &&
-                        setAlpacaForm((prev) => (prev ? { ...prev, pdt_check: v } : prev))
-                      }
-                    />
-                    <Select
-                      label="Trade confirmation email"
-                      data={[
-                        { value: 'all', label: 'all' },
-                        { value: 'none', label: 'none' },
-                      ]}
-                      value={alpacaForm.trade_confirm_email}
-                      onChange={(v) =>
-                        v &&
-                        setAlpacaForm((prev) => (prev ? { ...prev, trade_confirm_email: v } : prev))
-                      }
-                    />
-                    <Select
-                      label="Max margin multiplier"
-                      data={['1', '2', '3', '4'].map((v) => ({ value: v, label: v }))}
-                      value={alpacaForm.max_margin_multiplier}
-                      onChange={(v) =>
-                        v &&
-                        setAlpacaForm((prev) => (prev ? { ...prev, max_margin_multiplier: v } : prev))
-                      }
-                    />
-                    <NumberInput
-                      label="Max options trading level"
-                      description="0–3 per Alpaca; optional."
-                      min={0}
-                      max={3}
-                      value={alpacaForm.max_options_trading_level ?? undefined}
-                      onChange={(v) =>
-                        setAlpacaForm((prev) => {
-                          if (!prev) return prev
-                          if (v === '' || v === undefined) {
-                            return { ...prev, max_options_trading_level: null }
-                          }
-                          return { ...prev, max_options_trading_level: Number(v) }
-                        })
-                      }
-                    />
-                  </SimpleGrid>
-                  <Stack gap="xs">
-                    <Switch
-                      label="Fractional trading"
-                      checked={alpacaForm.fractional_trading}
-                      onChange={(e) =>
-                        setAlpacaForm((prev) =>
-                          prev ? { ...prev, fractional_trading: e.currentTarget.checked } : prev,
-                        )
-                      }
-                    />
-                    <Switch
-                      label="No shorting"
-                      checked={alpacaForm.no_shorting}
-                      onChange={(e) =>
-                        setAlpacaForm((prev) =>
-                          prev ? { ...prev, no_shorting: e.currentTarget.checked } : prev,
-                        )
-                      }
-                    />
-                    <Switch
-                      label="Suspend trade"
-                      checked={alpacaForm.suspend_trade}
-                      onChange={(e) =>
-                        setAlpacaForm((prev) =>
-                          prev ? { ...prev, suspend_trade: e.currentTarget.checked } : prev,
-                        )
-                      }
-                    />
-                    <Switch
-                      label="PTP no exception entry"
-                      checked={alpacaForm.ptp_no_exception_entry}
-                      onChange={(e) =>
-                        setAlpacaForm((prev) =>
-                          prev ? { ...prev, ptp_no_exception_entry: e.currentTarget.checked } : prev,
-                        )
-                      }
-                    />
-                  </Stack>
-                  <Group>
-                    <Button
-                      loading={alpacaSave.isPending}
-                      disabled={!alpacaDeskToken.trim() || !alpacaDirty}
-                      onClick={() => alpacaSave.mutate()}
-                    >
-                      Save Alpaca configuration
-                    </Button>
-                    <Button
-                      variant="default"
-                      disabled={!alpacaDirty || !alpacaBaseline}
-                      onClick={() => alpacaBaseline && setAlpacaForm(cloneAlpacaCfg(alpacaBaseline))}
-                    >
-                      Reset
-                    </Button>
-                  </Group>
-                </>
-              )}
-            </Stack>
           </Paper>
 
           <Paper withBorder p="md" radius="md">

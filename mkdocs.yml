@@ -1,5 +1,5 @@
 site_name: Shunya
-site_description: Systematic equity research — panels, JAX alphas, backtests, OMS/EMS.
+site_description: Systematic equity research — panels, JAX alphas, backtests, daily live runner.
 site_url: https://kaushikdey647.github.io/shunya/
 repo_url: https://github.com/Kaushikdey647/shunya
 repo_name: Kaushikdey647/shunya
@@ -86,7 +86,6 @@ nav:
       - Introduction: concepts/index.md
       - "Alphas, metrics, and evaluation": concepts/alphas-metrics-and-evaluation.md
       - "Portfolios, construction, and PMS": concepts/portfolios-construction-and-pms.md
-      - "OMS, EMS, and order routing": concepts/oms-ems-and-order-routing.md
       - "Pipeline: alpha to execution": concepts/pipeline-alpha-to-execution.md
       - "Alpha styles and Shunya patterns": concepts/alpha-styles-and-shunya-patterns.md
       - "Fundamentals for alphas": concepts/fundamentals-for-alphas.md
@@ -94,7 +93,6 @@ nav:
       - "Risk management and avoiding losses": concepts/risk-management-and-avoiding-losses.md
   - Documentation:
       - "System overview": documentation/system-overview.md
-      - "Manual order sequence": documentation/manual-order-sequence.md
       - "Asynchronous backtest sequence": documentation/backtest-sequence.md
       - "Data layer: finTs and providers": documentation/fints-providers.md
       - "Signals: FinStrat and FinBT": documentation/finstrat-finbt.md
@@ -107,21 +105,17 @@ nav:
       - "Bootstrap scripts (API + UI + DB)": how-to/bootstrap-scripts.md
       - Timescale first-run checklist: how-to/timescale-checklist.md
       - Backtest from the web UI: how-to/backtest-from-ui.md
-      - Paper trading cycle (API): how-to/paper-cycle-api.md
-      - "Trade blotter: end-to-end walkthrough": how-to/trade-blotter-walkthrough.md
       - "Alpha Studio: AI assist and DSL": how-to/alpha-studio-ai-dsl.md
   - Web application:
       - Overview: ui/overview.md
       - Research: ui/research.md
       - "Design tokens": ui/design-tokens.md
       - Studio: ui/studio.md
-      - Trade: ui/trade.md
       - Configuration: ui/configuration.md
       - "Keyboard shortcuts": ui/keyboard-shortcuts.md
   - Data & integrations:
       - Local Timescale: data_timescale.md
       - "Market data routing": market_data_routing.md
-      - Alpha Vantage: alpha-vantage.md
       - "ADR 001: layering": adr/001-architecture-layers.md
   - Reference:
       - reference/index.md
@@ -129,7 +123,6 @@ nav:
       - "Algorithms and backtesting": reference/algorithm.md
       - "Data access": reference/data.md
       - "Market data contracts": reference/market-data.md
-      - Execution: reference/execution.md
       - "Shared contracts": reference/contracts.md
       - "Ports and adapters": reference/ports-adapters.md
       - "HTTP API (overview)": reference/http-api-package.md

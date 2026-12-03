@@ -157,7 +157,7 @@ export default function UniverseRiskStructurePanel({ universeId }: { universeId:
       getUniverseReturnAnalytics(universeId, {
         period,
         interval: '1d',
-        source: 'yfinance',
+        source: 'alpaca_sip',
       }),
   })
 

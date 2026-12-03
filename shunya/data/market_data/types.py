@@ -7,14 +7,12 @@ from typing import Literal
 
 # --- Upstream vendors / feeds (stored in ohlcv_bars.source; never use "timescale" here) ---
 UpstreamSourceId = Literal[
-    "yfinance",
     "alpaca_sip",
     "alpaca_iex",
     "alpaca_delayed_sip",
 ]
 
 UPSTREAM_IDS: tuple[str, ...] = (
-    "yfinance",
     "alpaca_sip",
     "alpaca_iex",
     "alpaca_delayed_sip",

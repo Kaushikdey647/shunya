@@ -7,7 +7,6 @@ from shunya.data.market_data.errors import (
     MARKET_ROUTE_NO_CREDENTIALS,
     MARKET_ROUTE_UNKNOWN_UPSTREAM,
     MARKET_ROUTE_UNSUPPORTED_MODE,
-    MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN,
     MarketRouteError,
 )
 from shunya.data.market_data.registry import UPSTREAM_CAPABILITIES, UpstreamCapability, capability_for
@@ -36,7 +35,6 @@ __all__ = [
     "MARKET_ROUTE_NO_CREDENTIALS",
     "MARKET_ROUTE_UNKNOWN_UPSTREAM",
     "MARKET_ROUTE_UNSUPPORTED_MODE",
-    "MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN",
     "MarketDataRouteContext",
     "MarketRouteDecision",
     "MarketRouteError",

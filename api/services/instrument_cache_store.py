@@ -1,4 +1,4 @@
-"""Shared Timescale JSON cache helpers for yfinance instrument documents."""
+"""Shared Timescale JSON cache helpers for instrument documents."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any, TypeVar
 
 from api.tunable_config import get_effective_tunables
 from shunya.data.timescale.market_cache_lib import (
-    FINSTRUMENT_DOC_SOURCE_YFINANCE,
+    FINSTRUMENT_DOC_SOURCE_DEFAULT,
     get_instrument_document_payload_if_fresh,
     try_market_cache_dsn,
     upsert_instrument_document_sync,
@@ -18,14 +18,14 @@ _log = logging.getLogger(__name__)
 _TCacheModel = TypeVar("_TCacheModel")
 
 
-def instrument_yfinance_document_get(
+def instrument_document_get(
     model_cls: type[_TCacheModel],
     *,
     symbol: str,
     resource_type: str,
     resource_key: str = "",
 ) -> _TCacheModel | None:
-    """Load a fresh cached yfinance document from Timescale when DSN and TTL allow."""
+    """Load a fresh cached instrument document from Timescale when DSN and TTL allow."""
     dsn = try_market_cache_dsn()
     if not dsn:
         return None
@@ -33,7 +33,7 @@ def instrument_yfinance_document_get(
     raw = get_instrument_document_payload_if_fresh(
         dsn,
         ticker=symbol,
-        source=FINSTRUMENT_DOC_SOURCE_YFINANCE,
+        source=FINSTRUMENT_DOC_SOURCE_DEFAULT,
         resource_type=resource_type,
         resource_key=resource_key,
         ttl_days=ttl,
@@ -47,14 +47,14 @@ def instrument_yfinance_document_get(
         return None
 
 
-def instrument_yfinance_document_put(
+def instrument_document_put(
     *,
     symbol: str,
     resource_type: str,
     resource_key: str,
     obj: Any,
 ) -> None:
-    """Upsert a yfinance instrument document payload into Timescale when DSN is set."""
+    """Upsert an instrument document payload into Timescale when DSN is set."""
     dsn = try_market_cache_dsn()
     if not dsn:
         return
@@ -62,7 +62,7 @@ def instrument_yfinance_document_put(
         upsert_instrument_document_sync(
             dsn,
             ticker=symbol,
-            source=FINSTRUMENT_DOC_SOURCE_YFINANCE,
+            source=FINSTRUMENT_DOC_SOURCE_DEFAULT,
             resource_type=resource_type,
             resource_key=resource_key,
             payload=obj.model_dump(mode="json"),

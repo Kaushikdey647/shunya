@@ -9,8 +9,8 @@ import pandas as pd
 from ..timeframes import BarSpec, BarUnit
 
 
-def yfinance_interval_to_bar_spec(interval: str) -> BarSpec:
-    """Inverse of :func:`~.timeframes.bar_spec_to_yfinance_interval` for supported API strings."""
+def interval_key_to_bar_spec(interval: str) -> BarSpec:
+    """Inverse of :func:`~.timeframes.bar_spec_to_storage_interval` for supported API strings."""
     m: dict[str, BarSpec] = {
         "1m": BarSpec(BarUnit.MINUTES, 1),
         "2m": BarSpec(BarUnit.MINUTES, 2),
@@ -27,7 +27,7 @@ def yfinance_interval_to_bar_spec(interval: str) -> BarSpec:
         "3mo": BarSpec(BarUnit.MONTHS, 3),
     }
     if interval not in m:
-        raise ValueError(f"unsupported yfinance interval for BarSpec: {interval!r}")
+        raise ValueError(f"unsupported interval key for BarSpec: {interval!r}")
     return m[interval]
 
 
@@ -37,7 +37,7 @@ def period_to_utc_bounds(
     anchor: pd.Timestamp | None = None,
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """
-    Return ``(start_inclusive, end_exclusive)`` in UTC for Timescale / yfinance ``download``.
+    Return ``(start_inclusive, end_exclusive)`` in UTC for Timescale / provider download windows.
 
     ``end_exclusive`` is midnight UTC strictly after the anchor calendar day so daily
     bars through ``anchor``'s date are included with ``ts < end_exclusive``.

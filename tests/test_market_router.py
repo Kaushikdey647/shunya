@@ -9,7 +9,7 @@ from alpaca.data.enums import DataFeed
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.errors import (
     MARKET_ROUTE_NO_CREDENTIALS,
-    MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN,
+    MARKET_ROUTE_UNKNOWN_UPSTREAM,
     MarketRouteError,
 )
 from shunya.data.market_data.resolve import resolve_market_route
@@ -25,26 +25,23 @@ def _ctx_1m() -> MarketDataRouteContext:
     return MarketDataRouteContext(symbols=("SPY",), bar_spec=BarSpec(BarUnit.MINUTES, 1), demo_relaxed=False)
 
 
-def test_resolve_auto_daily_prefers_yfinance_upstream() -> None:
+def test_resolve_auto_daily_prefers_alpaca_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APCA_API_KEY_ID", raising=False)
+    monkeypatch.delenv("APCA_API_SECRET_KEY", raising=False)
+    monkeypatch.delenv("SHUNYA_ALPACA_API_KEY_ID", raising=False)
+    monkeypatch.delenv("SHUNYA_ALPACA_API_SECRET_KEY", raising=False)
     d = resolve_market_route(_ctx_daily(), "auto")
-    assert d.primary_upstream == "yfinance"
+    assert d.primary_upstream == "alpaca_sip"
     assert d.cache_policy == "prefer_timescale"
-    assert d.timescale_upstream_attempts == ("yfinance",)
-    assert d.rule_id == "auto_daily_yfinance"
+    assert d.timescale_upstream_attempts == ("alpaca_sip",)
+    assert d.rule_id == "auto_daily_alpaca"
 
 
-def test_resolve_explicit_yfinance_intraday_forbidden_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_unknown_upstream_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SHUNYA_MARKET_DATA_DEMO_RELAXED", raising=False)
     with pytest.raises(MarketRouteError) as ei:
-        resolve_market_route(_ctx_1m(), "yfinance")
-    assert ei.value.code == MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN
-    assert ei.value.rule_id == "explicit_yfinance_intraday"
-
-
-def test_resolve_explicit_yfinance_intraday_allowed_when_demo_relaxed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SHUNYA_MARKET_DATA_DEMO_RELAXED", "1")
-    d = resolve_market_route(_ctx_1m(), "yfinance")
-    assert d.primary_upstream == "yfinance"
+        resolve_market_route(_ctx_1m(), "legacy_vendor")
+    assert ei.value.code == MARKET_ROUTE_UNKNOWN_UPSTREAM
 
 
 def test_resolve_auto_intraday_requires_alpaca_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:

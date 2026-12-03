@@ -19,7 +19,7 @@ from api.schemas.models import (
     TickerRiskRow,
 )
 from shunya.data.timescale.dbutil import get_database_url
-from shunya.data.timescale.ohlcv_window import yfinance_interval_to_bar_spec
+from shunya.data.timescale.ohlcv_window import interval_key_to_bar_spec
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
 
@@ -201,7 +201,7 @@ def compute_data_dashboard(
     except ModuleNotFoundError as exc:
         raise RuntimeError("timescale extra required for dashboard") from exc
 
-    bar_spec = yfinance_interval_to_bar_spec(interval)
+    bar_spec = interval_key_to_bar_spec(interval)
     ppy = periods_per_year_from_bar_spec(bar_spec)
 
     max_tickers = _env_max_tickers()

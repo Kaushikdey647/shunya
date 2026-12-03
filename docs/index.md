@@ -20,7 +20,6 @@
 | Run API + UI locally (embedded backtest loop in uvicorn) | [How-to → Local dev](how-to/local-dev-api-ui.md) |
 | Bootstrap Timescale | [How-to → Timescale checklist](how-to/timescale-checklist.md), [Local Timescale](data_timescale.md) |
 | Run a backtest from the browser | [How-to → Backtest from UI](how-to/backtest-from-ui.md) |
-| Call the paper cycle HTTP route | [How-to → Paper cycle](how-to/paper-cycle-api.md) |
 | Configure Alpha Studio AI / DSL | [How-to → Alpha Studio](how-to/alpha-studio-ai-dsl.md) |
 | Fix missing doc sidebar on GitHub Pages / publish MkDocs correctly | [How-to → Documentation site & GitHub Pages](how-to/documentation-site-github-pages.md) |
 | Use the web app by area (with UI screenshots) | [Web application](ui/overview.md) |

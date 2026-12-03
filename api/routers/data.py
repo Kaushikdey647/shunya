@@ -57,7 +57,7 @@ async def get_data_dashboard(
         "1d",
         description="Stored `ohlcv_bars.interval` key (same as instrument OHLCV API).",
     ),
-    source: str = Query("yfinance", description="Stored `ohlcv_bars.source`."),
+    source: str = Query("alpaca_sip", description="Stored `ohlcv_bars.source`."),
     bucket: DashboardBucketParamLiteral = Query(
         "auto",
         description="Coverage column granularity; auto picks day/week/month within max_buckets.",

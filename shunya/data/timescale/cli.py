@@ -6,31 +6,20 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import List, Sequence
 
-import pandas as pd
-
-from ..providers import (
-    AlphaVantageMarketDataProvider,
-    TiingoMarketDataProvider,
-    YFinanceMarketDataProvider,
-    env_yfinance_repair_default,
-    fetch_yfinance_classifications,
-)
+from ..market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
+from ..market_data.resolve import env_alpaca_bar_upstream_id
+from ..providers import AlpacaHistoricalMarketDataProvider
 from ..timeframes import BarSpec, default_bar_index_policy, default_bar_spec
 from .dbutil import apply_migrations, get_database_url
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
 from .ingest_lib import (
-    UPSERT_FUND_SQL,
     UPSERT_OHLCV_SQL,
-    UPSERT_SYMBOL_CLASSIFICATIONS_SQL,
     ensure_symbols,
-    fundamentals_eav_rows,
     rows_from_provider_ohlcv,
-    symbol_classification_upsert_tuple,
 )
 from .intervals import bar_spec_to_interval_key
 from .market_cache_lib import touch_ohlcv_refresh_manifest_on_cursor
@@ -202,7 +191,7 @@ def cmd_sync_index_memberships(_: argparse.Namespace) -> int:
 
 
 def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
-    """Ingest OHLCV from yfinance, Alpha Vantage, Tiingo, or Alpaca into ``ohlcv_bars``."""
+    """Ingest OHLCV from Alpaca into ``ohlcv_bars``."""
     import psycopg
 
     if args.symbols_from_db:
@@ -213,16 +202,6 @@ def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
         print("no symbols", file=sys.stderr)
         return 2
 
-    session = None
-    if args.insecure_curl:
-        try:
-            from curl_cffi import requests as curl_requests
-
-            session = curl_requests.Session(impersonate="chrome", verify=False)
-        except ImportError:
-            print("curl_cffi not installed; omit --insecure-curl or pip install curl-cffi", file=sys.stderr)
-            return 1
-
     spec = default_bar_spec()
     policy = default_bar_index_policy()
     if args.bar_unit is not None:
@@ -231,61 +210,21 @@ def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
         spec = BarSpec(BarUnit(args.bar_unit), int(args.bar_step))
 
     interval = bar_spec_to_interval_key(spec)
-    source = str(args.source)
-    if args.provider == "alphavantage" and source == "yfinance":
-        source = "alphavantage"
-    if args.provider == "tiingo" and source == "yfinance":
-        source = "tiingo"
-    if args.provider == "alpaca" and source == "yfinance":
-        from ..market_data.resolve import env_alpaca_bar_upstream_id
-
-        source = env_alpaca_bar_upstream_id()  # alpaca_iex unless SHUNYA_ALPACA_BAR_FEED says otherwise
-
-    if args.provider == "yfinance":
-        prov = YFinanceMarketDataProvider(session=session, repair=env_yfinance_repair_default())
-        raw = prov.download(
-            symbols,
-            args.start,
-            args.end,
-            bar_spec=spec,
-            bar_index_policy=policy,
-            repair=env_yfinance_repair_default(),
-        )
-    elif args.provider == "alpaca":
-        from ..providers import AlpacaHistoricalMarketDataProvider
-
-        prov = AlpacaHistoricalMarketDataProvider(
-            bar_feed_upstream=source,
-            max_missing_fraction=float(args.alpaca_max_missing_fraction),
-        )
-        raw = prov.download(symbols, args.start, args.end, bar_spec=spec, bar_index_policy=policy)
-        if prov.missing_symbols:
-            print(f"alpaca: no bars for {len(prov.missing_symbols)} symbols: {' '.join(prov.missing_symbols[:30])}", file=sys.stderr)
-            symbols = [t for t in symbols if t not in set(prov.missing_symbols)]
-    elif args.provider == "tiingo":
-        prov = TiingoMarketDataProvider(
-            inter_request_delay_seconds=float(args.tiingo_delay_seconds),
-        )
-        raw = prov.download(
-            symbols,
-            args.start,
-            args.end,
-            bar_spec=spec,
-            bar_index_policy=policy,
-        )
+    source = str(args.source).strip() or env_alpaca_bar_upstream_id()
+    if source == STORED_OHLCV_DEFAULT_UPSTREAM_ID or source.startswith("alpaca"):
+        pass
     else:
-        prov = AlphaVantageMarketDataProvider(
-            session=session,
-            outputsize=args.av_outputsize,
-            inter_request_delay_seconds=float(args.av_delay_seconds),
-        )
-        raw = prov.download(
-            symbols,
-            args.start,
-            args.end,
-            bar_spec=spec,
-            bar_index_policy=policy,
-        )
+        # Default empty/legacy: pin to env-configured Alpaca upstream id.
+        source = env_alpaca_bar_upstream_id()
+
+    prov = AlpacaHistoricalMarketDataProvider(
+        bar_feed_upstream=source,
+        max_missing_fraction=float(args.alpaca_max_missing_fraction),
+    )
+    raw = prov.download(symbols, args.start, args.end, bar_spec=spec, bar_index_policy=policy)
+    if prov.missing_symbols:
+        print(f"alpaca: no bars for {len(prov.missing_symbols)} symbols: {' '.join(prov.missing_symbols[:30])}", file=sys.stderr)
+        symbols = [t for t in symbols if t not in set(prov.missing_symbols)]
     if raw.empty:
         print("provider returned empty frame", file=sys.stderr)
         return 1
@@ -308,10 +247,7 @@ def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
                             "start": args.start,
                             "end": args.end,
                             "interval": interval,
-                            "provider": args.provider,
-                            "av_outputsize": args.av_outputsize,
-                            "av_delay_seconds": args.av_delay_seconds,
-                            "tiingo_delay_seconds": args.tiingo_delay_seconds,
+                            "provider": "alpaca",
                             "symbols_from_db": bool(args.symbols_from_db),
                             "db_limit": args.db_limit,
                             "db_offset": args.db_offset,
@@ -396,7 +332,7 @@ def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
 
 
 def cmd_ingest_fundamentals(args: argparse.Namespace) -> int:
-    """Removed: Yahoo/FMP fundamentals. Use ``ingest-companyfacts``."""
+    """Removed: legacy statement fundamentals. Use ``ingest-companyfacts``."""
     _ = args
     print(
         "ingest-fundamentals was removed; use: shunya-timescale ingest-companyfacts "
@@ -408,59 +344,14 @@ def cmd_ingest_fundamentals(args: argparse.Namespace) -> int:
 
 
 def cmd_ingest_classifications(args: argparse.Namespace) -> int:
-    """Upsert yfinance sector/industry into ``symbol_classifications``."""
-    import psycopg
-
-    symbols = _parse_symbols(args.symbols)
-    if not symbols:
-        return 2
-
-    session = None
-    if args.insecure_curl:
-        try:
-            from curl_cffi import requests as curl_requests
-
-            session = curl_requests.Session(impersonate="chrome", verify=False)
-        except ImportError:
-            print("curl_cffi required for --insecure-curl", file=sys.stderr)
-            return 1
-
-    cmap = fetch_yfinance_classifications(symbols, session=session)
-    as_of = date.today()
-    source = str(args.source)
-    dsn = get_database_url()
-    n = 0
-    sql = UPSERT_SYMBOL_CLASSIFICATIONS_SQL
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO ingestion_runs (job, provider, params, status)
-                VALUES ('ingest_classifications', %s, %s, 'running')
-                RETURNING id
-                """,
-                (source, json.dumps({"symbols": symbols})),
-            )
-            run_id = int(cur.fetchone()[0])
-            tmap = ensure_symbols(cur, symbols)
-            for t in symbols:
-                sid = tmap.get(str(t))
-                if sid is None:
-                    continue
-                meta = cmap.get(str(t), {})
-                cur.execute(sql, symbol_classification_upsert_tuple(meta, sid, as_of, source))
-                n += 1
-            cur.execute(
-                """
-                UPDATE ingestion_runs
-                SET finished_at = now(), rows_upserted = %s, status = 'ok'
-                WHERE id = %s
-                """,
-                (n, run_id),
-            )
-        conn.commit()
-    print(f"ingest_classifications: upserted {n} rows ({source}, as_of={as_of})")
-    return 0
+    """Removed: vendor classifications. Use ``sync-reference`` (SEC SIC)."""
+    _ = args
+    print(
+        "ingest-classifications was removed; use: shunya-timescale sync-reference "
+        "(SEC submissions → sic_codes / symbol classifications). See docs/data_timescale.md.",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -486,7 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ohlcv = sub.add_parser(
         "ingest-ohlcv",
-        help="Download OHLCV (yfinance, Alpha Vantage, Tiingo, or Alpaca) and upsert ohlcv_bars",
+        help="Download OHLCV from Alpaca and upsert ohlcv_bars",
     )
     sym_grp = p_ohlcv.add_mutually_exclusive_group(required=True)
     sym_grp.add_argument(
@@ -503,39 +394,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ohlcv.add_argument("--end", required=True)
     p_ohlcv.add_argument(
         "--source",
-        default="yfinance",
-        help="Stored in ohlcv_bars.source; default becomes alphavantage when --provider alphavantage",
-    )
-    p_ohlcv.add_argument(
-        "--provider",
-        choices=["yfinance", "alphavantage", "tiingo", "alpaca"],
-        default="yfinance",
-        help="Market data API (alphavantage/tiingo: daily only; alpaca: SHUNYA_ALPACA_BAR_FEED feed, "
-        "split/dividend adjusted per SHUNYA_ALPACA_BAR_ADJUSTMENT; set API keys per provider)",
+        default=STORED_OHLCV_DEFAULT_UPSTREAM_ID,
+        help="Stored in ohlcv_bars.source (alpaca_sip default; or alpaca_iex / alpaca_delayed_sip)",
     )
     p_ohlcv.add_argument(
         "--alpaca-max-missing-fraction",
         type=float,
         default=0.2,
-        help="alpaca: skip (not fail) symbols without bars while at most this fraction is missing",
-    )
-    p_ohlcv.add_argument(
-        "--av-outputsize",
-        choices=["compact", "full"],
-        default="compact",
-        help="Alpha Vantage TIME_SERIES_DAILY outputsize; full requires premium per AV docs",
-    )
-    p_ohlcv.add_argument(
-        "--av-delay-seconds",
-        type=float,
-        default=12.0,
-        help="Pause between Alpha Vantage symbol requests (default 12s ~ 5/min free tier)",
-    )
-    p_ohlcv.add_argument(
-        "--tiingo-delay-seconds",
-        type=float,
-        default=0.0,
-        help="Pause between Tiingo symbol requests (default 0; use for large batches under quotas)",
+        help="Skip (not fail) symbols without bars while at most this fraction is missing",
     )
     p_ohlcv.add_argument(
         "--db-limit",
@@ -549,7 +415,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="With --symbols-from-db: skip first N tickers (ordered)",
     )
-    p_ohlcv.add_argument("--insecure-curl", action="store_true", help="Use curl_cffi session verify=False")
     p_ohlcv.add_argument("--bar-unit", default=None, help="Override BarUnit name e.g. DAYS")
     p_ohlcv.add_argument("--bar-step", type=int, default=1)
 
@@ -609,10 +474,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_f.add_argument("--start", default="")
     p_f.add_argument("--end", default="")
 
-    p_c = sub.add_parser("ingest-classifications", help="Fetch yfinance sector/industry into symbol_classifications")
-    p_c.add_argument("--symbols", required=True)
-    p_c.add_argument("--source", default="yfinance")
-    p_c.add_argument("--insecure-curl", action="store_true")
+    p_c = sub.add_parser(
+        "ingest-classifications",
+        help="Removed — use sync-reference (prints migration hint and exits 2)",
+    )
+    p_c.add_argument("--symbols", default="")
+    p_c.add_argument("--source", default="")
 
     p_r = sub.add_parser(
         "sync-reference",

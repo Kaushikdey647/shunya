@@ -6,18 +6,18 @@ import pandas as pd
 import pytest
 
 from shunya.data.timeframes import BarUnit
-from shunya.data.timescale.ohlcv_window import period_to_utc_bounds, yfinance_interval_to_bar_spec
+from shunya.data.timescale.ohlcv_window import period_to_utc_bounds, interval_key_to_bar_spec
 
 
-def test_yfinance_interval_to_bar_spec() -> None:
-    assert yfinance_interval_to_bar_spec("1d").unit == BarUnit.DAYS
-    assert yfinance_interval_to_bar_spec("60m").step == 60
-    assert yfinance_interval_to_bar_spec("1h").unit == BarUnit.HOURS
+def test_interval_key_to_bar_spec() -> None:
+    assert interval_key_to_bar_spec("1d").unit == BarUnit.DAYS
+    assert interval_key_to_bar_spec("60m").step == 60
+    assert interval_key_to_bar_spec("1h").unit == BarUnit.HOURS
 
 
-def test_yfinance_interval_unknown() -> None:
+def test_interval_key_unknown() -> None:
     with pytest.raises(ValueError, match="unsupported"):
-        yfinance_interval_to_bar_spec("2h")
+        interval_key_to_bar_spec("2h")
 
 
 def test_period_to_utc_bounds_ytd_anchor() -> None:

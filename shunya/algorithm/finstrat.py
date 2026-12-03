@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ..data.fints import ContextOhlcvTensorBundle, finTs
-from ..data.timeframes import bar_spec_is_intraday, normalize_bar_timestamp
+from ..data.timeframes import normalize_bar_timestamp
 from ..utils import indicators
 from .alpha_context import AlphaContext, AlphaSeries
 from shunya.adapters.jax_cross_section_ops import JaxCrossSectionOps
@@ -66,7 +66,6 @@ class FinStrat:
         decay: float = 0.0,
         decay_window: int = 1,
         signal_delay: int = 0,
-        intraday_session_isolated_lag: bool = False,
         nan_policy: NanPolicy = "strict",
         temporal_mode: TemporalMode = "bar_step",
         neutralization: Neutralization = "market",
@@ -86,11 +85,6 @@ class FinStrat:
             decay_window: BRAIN linear window ``n \\ge 1`` when ``decay_mode=\"linear\"``.
             signal_delay: Signal lag in **bars** on the panel calendar (``1`` = prior bar;
                 for daily panels, typically the prior trading day).
-            intraday_session_isolated_lag: When True and ``fin_ts.bar_spec`` is intraday,
-                forbids ``signal_delay`` lookback across overnight session boundaries (raises
-                on the session open for ``signal_delay >= 1``), and :class:`FinBT` resets
-                decay state at each new session. ``signal_delay=0`` still trades the open bar
-                using same-bar features.
             nan_policy: ``strict`` or ``zero_fill`` for non-finite raw scores.
             neutralization: ``\"market\"`` (cross-sectional demean), ``\"none\"``,
                 ``\"sector\"`` / ``\"industry\"`` (demean within ``Sector`` / ``Industry``),
@@ -140,7 +134,6 @@ class FinStrat:
         self._decay = float(decay)
         self._decay_window = int(decay_window)
         self._signal_delay = int(signal_delay)
-        self._intraday_session_isolated_lag = bool(intraday_session_isolated_lag)
         self._nan_policy: NanPolicy = nan_policy
         self._temporal_mode: TemporalMode = temporal_mode
         self._neutralization = neutralization
@@ -178,11 +171,6 @@ class FinStrat:
         return self._signal_delay
 
     @property
-    def intraday_session_isolated_lag(self) -> bool:
-        """Reset decay state when the trading session changes on intraday bars."""
-        return self._intraday_session_isolated_lag
-
-    @property
     def neutralization(self) -> Neutralization:
         """Cross-section neutralization applied after truncation."""
         return self._neutralization
@@ -213,10 +201,7 @@ class FinStrat:
         return self._ts.execution_lag_calendar_date(
             execution_date,
             lag=self._signal_delay,
-            forbid_cross_session=(
-                self._intraday_session_isolated_lag
-                and bar_spec_is_intraday(self._ts.bar_spec)
-            ),
+            forbid_cross_session=False,
         )
 
     def panel_at(

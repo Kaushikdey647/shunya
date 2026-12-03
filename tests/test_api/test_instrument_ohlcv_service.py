@@ -38,26 +38,35 @@ def no_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SHUNYA_DATABASE_URL", raising=False)
 
 
-def test_case3_no_database_uses_yfinance(no_database: None, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def alpaca_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APCA_API_KEY_ID", "k")
+    monkeypatch.setenv("APCA_API_SECRET_KEY", "s")
+    monkeypatch.setenv("SHUNYA_ALPACA_BAR_FEED", "sip")
+
+
+def test_case3_no_database_uses_alpaca(
+    no_database: None, alpaca_keys: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     df = _sample_ohlcv_df()
 
     mock_prov = MagicMock()
     mock_prov.download.return_value = df
     monkeypatch.setattr(
-        "shunya.data.market_router.YFinanceMarketDataProvider",
-        lambda session=None, **kwargs: mock_prov,
+        "shunya.data.market_router.AlpacaHistoricalMarketDataProvider",
+        lambda **kwargs: mock_prov,
     )
 
     out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
     assert out.response.provenance is not None
     assert out.response.provenance.read_path == "live_fetch"
-    assert out.response.provenance.upstream_source_id == "yfinance"
+    assert out.response.provenance.upstream_source_id.startswith("alpaca")
     assert out.response.storage_skipped is True
     assert len(out.response.bars) == 2
     assert out.pending_deferred_writeback is None
 
 
-def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch, alpaca_keys: None) -> None:
     """Force DSN present and Timescale path returning valid coverage."""
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:59999/nope")
 
@@ -74,7 +83,7 @@ def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch) -> None:
     ts_prov.download.return_value = df
     monkeypatch.setattr(
         "shunya.data.timescale.market_provider.TimescaleMarketDataProvider",
-        lambda dsn=None, source="yfinance": ts_prov,
+        lambda dsn=None, source="alpaca_sip": ts_prov,
     )
 
     monkeypatch.setattr(
@@ -87,21 +96,22 @@ def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda *a, **k: datetime.now(timezone.utc),
     )
 
-    mock_yf = MagicMock()
+    mock_live = MagicMock()
     monkeypatch.setattr(
-        "shunya.data.market_router.YFinanceMarketDataProvider",
-        lambda session=None, **kwargs: mock_yf,
+        "shunya.data.market_router.AlpacaHistoricalMarketDataProvider",
+        lambda **kwargs: mock_live,
     )
 
     out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
     assert out.response.provenance is not None
     assert out.response.provenance.read_path == "timescale"
     assert len(out.response.bars) == 2
-    mock_yf.download.assert_not_called()
+    mock_live.download.assert_not_called()
 
 
-def test_case2_timescale_incomplete_triggers_yfinance_writeback(
+def test_case2_timescale_incomplete_triggers_alpaca_writeback(
     monkeypatch: pytest.MonkeyPatch,
+    alpaca_keys: None,
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:59999/nope")
 
@@ -119,7 +129,7 @@ def test_case2_timescale_incomplete_triggers_yfinance_writeback(
     ts_prov.download.return_value = df_incomplete
     monkeypatch.setattr(
         "shunya.data.timescale.market_provider.TimescaleMarketDataProvider",
-        lambda dsn=None, source="yfinance": ts_prov,
+        lambda dsn=None, source="alpaca_sip": ts_prov,
     )
 
     def _manifest_now(*_a: object, **_k: object) -> datetime:
@@ -142,24 +152,11 @@ def test_case2_timescale_incomplete_triggers_yfinance_writeback(
         _validate_incomplete,
     )
 
-    cols = pd.MultiIndex.from_tuples(
-        [
-            ("Open", "ZZZ"),
-            ("High", "ZZZ"),
-            ("Low", "ZZZ"),
-            ("Close", "ZZZ"),
-            ("Volume", "ZZZ"),
-        ],
-        names=["Price", "Ticker"],
-    )
-    df_yf_price_first = df_ok.copy()
-    df_yf_price_first.columns = cols
-
-    mock_yf = MagicMock()
-    mock_yf.download.return_value = df_yf_price_first
+    mock_live = MagicMock()
+    mock_live.download.return_value = df_ok
     monkeypatch.setattr(
-        "shunya.data.market_router.YFinanceMarketDataProvider",
-        lambda session=None, **kwargs: mock_yf,
+        "shunya.data.market_router.AlpacaHistoricalMarketDataProvider",
+        lambda **kwargs: mock_live,
     )
 
     with patch("api.services.instrument_ohlcv.replace_ohlcv_range_sync") as wr:
@@ -167,34 +164,29 @@ def test_case2_timescale_incomplete_triggers_yfinance_writeback(
         out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo", defer_storage=False)
     assert out.response.provenance is not None
     assert out.response.provenance.read_path == "live_fetch"
-    assert out.response.provenance.upstream_source_id == "yfinance"
+    assert out.response.provenance.upstream_source_id.startswith("alpaca")
     assert out.response.storage_status == "ok"
     assert len(out.response.bars) == 2
     wr.assert_called_once()
-    passed = wr.call_args.kwargs["ohlcv_df"]
-    assert not isinstance(passed.columns, pd.MultiIndex)
-    assert list(passed.columns) == ["Open", "High", "Low", "Close", "Volume"]
     assert out.pending_deferred_writeback is None
 
 
-def test_yfinance_price_first_multiindex_flattens_to_bars() -> None:
-    """yfinance default group_by='column' uses (Field, Ticker) MultiIndex; bars must not be empty."""
+def test_price_first_multiindex_flattens_to_bars() -> None:
+    """MultiIndex (Field, Ticker) frames flatten to bars."""
+    idx = pd.DatetimeIndex([pd.Timestamp("2024-01-02", tz="UTC")])
     cols = pd.MultiIndex.from_tuples(
         [
-            ("Open", "ZZZ"),
-            ("High", "ZZZ"),
-            ("Low", "ZZZ"),
-            ("Close", "ZZZ"),
-            ("Volume", "ZZZ"),
+            ("Open", "AAA"),
+            ("High", "AAA"),
+            ("Low", "AAA"),
+            ("Close", "AAA"),
+            ("Volume", "AAA"),
         ],
         names=["Price", "Ticker"],
     )
-    idx = pd.DatetimeIndex([pd.Timestamp("2024-01-02", tz="UTC"), pd.Timestamp("2024-01-03", tz="UTC")])
-    df = pd.DataFrame(
-        [[10.0, 11.0, 9.0, 10.5, 1e6], [11.0, 12.0, 10.0, 11.5, 1e6]],
-        index=idx,
-        columns=cols,
-    )
-    flat = _flatten_ohlcv_for_symbol(df, "ZZZ")
-    assert not isinstance(flat.columns, pd.MultiIndex)
-    assert len(_dataframe_to_bars(flat, max_rows=5000)) == 2
+    raw = pd.DataFrame([[1.0, 2.0, 0.5, 1.5, 100.0]], index=idx, columns=cols)
+    flat = _flatten_ohlcv_for_symbol(raw, "AAA")
+    assert flat is not None
+    bars = _dataframe_to_bars(flat, max_rows=5000)
+    assert len(bars) == 1
+    assert bars[0].close == 1.5

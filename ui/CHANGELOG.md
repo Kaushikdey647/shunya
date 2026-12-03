@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- Realtime trading UI (#16): Live Data L1 tab, blotter/execution/account pages, market-clock strip WebSocket, notification WebSocket (toasts remain client-side).
+
+
 ### Added
 
 - **Notifications:** **`@mantine/notifications`**, **`NotificationStreamProvider`** (WebSocket **`/notifications/stream`**, reconnect backoff), session notification list, header bell menu, and **`apiFetch`** integration so HTTP errors appear as the same toasts/history.
@@ -26,6 +31,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **Alpaca migration (#8):** instrument detail drops Yahoo Overview / Financials / Holders / Research / Options tabs and related API client types; title is the symbol; default tab is **Chart & news**; Live Data remains. Macro strip: **`SPY`/`QQQ`/`IWM`/`GLD`**. Health indicator and mini-card no longer show Yahoo/`yfinance`. Search treats empty `news` / `nav_links` as OK.
+
 - **Quant research workstation:** IDE dark tokens (**`#0D1117`**, **`#161B22`**, higher text contrast); Alpha Studio **7/5 split**, taller editor, **tab bar** on Monaco; **FinStrat** compact inspector grid; universe risk **lighter chart grids** + PCA tooltip + actionable **empty** states; portfolio **header** live/risk links + **small** blend control + **dense** ledger; instrument tables **right-aligned** numerics; movers/watchlist/backtest table alignment pass. See [`docs/ui/design-tokens.md`](../../docs/ui/design-tokens.md).
 
 - **Desk polish (dark, charts, data):** cool-slate dark tokens and **6px** radius; **JetBrains Mono** stack + Google Fonts link; **Recharts** stepped lines (no misleading **`monotone`** on bucketed series); **MacroStrip** area under line; **L1** bid/ask/mid stepped chart, split bid/ask **bubble** scatters, **Grid** live layout + taller **OFI**; **ApiErrorAlert** `outline`/`compact`; **HealthMiniCard** compact status row; universe sector/industry **dashed + skeleton** empties; instrument **underline Tabs** + **`formatCompact`** on financials/holders; execution tracer **Grid**, slim **Progress**, larger BBO, demo **OFI** strip. **`docs/ui/design-tokens.md`** charts + palette rules.
@@ -41,7 +48,7 @@ All notable changes to this project are documented in this file.
 - **Data summary (`/data`, `DataSummaryPage.tsx`):** removed coverage heatmap and sortable ticker table; added **missing-coverage** pie (100% − completeness, top ten symbols in the legend); scatter **y** axis uses **`log_return_pct`** from **`GET /data/dashboard`** (not a client-side transform); risk–return scatter **winsorizes** vol and log return at **P1/P99** for plotted position with raw values in tooltips.
 
 - **`README.md`:** home dashboard screenshot (`docs/dashboard.png`) next to the intro.
-- **Home / shell health:** **`GET /health`** parsing and the system health mini-card include **Alpaca** status and latency (or **`skipped`** when the API trade desk is disabled); the header dot tooltip lists Alpaca alongside backend, database, and Yahoo.
+- **Home / shell health:** **`GET /health`** parsing and the system health mini-card include **Alpaca** status and latency (or **`skipped`** when the API trade desk is disabled); the header dot tooltip lists Alpaca alongside backend and database (Yahoo/`yfinance` removed in #8).
 - **Theme:** IDE-style dark (**`#0D1117`** / **`#161B22`**) panels, **6px** radius, **JetBrains-first** monospace, **amber/yellow** accents for primary actions (see **Quant research workstation** and [`docs/ui/design-tokens.md`](../../docs/ui/design-tokens.md); [`src/mantine/theme.ts`](src/mantine/theme.ts), [`src/mantine/cssVariablesResolver.ts`](src/mantine/cssVariablesResolver.ts), [`src/index.css`](src/index.css)).
 - **App shell / nav:** Side navigation grouped into **Research**, **Studio**, and **Trade** ([`src/components/SideNav.tsx`](src/components/SideNav.tsx)); command palette and home widgets aligned with the new IA ([`src/components/AppShell.tsx`](src/components/AppShell.tsx), [`src/components/CommandPalette.tsx`](src/components/CommandPalette.tsx), [`src/components/home/*`](src/components/home/)).
 

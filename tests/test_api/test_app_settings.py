@@ -204,4 +204,3 @@ def test_get_market_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     assert j["us_line"].startswith("[US] ")
     assert j["in_line"].startswith("[IN] ")
     assert "us_listed_rth_open" in j
-    assert "alpaca_l1_us_equities_stream_allowed" in j

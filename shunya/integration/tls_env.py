@@ -1,11 +1,10 @@
-"""TLS certificate verification policy from ``SHUNYA_TLS_VERIFY`` (yfinance + Alpaca)."""
+"""TLS certificate verification policy from ``SHUNYA_TLS_VERIFY`` (Alpaca REST)."""
 
 from __future__ import annotations
 
 import logging
 import os
-import ssl
-from typing import Any, Final
+from typing import Final
 
 _LOG = logging.getLogger(__name__)
 
@@ -17,7 +16,7 @@ _urllib3_warnings_disabled = False
 
 def tls_certificate_verification_enabled() -> bool:
     """
-    Whether outbound HTTPS/WSS should verify server certificates.
+    Whether outbound HTTPS should verify server certificates.
 
     - **Unset or empty:** ``True`` (verify; secure default).
     - **Falsy:** ``0``, ``false``, ``no``, ``off`` (case-insensitive) → ``False``.
@@ -51,26 +50,3 @@ def disable_insecure_request_warnings_once() -> None:
     except Exception:
         pass
     _urllib3_warnings_disabled = True
-
-
-def insecure_ssl_context_for_websockets() -> ssl.SSLContext:
-    """SSL context that does not verify certificates (use only with ``SHUNYA_TLS_VERIFY=0``)."""
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-def alpaca_trading_stream_websocket_params_relaxed() -> dict[str, Any]:
-    """
-    ``websocket_params`` for :class:`alpaca.trading.stream.TradingStream` when TLS verification is off.
-
-    Must include the same keys Alpaca-py defaults to, because passing ``websocket_params``
-    replaces the internal dict entirely.
-    """
-    return {
-        "ping_interval": 10,
-        "ping_timeout": 180,
-        "max_queue": 1024,
-        "ssl": insecure_ssl_context_for_websockets(),
-    }

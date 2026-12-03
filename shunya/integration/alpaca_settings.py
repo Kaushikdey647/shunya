@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
 from shunya.integration.tls_env import (
-    alpaca_trading_stream_websocket_params_relaxed,
     disable_insecure_request_warnings_once,
     tls_certificate_verification_enabled,
 )
@@ -24,18 +23,17 @@ def _warn_alpaca_insecure_tls_once() -> None:
     if _alpaca_insecure_tls_logged:
         return
     _LOG.warning(
-        "Alpaca REST/WebSocket TLS certificate verification is disabled (SHUNYA_TLS_VERIFY). "
+        "Alpaca REST TLS certificate verification is disabled (SHUNYA_TLS_VERIFY). "
         "API secrets are vulnerable to MITM; use only in controlled dev environments."
     )
     _alpaca_insecure_tls_logged = True
 
 if TYPE_CHECKING:
-    from alpaca.data.enums import DataFeed
     from alpaca.data.historical import StockHistoricalDataClient
     from alpaca.data.historical.corporate_actions import CorporateActionsClient
-    from alpaca.data.live.stock import StockDataStream
+    from alpaca.data.historical.news import NewsClient
+    from alpaca.data.historical.screener import ScreenerClient
     from alpaca.trading.client import TradingClient
-    from alpaca.trading.stream import TradingStream
 
 
 def _env_first(*names: str) -> Optional[str]:
@@ -140,52 +138,19 @@ def build_corporate_actions_client(settings: AlpacaRuntimeSettings) -> "Corporat
     return client
 
 
-def build_trading_stream(settings: AlpacaRuntimeSettings) -> "TradingStream":
-    """Construct a :class:`TradingStream` with relaxed websocket TLS when configured."""
-    from alpaca.trading.stream import TradingStream
+def build_news_client(settings: AlpacaRuntimeSettings) -> "NewsClient":
+    """Construct an Alpaca news client with the same TLS policy."""
+    from alpaca.data.historical.news import NewsClient
 
-    ws_params = None
-    if not tls_certificate_verification_enabled():
-        _warn_alpaca_insecure_tls_once()
-        ws_params = alpaca_trading_stream_websocket_params_relaxed()
-    return TradingStream(
-        settings.api_key_id,
-        settings.secret_key,
-        paper=settings.paper,
-        websocket_params=ws_params,
-    )
+    client = NewsClient(api_key=settings.api_key_id, secret_key=settings.secret_key)
+    _relax_alpaca_rest_tls_verify(client)
+    return client
 
 
-def build_stock_data_stream(
-    settings: AlpacaRuntimeSettings,
-    *,
-    feed: "DataFeed | None" = None,
-    stream_cls: "type[StockDataStream] | None" = None,
-) -> "StockDataStream":
-    """
-    Live stock market WebSocket client (quotes, trades, bars, etc.).
+def build_screener_client(settings: AlpacaRuntimeSettings) -> "ScreenerClient":
+    """Construct an Alpaca screener client (movers / most actives)."""
+    from alpaca.data.historical.screener import ScreenerClient
 
-    ``feed`` defaults to :func:`shunya.data.providers.default_alpaca_data_feed_from_env`
-    (``SHUNYA_ALPACA_BAR_FEED``). Pass an explicit :class:`~alpaca.data.enums.DataFeed`
-    (e.g. ``DataFeed.IEX``) to pin the stream. Run with :meth:`StockDataStream._run_forever`
-    on the app's asyncio loop (do not call :meth:`StockDataStream.run`, which uses ``asyncio.run``).
-
-    ``stream_cls`` defaults to :class:`~alpaca.data.live.stock.StockDataStream`. The HTTP API
-    L1 hub passes a subclass that stops retrying on fatal Alpaca errors (e.g. connection limit).
-    """
-    from alpaca.data.live.stock import StockDataStream
-
-    from shunya.data.providers import default_alpaca_data_feed_from_env
-
-    cls = stream_cls or StockDataStream
-    chosen = feed if feed is not None else default_alpaca_data_feed_from_env()
-    ws_params = None
-    if not tls_certificate_verification_enabled():
-        _warn_alpaca_insecure_tls_once()
-        ws_params = alpaca_trading_stream_websocket_params_relaxed()
-    return cls(
-        settings.api_key_id,
-        settings.secret_key,
-        feed=chosen,
-        websocket_params=ws_params,
-    )
+    client = ScreenerClient(api_key=settings.api_key_id, secret_key=settings.secret_key)
+    _relax_alpaca_rest_tls_verify(client)
+    return client

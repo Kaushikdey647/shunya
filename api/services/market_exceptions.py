@@ -1,4 +1,4 @@
-"""Errors raised by market data services when Yahoo/yfinance cannot satisfy a request."""
+"""Errors raised by market data services when a live/upstream request cannot be satisfied."""
 
 
 class MarketProviderError(Exception):

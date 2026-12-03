@@ -2,10 +2,6 @@
 
 Swagger documents paths, query parameters, and JSON bodies. This page records lifecycle and socket behavior that a schema listing does not.
 
-## Authentication
-
-When `SHUNYA_API_TRADE_DESK_TOKEN` is set, `POST /trade/paper/cycle`, manual blotter routes under `/trade/orders`, and `PATCH /settings/app` require `X-Shunya-Trade-Desk-Token`. The blotter WebSocket takes the same secret as the `token` query parameter. `GET /settings/app` stays readable without that header.
-
 ## Backtest jobs
 
 `POST /backtests` normalizes the window to `[2020-01-01, 2026-01-01)` and daily bars, resolves an index or saved universe when those fields are set, and inserts a `queued` row.
@@ -35,8 +31,8 @@ Subscribers are in-process. A second uvicorn worker does not see the first worke
 
 ## Order stream
 
-`WS /trade/orders/stream` receives `{"type":"order",...}` and `{"type":"fill",...}` from `OrderEventHub`. Manual placement does not run `PortfolioRiskEngine` or EMS slicing. See [Manual order sequence](../documentation/manual-order-sequence.md).
+`(removed) trade orders stream` receives `{"type":"order",...}` and `{"type":"fill",...}` from `OrderEventHub`. Manual placement does not run `PortfolioRiskEngine` or EMS slicing. See [Manual order sequence](../documentation/live-trading.md).
 
 ## Market clock stream
 
-`WS /settings/market-clock/stream` sends `hello`, then `tick` frames with the same fields as `GET /settings/market-clock`.
+`(removed) market-clock stream` sends `hello`, then `tick` frames with the same fields as `GET /settings/market-clock`.

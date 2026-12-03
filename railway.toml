@@ -1,7 +1,7 @@
 # Railway config-as-code — https://docs.railway.com/config-as-code
 #
 # Healthchecks: Railway waits until the path returns HTTP 200 before routing traffic.
-# Do NOT use GET /health here — it runs Postgres + yfinance work and can time out.
+# Do NOT use GET /health here — it runs Postgres + Alpaca work and can time out.
 # See https://docs.railway.com/deployments/healthchecks
 #
 # If probes still fail with "service unavailable", confirm:

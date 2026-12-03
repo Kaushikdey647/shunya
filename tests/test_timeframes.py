@@ -13,8 +13,9 @@ from shunya.data.timeframes import (
     BarUnit,
     build_trading_calendar,
     bar_spec_is_intraday,
+    require_algorithm_bar_spec,
     bar_spec_to_alpaca_timeframe,
-    bar_spec_to_yfinance_interval,
+    bar_spec_to_storage_interval,
     default_bar_spec,
     normalize_bar_timestamp,
     normalize_history_index,
@@ -41,26 +42,26 @@ def test_bar_spec_is_intraday_units() -> None:
     assert not bar_spec_is_intraday(BarSpec(BarUnit.MONTHS, 1))
 
 
-def test_yfinance_interval_mapping() -> None:
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.DAYS, 1)) == "1d"
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.DAYS, 5)) == "5d"
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.MINUTES, 5)) == "5m"
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.HOURS, 1)) == "1h"
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.WEEKS, 1)) == "1wk"
-    assert bar_spec_to_yfinance_interval(BarSpec(BarUnit.MONTHS, 1)) == "1mo"
+def test_storage_interval_mapping() -> None:
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.DAYS, 1)) == "1d"
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.DAYS, 5)) == "5d"
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.MINUTES, 5)) == "5m"
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.HOURS, 1)) == "1h"
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.WEEKS, 1)) == "1wk"
+    assert bar_spec_to_storage_interval(BarSpec(BarUnit.MONTHS, 1)) == "1mo"
     assert (
-        bar_spec_to_yfinance_interval(BarSpec(BarUnit.YEARS, 1))
+        bar_spec_to_storage_interval(BarSpec(BarUnit.YEARS, 1))
         == "__monthly_then_year_resample"
     )
 
 
-def test_yfinance_interval_rejects_unsupported() -> None:
+def test_storage_interval_rejects_unsupported() -> None:
     with pytest.raises(ValueError, match="sub-minute"):
-        bar_spec_to_yfinance_interval(BarSpec(BarUnit.SECONDS, 1))
+        bar_spec_to_storage_interval(BarSpec(BarUnit.SECONDS, 1))
     with pytest.raises(ValueError, match="daily interval"):
-        bar_spec_to_yfinance_interval(BarSpec(BarUnit.DAYS, 2))
+        bar_spec_to_storage_interval(BarSpec(BarUnit.DAYS, 2))
     with pytest.raises(ValueError, match="minute interval"):
-        bar_spec_to_yfinance_interval(BarSpec(BarUnit.MINUTES, 7))
+        bar_spec_to_storage_interval(BarSpec(BarUnit.MINUTES, 7))
 
 
 def test_alpaca_timeframe_mapping() -> None:
@@ -205,3 +206,9 @@ def test_trading_time_distance_ignores_weekend_wall_clock_gap() -> None:
     )
     assert bars == 1
     assert seconds == pytest.approx(30 * 60)
+
+
+def test_require_algorithm_bar_spec_rejects_intraday() -> None:
+    require_algorithm_bar_spec(BarSpec(BarUnit.DAYS, 1))
+    with pytest.raises(ValueError, match="daily or coarser"):
+        require_algorithm_bar_spec(BarSpec(BarUnit.MINUTES, 5))

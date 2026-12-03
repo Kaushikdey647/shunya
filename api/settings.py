@@ -7,14 +7,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from shunya.data.providers import env_yfinance_repair_default
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DOTENV_PATH = _REPO_ROOT / ".env"
 # Load before Settings() so DATABASE_URL / APCA_* / SHUNYA_CORS_* etc. are visible to os.environ readers.
 load_dotenv(_DOTENV_PATH, override=False)
 
-__all__ = ["Settings", "get_settings", "env_yfinance_repair_default"]
+__all__ = ["Settings", "get_settings"]
 
 
 class Settings(BaseSettings):
@@ -30,7 +29,7 @@ class Settings(BaseSettings):
     """When true, the API process builds shared Alpaca clients at startup (requires APCA_* keys)."""
 
     trade_desk_token: str | None = None
-    """Shared secret for ``X-Shunya-Trade-Desk-Token`` on :http:post:`/trade/paper/cycle`."""
+    """Shared secret for ``X-Shunya-Trade-Desk-Token`` (settings PATCH + live bridge)."""
 
     database_url: str | None = None
     """If unset, falls back to DATABASE_URL / SHUNYA_DATABASE_URL via dbutil."""
@@ -60,13 +59,10 @@ class Settings(BaseSettings):
     """Cap serialized trade_events per job result."""
 
     index_ohlcv_backfill_batch_size: int = 40
-    """Tickers per yfinance download when backfilling OHLCV for failed index backtests."""
+    """Tickers per Alpaca download when backfilling OHLCV for failed index backtests."""
 
     market_data_cache_ttl_days: int = 30
-    """Ignore Timescale OHLCV manifest and instrument yfinance JSON cache older than this many days."""
-
-    # Yahoo price repair uses env_yfinance_repair_default():
-    # SHUNYA_YFINANCE_REPAIR or SHUNYA_API_YFINANCE_REPAIR — see shunya.data.providers.
+    """Ignore Timescale OHLCV manifest and instrument JSON cache older than this many days."""
 
 
 @lru_cache

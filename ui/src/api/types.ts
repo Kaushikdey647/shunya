@@ -44,7 +44,6 @@ export interface FinStratConfig {
   decay?: number
   decay_window?: number
   signal_delay?: number
-  intraday_session_isolated_lag?: boolean
   nan_policy?: NanPolicy
   temporal_mode?: TemporalMode
   neutralization?: Neutralization
@@ -452,7 +451,6 @@ export interface HealthResponse {
   status: OverallHealthStatus
   backend: HealthCheckItem
   database: HealthCheckItem
-  yfinance: HealthCheckItem
   alpaca: HealthCheckItem
 }
 
@@ -483,7 +481,6 @@ export function isHealthResponse(x: unknown): x is HealthResponse {
   return (
     isCoreHealthCheckItem(o.backend) &&
     isCoreHealthCheckItem(o.database) &&
-    isCoreHealthCheckItem(o.yfinance) &&
     isAlpacaHealthField(o.alpaca)
   )
 }
@@ -518,13 +515,12 @@ export interface AppSettingsResponse {
   sources: AppTunableSources
 }
 
-/** ``GET /settings/market-clock`` or WebSocket ``tick`` frames — server wall clocks and US RTH gate. */
+/** ``GET /settings/market-clock`` — server wall clocks and US RTH gate. */
 export interface MarketClockResponse {
   utc_iso: string
   us_line: string
   in_line: string
   us_listed_rth_open: boolean
-  alpaca_l1_us_equities_stream_allowed: boolean
 }
 
 export type AppRuntimeTunableKey = keyof AppRuntimeTunables
@@ -541,186 +537,6 @@ export const APP_RUNTIME_TUNABLE_KEYS = [
   'ollama_model',
 ] as const satisfies readonly AppRuntimeTunableKey[]
 
-/** Alpaca ``/v2/account`` subset (equities; crypto/options fields stripped server-side). */
-export interface AlpacaEquityAccountOut {
-  id?: string | null
-  account_number?: string | null
-  status?: string | null
-  currency?: string | null
-  buying_power?: string | null
-  regt_buying_power?: string | null
-  daytrading_buying_power?: string | null
-  effective_buying_power?: string | null
-  non_marginable_buying_power?: string | null
-  bod_dtbp?: string | null
-  cash?: string | null
-  accrued_fees?: string | null
-  pending_transfer_out?: string | null
-  pending_transfer_in?: string | null
-  portfolio_value?: string | null
-  pattern_day_trader?: boolean | null
-  trading_blocked?: boolean | null
-  transfers_blocked?: boolean | null
-  account_blocked?: boolean | null
-  created_at?: string | null
-  trade_suspended_by_user?: boolean | null
-  multiplier?: string | null
-  shorting_enabled?: boolean | null
-  equity?: string | null
-  last_equity?: string | null
-  long_market_value?: string | null
-  short_market_value?: string | null
-  position_market_value?: string | null
-  initial_margin?: string | null
-  maintenance_margin?: string | null
-  last_maintenance_margin?: string | null
-  sma?: string | null
-  daytrade_count?: number | null
-  balance_asof?: string | null
-  intraday_adjustments?: string | null
-  pending_reg_taf_fees?: string | null
-}
-
-export interface AlpacaAccountActivityOut {
-  id: string
-  activity_type: string
-  transaction_time?: string | null
-  date?: string | null
-  symbol?: string | null
-  qty?: number | null
-  price?: number | null
-  side?: string | null
-  net_amount?: number | null
-  description?: string | null
-  order_id?: string | null
-  trade_activity_type?: string | null
-}
-
-export interface AlpacaAccountActivitiesResponse {
-  activities: AlpacaAccountActivityOut[]
-  next_page_token?: string | null
-}
-
-export interface AlpacaPortfolioHistoryOut {
-  timestamp: number[]
-  equity: number[]
-  profit_loss: number[]
-  profit_loss_pct: (number | null)[]
-  base_value?: number | null
-  timeframe: string
-  cashflow: Record<string, number[]>
-}
-
-export interface AlpacaAccountConfigurationsOut {
-  dtbp_check: string
-  fractional_trading: boolean
-  max_margin_multiplier: string
-  no_shorting: boolean
-  pdt_check: string
-  suspend_trade: boolean
-  trade_confirm_email: string
-  ptp_no_exception_entry: boolean
-  max_options_trading_level?: number | null
-}
-
-export type AlpacaAccountConfigurationsPatch = Partial<
-  Pick<
-    AlpacaAccountConfigurationsOut,
-    | 'dtbp_check'
-    | 'fractional_trading'
-    | 'max_margin_multiplier'
-    | 'no_shorting'
-    | 'pdt_check'
-    | 'suspend_trade'
-    | 'trade_confirm_email'
-    | 'ptp_no_exception_entry'
-    | 'max_options_trading_level'
-  >
->
-
-// --- Manual OMS order entry / blotter ------------------------------------------------
-
-export type OmsOrderSide = 'BUY' | 'SELL'
-export type OmsOrderType = 'MARKET' | 'LIMIT'
-export type OmsTimeInForce = 'DAY' | 'GTC'
-
-export interface OmsOrderPlaceRequest {
-  symbol: string
-  side: OmsOrderSide
-  quantity: number
-  order_type: OmsOrderType
-  limit_price?: number | null
-  time_in_force?: OmsTimeInForce
-}
-
-export interface OmsParentOrderOut {
-  parent_id: string
-  symbol: string
-  side: string
-  quantity_ordered: number
-  quantity_filled: number
-  state: string
-  order_type?: string | null
-  limit_price?: number | null
-  time_in_force?: string | null
-  client_order_id?: string | null
-  broker_order_id?: string | null
-  avg_fill_price?: number | null
-  origin?: string | null
-  created_at?: string | null
-  updated_at?: string | null
-}
-
-export interface OmsOrdersResponse {
-  orders: OmsParentOrderOut[]
-}
-
-export interface OmsFillOut {
-  trade_id: string
-  parent_order_id: string
-  symbol: string
-  side: string
-  quantity: number
-  price: number
-  fee: number
-  ts: string
-  child_client_order_id?: string | null
-}
-
-export interface OmsFillsResponse {
-  fills: OmsFillOut[]
-}
-
-export interface OmsPositionOut {
-  symbol: string
-  qty: number
-  side: string
-  avg_entry_price?: number | null
-  market_value?: number | null
-  unrealized_pl?: number | null
-  unrealized_plpc?: number | null
-  current_price?: number | null
-  working_buy_shares: number
-  working_sell_shares: number
-}
-
-export interface OmsPositionsResponse {
-  positions: OmsPositionOut[]
-  paper: boolean
-}
-
-export interface OmsCancelResponse {
-  parent_id: string
-  state: string
-  canceled: boolean
-}
-
-export type OmsWsHello = { type: 'hello'; schema: number; paper: boolean }
-export type OmsWsOrder = { type: 'order'; order: OmsParentOrderOut }
-export type OmsWsFill = { type: 'fill'; fill: OmsFillOut }
-export type OmsWsError = { type: 'error'; code?: string; message: string }
-
-export type OmsWsMessage = OmsWsHello | OmsWsOrder | OmsWsFill | OmsWsError
 
 export type MoversKind = 'gainers' | 'losers' | 'active'
 
@@ -789,8 +605,10 @@ export interface InstrumentNavLink {
 
 export interface InstrumentSearchResponse {
   quotes: InstrumentSearchQuote[]
-  news: InstrumentSearchNewsItem[]
-  nav_links: InstrumentNavLink[]
+  /** May be empty when news is not wired (Alpaca-era search). */
+  news?: InstrumentSearchNewsItem[]
+  /** May be empty when nav links are not wired. */
+  nav_links?: InstrumentNavLink[]
 }
 
 export interface InstrumentTickerNewsItem {
@@ -828,120 +646,6 @@ export interface OhlcvBar {
   volume?: number | null
 }
 
-export type AlpacaInstrumentWsHello = {
-  type: 'hello'
-  symbol: string
-  feed: string
-  bar_timeframe: string
-  /** True when the server pushes bar rows as they arrive (vs polling). */
-  streaming?: boolean
-}
-
-export type AlpacaInstrumentWsBar = {
-  type: 'bar'
-  time: string
-  open: number
-  high: number
-  low: number
-  close: number
-  volume?: number | null
-}
-
-export type AlpacaInstrumentWsError = {
-  type: 'error'
-  code?: string
-  message: string
-}
-
-export type AlpacaInstrumentWsMessage =
-  | AlpacaInstrumentWsHello
-  | AlpacaInstrumentWsBar
-  | AlpacaInstrumentWsError
-
-/** Alpaca L1 WebSocket (`/instruments/{symbol}/stream/alpaca-l1`). */
-export type AlpacaL1WsHello = {
-  type: 'hello'
-  schema: number
-  symbol: string
-  feed: string
-  channels: string[]
-}
-
-export type AlpacaL1WsQuote = {
-  type: 'quote'
-  symbol: string
-  time: string
-  bid_price: number
-  bid_size: number
-  ask_price: number
-  ask_size: number
-  bid_exchange?: string | null
-  ask_exchange?: string | null
-  conditions?: unknown
-  tape?: string | null
-}
-
-export type AlpacaL1WsTrade = {
-  type: 'trade'
-  symbol: string
-  time: string
-  price: number
-  size: number
-  id?: number | null
-  exchange?: string | null
-  conditions?: unknown
-  tape?: string | null
-}
-
-export type AlpacaL1WsTradeCorrection = {
-  type: 'trade_correction'
-  symbol: string
-  time: string
-  original_id?: number | null
-  original_price: number
-  original_size: number
-  original_conditions: string[]
-  corrected_id?: number | null
-  corrected_price: number
-  corrected_size: number
-  corrected_conditions: string[]
-  tape?: string | null
-}
-
-export type AlpacaL1WsTradeCancel = {
-  type: 'trade_cancel'
-  symbol: string
-  time: string
-  price: number
-  size: number
-  id?: number | null
-  exchange?: string | null
-  action?: string | null
-  tape?: string | null
-}
-
-export type AlpacaL1WsError = {
-  type: 'error'
-  code?: string
-  message: string
-  replacement_path?: string
-}
-
-/** Alpaca control ``subscription`` ack (forwarded from upstream). */
-export type AlpacaL1WsSubscription = {
-  type: 'subscription'
-  alpaca: Record<string, unknown>
-}
-
-export type AlpacaL1WsMessage =
-  | AlpacaL1WsHello
-  | AlpacaL1WsQuote
-  | AlpacaL1WsTrade
-  | AlpacaL1WsTradeCorrection
-  | AlpacaL1WsTradeCancel
-  | AlpacaL1WsError
-  | AlpacaL1WsSubscription
-
 export type InstrumentOhlcvStorageStatus = 'none' | 'ok' | 'failed' | 'deferred'
 
 export interface InstrumentOhlcvResponse {
@@ -967,193 +671,6 @@ export type InstrumentKind =
   | 'crypto'
   | 'structured'
   | 'unknown'
-
-export type InstrumentStatement = 'income' | 'balance' | 'cashflow'
-
-export type InstrumentFinancialFrequency = 'quarterly' | 'annual'
-
-export interface InstrumentFeatureAvailability {
-  financials: boolean
-  holders: boolean
-  options_chain: boolean
-}
-
-export interface InstrumentValuationMetrics {
-  trailing_pe?: number | null
-  forward_pe?: number | null
-  trailing_eps?: number | null
-  forward_eps?: number | null
-  return_on_equity?: number | null
-  return_on_assets?: number | null
-  price_to_book?: number | null
-  price_to_sales?: number | null
-  debt_to_equity?: number | null
-}
-
-export interface InstrumentExecutive {
-  name?: string | null
-  title?: string | null
-  year_born?: number | null
-}
-
-export interface InstrumentCompanyProfile {
-  long_business_summary?: string | null
-  sector?: string | null
-  industry?: string | null
-  address_line1?: string | null
-  city?: string | null
-  state?: string | null
-  zip_code?: string | null
-  country?: string | null
-  phone?: string | null
-  website?: string | null
-  full_time_employees?: number | null
-}
-
-export interface InstrumentFundTopHolding {
-  symbol: string
-  name?: string | null
-  holding_percent?: number | null
-}
-
-export interface InstrumentFundSummary {
-  fund_family?: string | null
-  category?: string | null
-  expense_ratio?: number | null
-  yield_pct?: number | null
-  top_holdings?: InstrumentFundTopHolding[]
-}
-
-export interface InstrumentOptionContractSummary {
-  underlying_symbol?: string | null
-  strike?: number | null
-  expire_date?: string | null
-  contract_type?: string | null
-  last_price?: number | null
-  bid?: number | null
-  ask?: number | null
-  volume?: number | null
-  open_interest?: number | null
-  implied_volatility?: number | null
-}
-
-export interface InstrumentOverviewResponse {
-  symbol: string
-  instrument_kind: InstrumentKind
-  yahoo_quote_type?: string | null
-  short_name?: string | null
-  long_name?: string | null
-  exchange?: string | null
-  currency?: string | null
-  market_cap?: number | null
-  beta?: number | null
-  valuation: InstrumentValuationMetrics
-  company?: InstrumentCompanyProfile | null
-  fund?: InstrumentFundSummary | null
-  option_contract?: InstrumentOptionContractSummary | null
-  executives: InstrumentExecutive[]
-  features: InstrumentFeatureAvailability
-}
-
-export interface InstrumentFinancialLineRow {
-  label: string
-  values: (number | null)[]
-}
-
-export interface InstrumentFinancialStatementResponse {
-  symbol: string
-  statement: InstrumentStatement
-  frequency: InstrumentFinancialFrequency
-  periods: string[]
-  rows: InstrumentFinancialLineRow[]
-  truncated: boolean
-  available: boolean
-}
-
-export interface InstrumentHolderRow {
-  holder: string
-  date_reported?: string | null
-  shares?: number | null
-  value?: number | null
-  percent_held?: number | null
-  percent_change?: number | null
-}
-
-export interface InstrumentHoldersResponse {
-  symbol: string
-  institutional: InstrumentHolderRow[]
-  mutual_funds: InstrumentHolderRow[]
-  available_institutional: boolean
-  available_mutual_funds: boolean
-}
-
-export interface InstrumentOptionExpirationsResponse {
-  symbol: string
-  expirations: string[]
-  available: boolean
-}
-
-export interface InstrumentOptionLegRow {
-  strike: number
-  last?: number | null
-  bid?: number | null
-  ask?: number | null
-  volume?: number | null
-  open_interest?: number | null
-  implied_volatility?: number | null
-}
-
-export interface InstrumentOptionChainResponse {
-  symbol: string
-  expiry: string
-  calls: InstrumentOptionLegRow[]
-  puts: InstrumentOptionLegRow[]
-  available: boolean
-}
-
-export interface InstrumentIvHeatmapResponse {
-  symbol: string
-  expirations: string[]
-  strikes: number[]
-  iv_calls: (number | null)[][]
-  iv_puts: (number | null)[][]
-  available: boolean
-}
-
-/** Cached ``get_valuation_measures()``-style table (columns + records). */
-export interface InstrumentValuationMeasuresPayload {
-  symbol: string
-  available: boolean
-  columns: string[]
-  records: Record<string, unknown>[]
-}
-
-export interface InstrumentYfinanceTablePayload {
-  columns: string[]
-  records: Record<string, unknown>[]
-}
-
-export interface InstrumentYfinanceTableResponse {
-  symbol: string
-  available: boolean
-  data: InstrumentYfinanceTablePayload
-}
-
-export interface InstrumentAnalystPriceTargetsResponse {
-  symbol: string
-  available: boolean
-  current?: number | null
-  low?: number | null
-  high?: number | null
-  mean?: number | null
-  median?: number | null
-}
-
-export interface InstrumentJsonBlobResponse {
-  symbol: string
-  available: boolean
-  data: Record<string, unknown>
-}
 
 /** Hosted live runner (proxied by the local API under ``/live``). */
 export type LiveKillLevel = 'halt' | 'cancel' | 'flatten'

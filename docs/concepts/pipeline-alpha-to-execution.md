@@ -1,6 +1,6 @@
 # Pipeline: alpha to execution
 
-This page ties together **research**, **simulation**, **portfolio construction**, **risk**, and **broker execution** as Shunya models them. For code-level wiring, see [Documentation](../documentation/system-overview.md) and [OMS / EMS](../documentation/oms-ems.md).
+This page ties together **research**, **simulation**, **portfolio construction**, **risk**, and **broker execution** as Shunya models them. For code-level wiring, see [Documentation](../documentation/system-overview.md) and [OMS / EMS](../documentation/live-trading.md).
 
 ## Research and simulation path (library + HTTP backtest)
 
@@ -60,9 +60,9 @@ flowchart TD
   end
 ```
 
-**`InstitutionalPaperDesk`** wires **PCS → PRE → OMS → EMS** with the Alpaca stream for a **paper** cycle (`POST /trade/paper/cycle`); **`shunya-paper`** exposes a CLI entry point.
+Daily live trading uses the hosted cron runner (`shunya-live tick`) with OPG/CLS orders. Realtime OMS/EMS and the paper-cycle desk were removed (#16).
 
-Manual blotter orders (`POST /trade/orders`) validate the asset and submit one Alpaca order through `PersistingOMS`. That path does not run `PortfolioRiskEngine` or EMS slicing. See [Manual order sequence](../documentation/manual-order-sequence.md).
+Order placement is daily-only via the live runner. See [Daily live trading](../documentation/live-trading.md).
 
 ## One diagram: both worlds
 

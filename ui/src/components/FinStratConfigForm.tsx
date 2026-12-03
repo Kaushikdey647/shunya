@@ -1,7 +1,6 @@
 import {
   Alert,
   Button,
-  Checkbox,
   Grid,
   Select,
   Stack,
@@ -18,7 +17,6 @@ export type FinStratFormValues = {
   decay: string
   decay_window: string
   signal_delay: string
-  intraday_session_isolated_lag: boolean
   nan_policy: 'strict' | 'zero_fill'
   temporal_mode: 'bar_step' | 'elapsed_trading_time'
   neutralization: 'none' | 'market' | 'sector' | 'industry'
@@ -44,7 +42,6 @@ function toForm(c: FinStratConfig): FinStratFormValues {
     decay: String(c.decay ?? 0),
     decay_window: String(c.decay_window ?? 1),
     signal_delay: String(c.signal_delay ?? 0),
-    intraday_session_isolated_lag: c.intraday_session_isolated_lag ?? false,
     nan_policy: c.nan_policy ?? 'strict',
     temporal_mode: c.temporal_mode ?? 'bar_step',
     neutralization: coalesceNeutralizationForForm(c.neutralization),
@@ -95,7 +92,6 @@ function parseFormValues(v: FinStratFormValues):
       decay,
       decay_window,
       signal_delay,
-      intraday_session_isolated_lag: v.intraday_session_isolated_lag,
       nan_policy: v.nan_policy,
       temporal_mode: v.temporal_mode,
       neutralization: v.neutralization,
@@ -230,20 +226,6 @@ export default function FinStratConfigForm({
         )}
         <InspectorRow label="Signal delay" description="Bars (non-negative integer).">
           <TextInput type="number" step={1} size="xs" {...form.register('signal_delay')} />
-        </InspectorRow>
-        <InspectorRow label="Intraday session isolated lag">
-          <Controller
-            name="intraday_session_isolated_lag"
-            control={form.control}
-            render={({ field }) => (
-              <Checkbox
-                size="xs"
-                label="Enable"
-                checked={field.value}
-                onChange={(e) => field.onChange(e.currentTarget.checked)}
-              />
-            )}
-          />
         </InspectorRow>
         <InspectorRow label="NaN policy">
           <Controller

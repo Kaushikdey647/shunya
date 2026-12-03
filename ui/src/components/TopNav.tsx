@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom'
 import type { TickerSearchHandle } from './TickerSearch'
 import DensityToggle from './DensityToggle'
 import HealthIndicator from './HealthIndicator'
-import MarketClockStrip from './MarketClockStrip'
 import ThemeToggle from './ThemeToggle'
 import TickerSearch from './TickerSearch'
 import { useNotificationStream } from '../notifications/useNotificationStream'
@@ -61,7 +60,6 @@ export default function TopNav({ mobileNavOpened, onMobileNavToggle, tickerSearc
         <Anchor component={Link} to="/dashboard" fw={700} underline="never" c="var(--mantine-color-text)">
           Shunya
         </Anchor>
-        <MarketClockStrip />
       </Group>
       <Box style={{ flex: 1, minWidth: 0, maxWidth: isMobile ? undefined : 448 }}>
         <TickerSearch ref={tickerSearchRef} />

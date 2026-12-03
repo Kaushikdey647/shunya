@@ -6,7 +6,6 @@ export const defaultFinStratConfig: FinStratConfig = {
   decay: 0,
   decay_window: 1,
   signal_delay: 0,
-  intraday_session_isolated_lag: false,
   nan_policy: 'strict',
   temporal_mode: 'bar_step',
   neutralization: 'market',

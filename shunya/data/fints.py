@@ -29,6 +29,7 @@ from .timeframes import (
     default_bar_index_policy,
     default_bar_spec,
     normalize_bar_timestamp,
+    require_algorithm_bar_spec,
     trading_time_distance,
 )
 from .validation import bounds_for_validation, validate_core_ohlcv_coverage
@@ -219,7 +220,9 @@ class finTs:
         else:
             self.ticker_list = list(ticker_list)
 
-        self.bar_spec: BarSpec = bar_spec if bar_spec is not None else default_bar_spec()
+        self.bar_spec: BarSpec = require_algorithm_bar_spec(
+            bar_spec if bar_spec is not None else default_bar_spec()
+        )
         self._bar_index_policy: BarIndexPolicy = (
             bar_index_policy
             if bar_index_policy is not None

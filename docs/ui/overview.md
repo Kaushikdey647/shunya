@@ -13,7 +13,7 @@ Static captures live under `docs/*.png` in the repository (MkDocs serves them on
 | Research (dashboard, data, settings) | [Research](research.md) — desk at **`/dashboard`**; **`/`** is a static landing |
 | Alpha Studio, universes, backtests | [Studio](studio.md) — workspace and result charts |
 | Running a simulation from the browser | [Backtest from the web UI](../how-to/backtest-from-ui.md) |
-| Portfolios, live desk, execution | [Trade](trade.md) — blend workspace, Sentinel, EMS slicer |
+| Portfolios, live runner, risk | Portfolios / Live / Risk pages — daily cron runner, no realtime blotter |
 
 ## Feature map
 
@@ -58,4 +58,4 @@ The UI ships only inside this repository (not on PyPI). Install **Node.js 20+** 
 
 ## Further reading
 
-- [Research](research.md), [Studio](studio.md), [Trade](trade.md), [Configuration](configuration.md)
+- [Research](research.md), [Studio](studio.md), [Configuration](configuration.md)

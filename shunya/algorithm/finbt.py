@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 from ..data.fints import finTs
-from ..data.timeframes import bar_spec_is_intraday
 from .backtest_analytics import (
     build_turnover_pct_history,
     compute_ff_single_factor,
@@ -93,10 +92,6 @@ class _FinBTStrategy(bt.Strategy):
         dt = self._current_dt()
         fs: FinStrat = self.p.fin_strat
         ts = fs._ts
-        if fs.intraday_session_isolated_lag and bar_spec_is_intraday(ts.bar_spec):
-            if self._prev_exec_dt is not None:
-                if ts.trading_session_key(dt) != ts.trading_session_key(self._prev_exec_dt):
-                    fs.reset_pipeline_state()
         try:
             self.equity_curve.append((dt, float(self.broker.getvalue())))
             try:
@@ -295,13 +290,13 @@ class FinBT:
             if "Sector" not in df.columns:
                 raise KeyError(
                     "neutralization='sector' requires a 'Sector' column on fin_ts.df "
-                    "(e.g. attach_yfinance_classifications or equivalent)."
+                    "(e.g. attach classifications or equivalent)."
                 )
         elif n == "industry":
             if "Industry" not in df.columns:
                 raise KeyError(
                     "neutralization='industry' requires an 'Industry' column on fin_ts.df "
-                    "(e.g. attach_yfinance_classifications or equivalent)."
+                    "(e.g. attach classifications or equivalent)."
                 )
         self._sector_gross_cap_fraction = sector_gross_cap_fraction
         self._sector_cap_mode = str(sector_cap_mode)
@@ -354,13 +349,9 @@ class FinBT:
         if cal is not None and len(cal):
             common = cal
         else:
-            intraday = bar_spec_is_intraday(fin_ts.bar_spec)
-            if intraday:
-                idx_sets = [set(pd.DatetimeIndex(f.index)) for f in raw.values()]
-            else:
-                idx_sets = [
-                    set(pd.DatetimeIndex(f.index).normalize()) for f in raw.values()
-                ]
+            idx_sets = [
+                set(pd.DatetimeIndex(f.index).normalize()) for f in raw.values()
+            ]
             common = pd.DatetimeIndex(sorted(set.intersection(*idx_sets)))
         if len(common) == 0:
             raise ValueError("Empty common OHLCV calendar; align tickers or widen dates.")

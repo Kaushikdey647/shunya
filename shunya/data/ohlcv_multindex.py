@@ -9,7 +9,7 @@ _OHLCV_FIELD_NAMES = frozenset({"Open", "High", "Low", "Close", "Volume", "Adj C
 
 def flatten_ohlcv_for_symbol(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     """
-    yfinance ``download`` may return MultiIndex columns either as ``(Ticker, Field)``
+    Provider downloads may return MultiIndex columns either as ``(Ticker, Field)``
     (``group_by='ticker'``) or ``(Field, Ticker)`` with field names on level 0.
     Downstream expects flat ``Open``/… columns.
     """

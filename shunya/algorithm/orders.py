@@ -21,7 +21,7 @@ class OrderType(Enum):
 
 
 class OrderVariety(Enum):
-    """Broker-neutral order variety (maps to Kite varieties / Alpaca equivalents)."""
+    """Broker-neutral order variety (maps to Alpaca order varieties)."""
 
     REGULAR = "regular"
     COVER = "co"
@@ -43,7 +43,7 @@ class OrderSpec:
     Broker-neutral order specification built by :class:`OrderBuilder`.
 
     ``quantity`` is the executable share / lot count for brokers that require integer
-    sizing (for example Kite). ``notional`` remains useful for brokers that support
+    sizing (integer shares). ``notional`` remains useful for brokers that support
     notional or fractional order entry (for example Alpaca market orders).
     """
 

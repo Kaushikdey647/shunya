@@ -90,13 +90,13 @@ export default function SearchResultsPage() {
 
           <Stack gap="sm">
             <Title order={3}>News</Title>
-            {query.data.news.length === 0 ? (
+            {(query.data.news ?? []).length === 0 ? (
               <Text c="dimmed" size="sm">
                 No news in this search response.
               </Text>
             ) : (
               <Stack gap="sm">
-                {query.data.news.map((n, i) => (
+                {(query.data.news ?? []).map((n, i) => (
                   <div key={`${n.title}-${i}`}>
                     {n.link ? (
                       <Anchor href={n.link} target="_blank" rel="noopener noreferrer" size="sm" c="yellow">
@@ -117,11 +117,11 @@ export default function SearchResultsPage() {
             )}
           </Stack>
 
-          {query.data.nav_links.length > 0 && (
+          {(query.data.nav_links ?? []).length > 0 && (
             <Stack gap="sm">
               <Title order={3}>Links</Title>
               <Group gap="md">
-                {query.data.nav_links.map((nl) => (
+                {(query.data.nav_links ?? []).map((nl) => (
                   <Anchor key={nl.url} href={nl.url} target="_blank" rel="noopener noreferrer" size="sm">
                     {nl.title}
                   </Anchor>

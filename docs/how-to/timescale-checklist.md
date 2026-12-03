@@ -25,19 +25,17 @@ Use this checklist alongside the full guide [Local Timescale](../data_timescale.
 
    If you use **Docker Compose** for the **API** service, migrations normally run automatically when the **`bootstrap`** and **`api`** containers start (**`RUN_MIGRATIONS=1`** on **`api`** in [docker-compose.yml](https://github.com/Kaushikdey647/shunya/blob/main/docker-compose.yml)). Use the commands above when running **`shunya-timescale`** from the host against **`localhost:5432`**, or after disabling auto-migrate.
 
-4. **Ingest OHLCV** (Yahoo-backed loader, normalized like default `finTs`):
+4. **Ingest OHLCV** (Alpaca; requires `APCA_*` keys):
 
    ```bash
-   shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01
+   shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01 --source alpaca_sip
    ```
 
 5. **Optional — SEC fundamentals** (`SHUNYA_SEC_USER_AGENT`; after `sync-reference`):
 
    `shunya-timescale ingest-companyfacts --limit 50`
 
-6. **Optional — classifications** (sector/industry snapshot):
-
-   `shunya-timescale ingest-classifications --symbols "AAPL MSFT"`
+6. **Classifications / SIC** — use `shunya-timescale sync-reference` (SEC submissions), not a separate vendor classification ingest.
 
 7. **API-only — index memberships** (if you use index backtests via `POST /backtests` with `index_code`):
 

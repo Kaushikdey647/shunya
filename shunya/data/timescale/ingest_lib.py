@@ -330,7 +330,7 @@ def symbol_classification_upsert_tuple(
     as_of: object,
     source: str,
 ) -> tuple[Any, ...]:
-    """Build bind tuple for :data:`UPSERT_SYMBOL_CLASSIFICATIONS_SQL` from :func:`~shunya.data.providers.extract_yfinance_classification_fields` output."""
+    """Build bind tuple for :data:`UPSERT_SYMBOL_CLASSIFICATIONS_SQL` from a classification field mapping dict."""
     return (
         symbol_id,
         as_of,

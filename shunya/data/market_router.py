@@ -1,24 +1,18 @@
 """Impure helpers: materialize OHLCV from a :class:`~shunya.data.market_data.decision.MarketRouteDecision`."""
 
-# TODO(market-data-router): Prefer this module (+ shunya.data.market_data.resolve) over ad-hoc
-# yfinance paths; remove duplicate TODOs once callers are migrated (see docs/internal/tech-debt-inventory.md).
-
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
 
 import pandas as pd
 
-from shunya.data.market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
 from shunya.data.market_data.decision import BestEffortReadOutcome, MarketRouteDecision
 from shunya.data.ohlcv_multindex import flatten_ohlcv_for_symbol
-from shunya.data.providers import AlpacaHistoricalMarketDataProvider, YFinanceMarketDataProvider, env_yfinance_repair_default
+from shunya.data.providers import AlpacaHistoricalMarketDataProvider
 from shunya.data.timeframes import BarIndexPolicy, BarSpec, default_bar_index_policy
 from shunya.data.timescale.intervals import bar_spec_to_interval_key
 from shunya.data.timescale.market_cache_lib import fetch_ohlcv_manifest_last_refresh_sync, ohlcv_manifest_is_fresh
 from shunya.data.validation import validate_core_ohlcv_coverage
-from shunya.data.yfinance_session import build_yfinance_session
 
 _LOG = logging.getLogger(__name__)
 
@@ -37,7 +31,6 @@ def try_timescale_then_live_ohlcv(
     intraday: bool,
     cache_ttl_days: int,
     bar_index_policy: BarIndexPolicy | None = None,
-    yfinance_session: Any | None = None,
 ) -> tuple[pd.DataFrame, BestEffortReadOutcome, str, str]:
     """
     Return ``(flat_df, outcome, read_path, upstream_source_id)``.
@@ -118,62 +111,33 @@ def try_timescale_then_live_ohlcv(
 
     chain = (decision.primary_upstream,) + decision.fallbacks
     for upstream in chain:
-        if upstream.startswith("alpaca"):
-            attempted.append(upstream)
-            try:
-                prov = AlpacaHistoricalMarketDataProvider(bar_feed_upstream=upstream)
-                raw = prov.download(
-                    [symbol],
-                    start_inclusive,
-                    end_exclusive,
-                    bar_spec=bar_spec,
-                    bar_index_policy=policy,
-                )
-            except Exception as exc:  # noqa: BLE001
-                _LOG.info("alpaca download failed for %s: %s", symbol, exc)
-                continue
-            flat = flatten_ohlcv_for_symbol(raw, symbol)
-            if flat is not None and not flat.empty:
-                return (
-                    flat,
-                    BestEffortReadOutcome(
-                        satisfied_source=upstream,
-                        attempted=tuple(attempted),
-                        partial_coverage=False,
-                    ),
-                    ReadPath.LIVE_FETCH.value,
-                    upstream,
-                )
+        if not upstream.startswith("alpaca"):
             continue
-
-        if upstream == STORED_OHLCV_DEFAULT_UPSTREAM_ID:
-            attempted.append(STORED_OHLCV_DEFAULT_UPSTREAM_ID)
-            sess = yfinance_session if yfinance_session is not None else build_yfinance_session()
-            prov = YFinanceMarketDataProvider(session=cast(Any, sess), repair=env_yfinance_repair_default())
-            try:
-                raw = prov.download(
-                    [symbol],
-                    start_inclusive,
-                    end_exclusive,
-                    bar_spec=bar_spec,
-                    bar_index_policy=policy,
-                )
-            except Exception as exc:  # noqa: BLE001
-                _LOG.warning("yfinance download failed for %s: %s", symbol, exc)
-                continue
-            flat = flatten_ohlcv_for_symbol(raw, symbol)
-            if flat is not None and not flat.empty:
-                partial = len(chain) > 1 and upstream != chain[-1]
-                return (
-                    flat,
-                    BestEffortReadOutcome(
-                        satisfied_source=upstream,
-                        attempted=tuple(attempted),
-                        partial_coverage=partial,
-                    ),
-                    ReadPath.LIVE_FETCH.value,
-                    upstream,
-                )
+        attempted.append(upstream)
+        try:
+            prov = AlpacaHistoricalMarketDataProvider(bar_feed_upstream=upstream)
+            raw = prov.download(
+                [symbol],
+                start_inclusive,
+                end_exclusive,
+                bar_spec=bar_spec,
+                bar_index_policy=policy,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _LOG.info("alpaca download failed for %s: %s", symbol, exc)
+            continue
+        flat = flatten_ohlcv_for_symbol(raw, symbol)
+        if flat is not None and not flat.empty:
+            return (
+                flat,
+                BestEffortReadOutcome(
+                    satisfied_source=upstream,
+                    attempted=tuple(attempted),
+                    partial_coverage=False,
+                ),
+                ReadPath.LIVE_FETCH.value,
+                upstream,
+            )
 
     return (
         pd.DataFrame(),

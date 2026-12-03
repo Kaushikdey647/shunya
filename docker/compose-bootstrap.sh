@@ -1,11 +1,11 @@
 #!/bin/sh
-# One-shot Compose service: migrate, then optionally run SP100 + example alphas + ts_data ingest.
+# One-shot Compose service: migrate, then optionally sync reference + Alpaca OHLCV ingest.
 # See docker-compose.yml service "bootstrap".
 set -e
 cd /app
 
 if [ "${SHUNYA_COMPOSE_AUTO_BOOTSTRAP:-1}" = "0" ]; then
-  echo "SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0: running migrations only (no ingest scripts)."
+  echo "SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0: running migrations only (no ingest)."
   uv run shunya-timescale migrate
   exit 0
 fi
@@ -20,8 +20,8 @@ probe_rc=$?
 set -e
 
 if [ "$probe_rc" -eq 0 ]; then
-  echo "OHLCV already present; ensuring SP100 classifications + fundamentals_daily for universe overview…"
-  uv run python scripts/gapfill_sp100_universe_metadata.py
+  echo "OHLCV already present; ensuring example alphas…"
+  uv run python scripts/bootstrap_example_alphas.py
   exit 0
 fi
 if [ "$probe_rc" -ne 1 ]; then
@@ -29,16 +29,23 @@ if [ "$probe_rc" -ne 1 ]; then
   exit "$probe_rc"
 fi
 
-echo "Running bootstrap_sp100_timescale.py (migrations already applied)…"
-uv run python scripts/bootstrap_sp100_timescale.py --skip-migrate
+echo "Running sync-reference (SEC + Alpaca tradability)…"
+uv run shunya-timescale sync-reference
+
+echo "Running sync-index-memberships…"
+uv run shunya-timescale sync-index-memberships
 
 echo "Running bootstrap_example_alphas.py…"
 uv run python scripts/bootstrap_example_alphas.py
 
-echo "Running bootstrap_ts_data.py…"
-uv run python scripts/bootstrap_ts_data.py
-
-echo "Ensuring SP100 universe overview data (classifications + fundamentals_daily)…"
-uv run python scripts/gapfill_sp100_universe_metadata.py
+# Alpaca daily bars for SP100-scale universe (requires APCA_* keys in env).
+START_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_START:-2016-01-01}"
+END_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_END:-$(date -u +%Y-%m-%d)}"
+echo "Running Alpaca ingest-ohlcv --symbols-from-db (${START_DATE} → ${END_DATE})…"
+uv run shunya-timescale ingest-ohlcv \
+  --symbols-from-db \
+  --start "$START_DATE" \
+  --end "$END_DATE" \
+  --source alpaca_sip
 
 echo "Compose bootstrap ingest finished successfully."

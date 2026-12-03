@@ -74,9 +74,7 @@ Do not commit secrets; use compose defaults locally or your own credentials.
 
    Bulk: `shunya-timescale ingest-companyfacts --zip-path /path/to/companyfacts.zip --tradable-only`
 
-5. Optional: sector / industry snapshot:
-
-   `shunya-timescale ingest-classifications --symbols "AAPL MSFT"`
+5. Classifications / SIC: use **`shunya-timescale sync-reference`** (SEC submissions). The old vendor `ingest-classifications` command is removed.
 
 Override the DSN per invocation with `--database-url ...` (the CLI also sets `DATABASE_URL` for the process).
 
@@ -85,19 +83,17 @@ Override the DSN per invocation with `--database-url ...` (the CLI also sets `DA
 On **`docker compose up`**, a one-shot **`bootstrap`** service (same image as **`api`**) runs **before** **`api`**:
 
 1. **`shunya-timescale migrate`**
-2. If **`SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0`**, it stops after migrate (no Yahoo traffic).
-3. Otherwise it runs **`docker/compose_bootstrap_probe.py`**. If the probe exits **0**, **full OHLCV ingest scripts are skipped**, but **`scripts/gapfill_sp100_universe_metadata.py`** still runs so **`symbol_classifications`** and **`fundamentals_daily`** stay filled for the **SP100** universe overview.
-4. If the probe exits **1**, it runs **`scripts/bootstrap_sp100_timescale.py --skip-migrate`**, then **`scripts/bootstrap_example_alphas.py`**, then **`scripts/bootstrap_ts_data.py`**, then **`scripts/gapfill_sp100_universe_metadata.py`** again as a safety net (idempotent upserts if a prior run stopped after OHLCV).
+2. If **`SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0`**, it stops after migrate (no Alpaca ingest).
+3. Otherwise it runs **`docker/compose_bootstrap_probe.py`**. If the probe exits **0**, full OHLCV ingest is skipped (example alphas may still be seeded).
+4. If the probe exits **1**, it runs **`sync-reference`**, **`sync-index-memberships`**, **`bootstrap_example_alphas.py`**, then **`shunya-timescale ingest-ohlcv --symbols-from-db`** (Alpaca SIP; requires **`APCA_*`** keys).
 
-**Population heuristic:** at least one daily (**`interval = '1d'`**) OHLCV row for benchmark **`^OEX`** with **`source = 'yfinance'`**, and at least **`SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS`** distinct **SP100** members with at least one such bar (default **50**). This matches **`default_bar_spec()`** → **`bar_spec_to_interval_key`** and **`bootstrap_sp100_timescale`’s** Yahoo source label.
+**Population heuristic:** at least **`SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS`** distinct **SP100** members with daily (**`interval = '1d'`**) OHLCV where **`source = STORED_OHLCV_DEFAULT_UPSTREAM_ID`** (`alpaca_sip` by default).
 
 **Why `api` still migrates:** skipping **`migrate`** when data exists is unsafe if a later release adds SQL migrations. **`RUN_MIGRATIONS=1`** on **`api`** keeps schema upgrades automatic; SQL files are written to be re-runnable.
 
-**`bootstrap_ts_data.py`** ingests the **union of PyTickerSymbols catalog indices**, not SP100-only; first boot can be very slow.
-
 ## Reading in `finTs`
 
-Use the DB-backed providers with the same contracts as Yahoo:
+Use the DB-backed Alpaca providers:
 
 ```python
 import os

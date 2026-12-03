@@ -33,7 +33,7 @@ flowchart TB
     end
     subgraph stores [Persistence_and_venues]
         PG[(Postgres_Timescale)]
-        Mkt[yfinance_Alpaca_Tiingo]
+        Mkt[Alpaca_market_data]
         Broker[Alpaca_trading]
     end
     UI --> HTTP
@@ -55,7 +55,7 @@ flowchart TB
 
 - In dev, Vite proxies `/api` to uvicorn.
 - Backtest jobs are rows in Postgres. The worker claims them in this process.
-- Manual blotter orders use `PersistingOMS`. Paper-cycle rebalance uses a separate `InstitutionalOMS` inside `InstitutionalPaperDesk`.
+- Daily live trading uses `shunya-live tick` (OPG/CLS). Realtime OMS/EMS and paper desk were removed (#16).
 - Sequences: [manual order](manual-order-sequence.md), [asynchronous backtest](backtest-sequence.md).
 
 ## Layering and ports

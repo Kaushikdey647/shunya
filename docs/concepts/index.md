@@ -6,7 +6,6 @@ These pages explain **ideas from asset management and systematic trading**, then
 |-------|---------------------|
 | [Alphas, metrics, and evaluation](alphas-metrics-and-evaluation.md) | What an alpha is economically, how returns arise, common risk and performance metrics (with formulas). |
 | [Portfolios, construction, and PMS](portfolios-construction-and-pms.md) | Portfolios as weights, blending alphas, tracking performance, how a PMS sits in the stack. |
-| [OMS, EMS, and order routing](oms-ems-and-order-routing.md) | Order vs execution management, components, Alpaca order types, from signal to fills. |
 | [Pipeline: alpha to execution](pipeline-alpha-to-execution.md) | End-to-end diagram: research through broker. |
 | [Alpha styles and Shunya patterns](alpha-styles-and-shunya-patterns.md) | Momentum, reversal, conditional, fundamental, technical — with Shunya-flavored examples. |
 | [Fundamentals for alphas](fundamentals-for-alphas.md) | Each `fun.*` field: meaning and usage. |

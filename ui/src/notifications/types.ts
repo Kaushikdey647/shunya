@@ -1,6 +1,6 @@
 export type NotificationLevel = 'error' | 'warning' | 'info'
 
-export type NotificationSource = 'websocket' | 'http'
+export type NotificationSource = 'http'
 
 export type StoredNotification = {
   id: string

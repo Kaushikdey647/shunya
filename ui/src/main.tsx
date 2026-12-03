@@ -14,7 +14,6 @@ import LegacyThemeSync from './components/LegacyThemeSync'
 import { shunyaCssVariablesResolver } from './mantine/cssVariablesResolver'
 import { shunyaMantineTheme } from './mantine/theme'
 import { SHUNYA_THEME_STORAGE_KEY, resolveInitialTheme } from './theme'
-import { MarketClockProvider } from './time/MarketClockContext'
 import { NotificationStreamProvider } from './notifications/NotificationStreamProvider'
 
 initTableDensity()
@@ -44,11 +43,9 @@ createRoot(document.getElementById('root')!).render(
       <Notifications position="top-right" limit={5} />
       <QueryClientProvider client={queryClient}>
         <NotificationStreamProvider>
-          <MarketClockProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </MarketClockProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
         </NotificationStreamProvider>
       </QueryClientProvider>
     </MantineProvider>

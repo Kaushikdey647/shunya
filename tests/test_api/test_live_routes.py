@@ -100,7 +100,7 @@ def test_bridge_kill_falls_back_to_direct_alpaca(local, monkeypatch) -> None:
     client = MagicMock()
     client.cancel_orders.return_value = [1, 2]
     client.close_all_positions.return_value = [1]
-    app.state.trade_desk_runtime = MagicMock(trading_client=client)
+    monkeypatch.setattr("api.routers.live_bridge._local_trading_client", lambda _req: client)
     r = c.post("/live/kill", headers={"X-Shunya-Trade-Desk-Token": "desk"}, json={"level": "flatten", "reason": "x"})
     body = r.json()
     assert r.status_code == 200 and body["route"] == "direct_alpaca"

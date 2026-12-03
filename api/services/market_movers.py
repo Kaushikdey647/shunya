@@ -1,101 +1,86 @@
-"""Yahoo Finance predefined equity screeners (gainers / losers / most active)."""
-
-# TODO(market-data-router): Route screeners through registry-labeled Yahoo adapter for provenance parity.
+"""Alpaca screener: gainers / losers / most active."""
 
 from __future__ import annotations
 
 import logging
 from typing import Any, Literal
 
+from alpaca.data.enums import MostActivesBy
+from alpaca.data.requests import MarketMoversRequest, MostActivesRequest
+
 from api.schemas.models import MarketMoverRow
 from api.services.market_exceptions import MarketProviderError
-from shunya.integration.yahoo_public import YahooPublicAdapter
+from shunya.integration.alpaca_settings import (
+    build_screener_client,
+    try_load_alpaca_settings_from_env,
+)
 
 _log = logging.getLogger(__name__)
-
-_PREDEFINED_SCREEN: dict[str, str] = {
-    "gainers": "day_gainers",
-    "losers": "day_losers",
-    "active": "most_actives",
-}
 
 
 def fetch_movers(
     kind: Literal["gainers", "losers", "active"],
     limit: int,
     *,
-    session: Any | None = None,
+    client: Any | None = None,
 ) -> list[MarketMoverRow]:
-    """Run a predefined Yahoo screener and normalize rows."""
-    key = _PREDEFINED_SCREEN.get(kind)
-    if key is None:
+    """Fetch movers from Alpaca screener and normalize to ``MarketMoverRow``."""
+    if kind not in ("gainers", "losers", "active"):
         raise ValueError("invalid movers kind")
-    cap = max(1, min(limit, 250))
-    adapter = YahooPublicAdapter(session=session)
+    # Alpaca movers/actives APIs cap around 50.
+    cap = max(1, min(limit, 50))
+    screener = client
+    if screener is None:
+        settings = try_load_alpaca_settings_from_env()
+        if settings is None:
+            raise MarketProviderError("screener unavailable")
+        screener = build_screener_client(settings)
     try:
-        result = adapter.predefined_screen(key, count=cap)
+        if kind == "active":
+            result = screener.get_most_actives(
+                MostActivesRequest(top=cap, by=MostActivesBy.VOLUME)
+            )
+            stocks = getattr(result, "most_actives", None) or []
+            rows: list[MarketMoverRow] = []
+            for item in stocks:
+                sym = str(getattr(item, "symbol", "") or "").strip().upper()
+                if not sym:
+                    continue
+                vol = getattr(item, "volume", None)
+                rows.append(
+                    MarketMoverRow(
+                        ticker=sym,
+                        price=None,
+                        pct_change=None,
+                        volume=float(vol) if vol is not None else None,
+                    )
+                )
+                if len(rows) >= cap:
+                    break
+            return rows
+
+        result = screener.get_market_movers(MarketMoversRequest(top=cap))
+        side = getattr(result, "gainers" if kind == "gainers" else "losers", None) or []
+        rows = []
+        for item in side:
+            sym = str(getattr(item, "symbol", "") or "").strip().upper()
+            if not sym:
+                continue
+            price = getattr(item, "price", None)
+            pct = getattr(item, "percent_change", None)
+            rows.append(
+                MarketMoverRow(
+                    ticker=sym,
+                    price=float(price) if price is not None else None,
+                    pct_change=float(pct) if pct is not None else None,
+                    volume=None,
+                )
+            )
+            if len(rows) >= cap:
+                break
+        return rows
+    except MarketProviderError:
+        raise
     except Exception as exc:  # noqa: BLE001
-        _log.warning("yfinance screen failed kind=%s: %s", kind, exc)
+        _log.warning("alpaca screener failed kind=%s: %s", kind, exc)
         raise MarketProviderError("screener unavailable") from exc
-
-    quotes = result.get("quotes") if isinstance(result, dict) else None
-    if not isinstance(quotes, list):
-        return []
-
-    rows: list[MarketMoverRow] = []
-    for q in quotes:
-        if not isinstance(q, dict):
-            continue
-        row = _mover_from_quote(q)
-        if row:
-            rows.append(row)
-        if len(rows) >= cap:
-            break
-    return rows
-
-
-def _pick_float(q: dict[str, Any], *keys: str) -> float | None:
-    for k in keys:
-        v = q.get(k)
-        if v is None:
-            continue
-        try:
-            x = float(v)
-        except (TypeError, ValueError):
-            continue
-        return x
-    return None
-
-
-def _pick_str(q: dict[str, Any], *keys: str) -> str | None:
-    for k in keys:
-        v = q.get(k)
-        if isinstance(v, str) and v.strip():
-            return v.strip().upper()
-    return None
-
-
-def _mover_from_quote(q: dict[str, Any]) -> MarketMoverRow | None:
-    sym = _pick_str(q, "symbol", "ticker")
-    if not sym:
-        return None
-    price = _pick_float(
-        q,
-        "regularMarketPrice",
-        "regularmarketprice",
-        "navPrice",
-    )
-    pct = _pick_float(
-        q,
-        "regularMarketChangePercent",
-        "regularmarketchangepercent",
-        "percentChange",
-    )
-    vol = _pick_float(
-        q,
-        "regularMarketVolume",
-        "regularmarketvolume",
-        "averageDailyVolume3Month",
-        "dayVolume",
-    )
-    return MarketMoverRow(ticker=sym, price=price, pct_change=pct, volume=vol)

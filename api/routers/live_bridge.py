@@ -10,18 +10,34 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import asdict
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from api.repositories import alphas as alphas_repo
 from api.repositories import universes as universes_repo
-from api.routers.trade_desk import require_trade_desk_token
+from api.settings import get_settings
+from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 
 _log = logging.getLogger(__name__)
+
+
+def require_trade_desk_token(
+    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Trade-Desk-Token")] = None,
+) -> None:
+    """Require ``X-Shunya-Trade-Desk-Token`` matching ``SHUNYA_API_TRADE_DESK_TOKEN``."""
+    expected = get_settings().trade_desk_token
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="Live bridge disabled: set SHUNYA_API_TRADE_DESK_TOKEN on the API process.",
+        )
+    if not x_token or x_token != expected:
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Shunya-Trade-Desk-Token header.")
+
 
 router = APIRouter(prefix="/live", tags=["live"], dependencies=[Depends(require_trade_desk_token)])
 
@@ -66,9 +82,14 @@ def _proxy(method: str, path: str, **kw: Any) -> Any:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-def _local_trading_client(request: Request) -> Any:
-    rt = getattr(request.app.state, "trade_desk_runtime", None)
-    return rt.trading_client if rt is not None else None
+def _local_trading_client(_request: Request) -> Any:
+    """Build a trading client from env when ``SHUNYA_API_ALPACA_ENABLED`` (kill/status fallback)."""
+    if not get_settings().alpaca_enabled:
+        return None
+    settings = try_load_alpaca_settings_from_env()
+    if settings is None:
+        return None
+    return build_trading_client(settings)
 
 
 @router.get("/status")

@@ -58,11 +58,11 @@ def test_migrate_and_ohlcv_roundtrip(timescale_dsn: str, monkeypatch: pytest.Mon
     with psycopg.connect(timescale_dsn) as conn:
         with conn.cursor() as cur:
             tmap = ensure_symbols(cur, [sym])
-            rows = rows_from_provider_ohlcv(raw, tmap, interval="1d", source="yfinance")
+            rows = rows_from_provider_ohlcv(raw, tmap, interval="1d", source="alpaca_sip")
             cur.executemany(UPSERT_OHLCV_SQL, rows)
         conn.commit()
 
-    prov = TimescaleMarketDataProvider(dsn=timescale_dsn, source="yfinance")
+    prov = TimescaleMarketDataProvider(dsn=timescale_dsn, source="alpaca_sip")
     out = prov.download([sym], "2024-06-01", "2024-06-10")
     assert not out.empty
     assert float(out["Close"].iloc[-1]) == pytest.approx(100.5)

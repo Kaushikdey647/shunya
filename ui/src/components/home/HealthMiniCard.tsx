@@ -85,19 +85,6 @@ export default function HealthMiniCard() {
                     </Table.Td>
                   </Table.Tr>
                   <Table.Tr>
-                    <Table.Td>Yahoo</Table.Td>
-                    <Table.Td>
-                      <Text ff="monospace" size="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {q.data.yfinance.status}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text ff="monospace" size="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {q.data.yfinance.latency_ms.toFixed(1)} ms
-                      </Text>
-                    </Table.Td>
-                  </Table.Tr>
-                  <Table.Tr>
                     <Table.Td>Alpaca</Table.Td>
                     <Table.Td>
                       <Text ff="monospace" size="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>

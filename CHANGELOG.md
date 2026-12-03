@@ -20,7 +20,11 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- **Fundamentals:** dropped Yahoo / FinanceToolkit / FMP statement ingest (`ingest-fundamentals`, `examples/yfinance_fundamental_provider.py`). Use SEC **`ingest-companyfacts`** and `SecCompanyfactsFundamentalProvider`.
+- **Provider purge (#7):** removed **yfinance**, **Kite**, **Tiingo**, and **Alpha Vantage** from the library (providers, CLI `--insecure-curl` / multi-provider ingest, bootstrap Yahoo scripts, deps `yfinance` / `kiteconnect` / `tiingo` / `curl-cffi`). Market routing and `ingest-ohlcv` are **Alpaca-only**; `DecisionContext.data_source` defaults to **`alpaca_bars`**; Compose bootstrap uses Alpaca ingest; **`SHUNYA_TLS_VERIFY`** remains for Alpaca only (no Compose default of `0`). Docs/CHANGELOG historical mentions of removed vendors are intentional outside `shunya/`.
+
+- **API/UI — Alpaca market data (#8):** instrument detail keeps **Chart & news** only (Live Data later removed in #16) (removed Overview / Financials / Holders / Research / Options and legacy research helpers). Macro strip symbols are **`SPY` / `QQQ` / `IWM` / `GLD`** (no `^VIX`). Health UI drops the legacy vendor field. Search tolerates empty `news` / `nav_links`. Docs: `docs/ui/research.md`, `api/README.md`.
+
+- **Fundamentals:** dropped legacy statement ingest (`ingest-fundamentals`). Use SEC **`ingest-companyfacts`** and `SecCompanyfactsFundamentalProvider`.
 
 - **UI — quant research workstation:** **IDE-style** dark canvas (**`#0D1117`** / panels **`#161B22`**, text **`#E6EDF3`**) in resolver + legacy CSS + Mantine `other.dark*`; sidebar matches panels. **Alpha Studio:** **`Grid` ~7/5** split, **`calc`-based** editor height, **`AlphaSourceEditor`** tab bar (**`alpha_signal.py`**) + **unsaved** badge; **`FinStratConfigForm`** compact **inspector** rows (**`xs`** controls). **Universe risk:** lighter **Recharts** grids, borderless metric **Cards**, PCA tooltip **instant** + **open instrument** link + API note for sector; **empty** sector/industry placeholders with **Add tickers** / **Risk** actions + CSV roadmap copy. **Portfolio:** **Live / Risk** as **subtle** header actions; **compact** blend **`SegmentedControl`**; **dense** virtual ledger; toned **Go live** switch. **Instrument** financials/holders: **right-aligned** numeric columns, **tighter** table spacing. **Backtest results** / **movers** / **watchlist:** numeric **tabular** + **right** alignment where applicable. Docs: [`docs/ui/design-tokens.md`](docs/ui/design-tokens.md) persona + table rules.
 
@@ -30,7 +34,7 @@ All notable changes to this project are documented in this file.
 
 - **Instrument L1 — US RTH:** when **`us_rth_closed`** is returned on **`/instruments/.../stream/alpaca-l1`**, the API also **`publish_notification`** to **`/notifications/stream`**. The Live Data tab no longer shows a static “market closed” banner or disables **Connect** from the clock; it still warns if **`/settings/market-clock`** fails to load.
 
-- **TLS / HTTP clients:** **`SHUNYA_TLS_VERIFY`** is the single switch for certificate verification on **yfinance** paths (`build_yfinance_session`) and **Alpaca** clients built via **`shunya.integration.alpaca_settings`** (REST and trading WebSocket). **Unset** or **`1`** / **`true`** / **`yes`** / **`on`** verifies certificates (new default for Yahoo: strict TLS unless you opt out). **`0`** / **`false`** / **`no`** / **`off`** disables verification (yfinance uses `curl_cffi` with `verify=False` when installed; Alpaca patches `requests` and passes an insecure SSL context to the trading stream). Corporate or Docker dev environments that relied on the old permissive Yahoo default without env should set **`SHUNYA_TLS_VERIFY=0`** explicitly.
+- **TLS / HTTP clients:** **`SHUNYA_TLS_VERIFY`** is the single switch for certificate verification on **Alpaca** clients built via **`shunya.integration.alpaca_settings`** (REST and trading WebSocket). **Unset** or **`1`** / **`true`** / **`yes`** / **`on`** verifies certificates. **`0`** / **`false`** / **`no`** / **`off`** disables verification (Alpaca patches `requests` and passes an insecure SSL context to the trading stream).
 
 - **Instrument OHLCV API:** **`GET /instruments/{symbol}/ohlcv`** responses no longer include **`data_source`**; clients should use **`provenance`** (`read_path`, `upstream_source_id`, `route_rule_id`, …). TypeScript types updated accordingly.
 
@@ -38,7 +42,7 @@ All notable changes to this project are documented in this file.
 
 - **Alpaca L1 WebSocket:** browser sessions are multiplexed onto a **single** shared **`StockDataStream`** per API key per API process (**`api.services.alpaca_l1_feed_hub`**), with **`SHUNYA_ALPACA_L1_MAX_SYMBOLS`** (default **30**) limiting distinct symbols; **`symbol_limit`** error when exceeded. Multiple uvicorn workers or replicas still open **one stream per process** each unless coordinated externally.
 
-- **FinTs market data:** **`resolve_market_data_provider`** delegates to **`shunya.data.market_data.fints_bridge`** so eligibility matches **`resolve_market_route`** before choosing **`TimescaleMarketDataProvider`** / **`AlpacaHistoricalMarketDataProvider`**. **`resolve_market_route`** accepts **`timescale`** as a FinTs-oriented mode (stored Yahoo upstream in Timescale).
+- **FinTs market data:** **`resolve_market_data_provider`** delegates to **`shunya.data.market_data.fints_bridge`** so eligibility matches **`resolve_market_route`** before choosing **`TimescaleAlpacaProvider`** / **`AlpacaHistoricalMarketDataProvider`**. **`resolve_market_route`** accepts **`timescale`** as a FinTs-oriented mode (stored Alpaca upstream in Timescale).
 
 - **UI routing:** **`/`** is a **static landing page** (Matrix-style marketing, no app shell, no API calls from that screen). The research **dashboard** moved to **`/dashboard`** with sidebar label **Dashboard**, command palette entry, and header brand link targeting the desk. Docs: `docs/ui/overview.md`, `docs/ui/research.md`, `docs/ui/keyboard-shortcuts.md`.
 
@@ -52,7 +56,7 @@ All notable changes to this project are documented in this file.
 - **`scripts/bootstrap_example_alphas.py`:** **`--database-url`** for explicit Postgres URL (sets `DATABASE_URL` before API repository imports).
 - **Packaging:** the **`api`** package is included in the **`shunya-py`** wheel (`pyproject.toml` → **`[tool.hatch.build.targets.wheel]`** `packages = ["shunya", "api"]`). The **`[api]`** optional extra still installs FastAPI, uvicorn, and related **runtime** libraries required to run **`uvicorn api.main:app`**.
 
-- **UI:** backtest index empty-state hint pointed at a removed script name; it now references `scripts/bootstrap_sp100_timescale.py` / `scripts/bootstrap_ts_data.py`.
+- **UI:** backtest index empty-state hint points at Compose / `shunya-timescale` Alpaca ingest rather than removed bootstrap scripts.
 - MkDocs math: load **MathJax** via `extra_javascript` and `docs/javascripts/mathjax.js` so **Arithmatex** `\(…\)` / `\[…\]` renders (previously only the extension was enabled).
 - MathJax config: use **`ignoreHtmlClass: ".*"`** (per PyMdown Arithmatex docs); **`".*|"`** breaks scanning so TeX stayed visible.
 - MkDocs Mermaid: register **`pymdownx.superfences` → `custom_fences` → `mermaid2.fence_mermaid_custom`** so ` ```mermaid ` blocks are not converted to generic Pygments code fences (which prevented **mkdocs-mermaid2** from running).
@@ -73,11 +77,12 @@ All notable changes to this project are documented in this file.
 
 ### Removed
 
+- **Realtime stack (#16):** Alpaca L1 / market-clock / notifications **WebSockets**, trade-desk & OMS/EMS (`shunya/oms`, `shunya/ems`, blotter UI, paper desk), OMS Alembic revisions, and algorithm-facing intraday session isolation. Kept daily **`shunya-live tick`**, live bridge REST, **`GET /settings/market-clock`**, and client-side Mantine toasts (`publish_notification` is a no-op).
 - `shunya.streaming` (Alpaca-oriented websocket helpers, micro-bars, rectangular snapshots).
 - `StreamingRunner`, `StreamingContextBuilder`, and `StreamingDecision`.
 - `FinTrade` (`shunya/algorithm/fintrade.py`).
 - `tests/test_streaming_pipeline.py` and `tests/test_fintrade.py`.
-- **Instrument live minute bars over WebSocket:** **`/instruments/{symbol}/stream/alpaca-bars`** no longer streams **`bars`** / **`updatedBars`**; use **`alpaca-l1`**.
+- **Instrument live minute bars over WebSocket:** **`/instruments/{symbol}/stream/alpaca-bars`** (superseded then removed with L1 in #16).
 
 ### Added
 

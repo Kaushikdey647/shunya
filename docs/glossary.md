@@ -8,7 +8,7 @@ Short definitions for terms used across Shunya docs and code.
 | **Alpha (product)** | A named strategy definition: Python body (`source_code` and/or `import_ref`) plus **FinStrat** JSON config; stored via **`/alphas`**. |
 | **`api_runtime_config`** | Database overlay merged with env for tunable API settings; read via **`GET /settings/app`**, written via **`PATCH /settings/app`**. |
 | **`cross_section` (`cs`)** | JAX-friendly cross-sectional ops (`rank`, `zscore`, …) on per-bar vectors. |
-| **`DecisionContext`** | Object pinning signal time and data provenance (`yfinance_research` vs `alpaca_bars`). |
+| **`DecisionContext`** | Object pinning signal time and data provenance (`alpaca_bars`). |
 | **`finTs`** | Multi-ticker panel builder: OHLCV, indicators, optional sector columns, configurable trading calendar. |
 | **`FinBT`** | Backtrader adapter that runs a **FinStrat** on a **`finTs`** panel with commissions, slippage, and rebalance targets. |
 | **`FinStrat`** | Binds a panel to `algorithm(ctx) -> weights` with neutralization, decay, truncation, and temporal modes. |
@@ -17,7 +17,7 @@ Short definitions for terms used across Shunya docs and code.
 | **Universe (saved)** | Named set of equity tickers in **`api_universes`** / **`api_universe_members`**; CRUD and analytics via **`/universes`**. |
 | **Universe backtest** | **`POST /backtests`** with **`universe_id`** (mutually exclusive with **`index_code`**): members from **`api_universe_members`**, client **`benchmark_ticker`**, Timescale-only panel; optional **`omit_universe_members_missing_ohlcv`**. |
 | **`default_universe_id`** | Optional FK on **`api_alphas`**: alpha’s preferred saved universe for UI and portfolio union hints. |
-| **`MarketDataProvider`** | Pluggable historical loader (Yahoo, Alpaca, Tiingo, Timescale, …). |
+| **`MarketDataProvider`** | Pluggable historical loader (Alpaca live, Timescale-stored Alpaca bars, …). |
 | **OMS** | Order management system — parent orders, ledger, reconciliation (`shunya.oms`). |
 | **EMS** | Execution management — scheduling and broker gateway (`shunya.ems`). |
 | **`include_test_period_in_results`** | API flag: when `false`, metrics exclude data from **2025-01-01** onward for a tune-only view. |

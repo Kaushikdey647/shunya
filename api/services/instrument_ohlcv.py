@@ -1,4 +1,4 @@
-"""Instrument OHLCV: Timescale-first with yfinance fallback and optional writeback."""
+"""Instrument OHLCV: Timescale-first with Alpaca live fallback and optional writeback."""
 
 from __future__ import annotations
 
@@ -25,9 +25,8 @@ from shunya.data.market_router import try_timescale_then_live_ohlcv
 from shunya.data.ohlcv_multindex import flatten_ohlcv_for_symbol as _flatten_ohlcv_for_symbol
 from shunya.data.timeframes import bar_spec_is_intraday, default_bar_index_policy
 from shunya.data.timescale.intervals import bar_spec_to_interval_key
-from shunya.data.timescale.ohlcv_window import period_to_utc_bounds, yfinance_interval_to_bar_spec
+from shunya.data.timescale.ohlcv_window import interval_key_to_bar_spec, period_to_utc_bounds
 from shunya.data.timescale.ohlcv_writeback import replace_ohlcv_range_sync
-from shunya.data.yfinance_session import build_yfinance_session
 
 _log = logging.getLogger(__name__)
 
@@ -139,14 +138,13 @@ def resolve_instrument_ohlcv_sync(
     route: str = "auto",
 ) -> InstrumentOhlcvResult:
     """Resolve market route, fetch OHLCV, and optionally schedule Timescale writeback."""
-    bar_spec = yfinance_interval_to_bar_spec(interval)
+    bar_spec = interval_key_to_bar_spec(interval)
     interval_key = bar_spec_to_interval_key(bar_spec)
     start_inclusive, end_exclusive = period_to_utc_bounds(period)
     policy = default_bar_index_policy()
     intraday = bar_spec_is_intraday(bar_spec)
     val_start, val_end = _validation_window(start_inclusive, end_exclusive, intraday=intraday)
     cache_ttl_days = get_effective_tunables().market_data_cache_ttl_days
-    session = build_yfinance_session()
 
     mode = _normalize_instrument_route(route)
     ctx = MarketDataRouteContext(symbols=(symbol,), bar_spec=bar_spec, dataset="ohlcv", demo_relaxed=False)
@@ -192,7 +190,6 @@ def resolve_instrument_ohlcv_sync(
         intraday=intraday,
         cache_ttl_days=int(max(1, round(cache_ttl_days))),
         bar_index_policy=policy,
-        yfinance_session=session,
     )
 
     prov = _provenance_from(

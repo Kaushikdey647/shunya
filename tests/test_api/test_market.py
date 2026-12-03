@@ -1,6 +1,9 @@
-"""Market dashboard API and services (mocked yfinance)."""
+"""Market dashboard API and services (mocked Alpaca clients)."""
 
 from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -11,7 +14,6 @@ from api.schemas.models import (
     MarketHeadlineItem,
     MarketMoverRow,
     MarketSnapshotRow,
-    MarketSnapshotResponse,
 )
 from api.services.market_exceptions import MarketProviderError
 from api.services.market_headlines import fetch_market_headlines
@@ -28,73 +30,92 @@ def test_normalize_market_symbol() -> None:
 
 
 def test_build_snapshot_single_ticker(monkeypatch: pytest.MonkeyPatch) -> None:
-    idx = pd.DatetimeIndex(
-        [pd.Timestamp("2024-01-02", tz="UTC"), pd.Timestamp("2024-01-03", tz="UTC")]
+    idx = pd.MultiIndex.from_product(
+        [["SPY"], pd.DatetimeIndex([pd.Timestamp("2024-01-02", tz="UTC"), pd.Timestamp("2024-01-03", tz="UTC")])],
+        names=["symbol", "timestamp"],
     )
     df = pd.DataFrame(
         {
-            "Open": [10.0, 10.5],
-            "High": [10.5, 11.0],
-            "Low": [9.8, 10.2],
-            "Close": [10.2, 10.5],
-            "Volume": [1e6, 1.1e6],
+            "open": [10.0, 10.5],
+            "high": [10.5, 11.0],
+            "low": [9.8, 10.2],
+            "close": [10.2, 10.5],
+            "volume": [1e6, 1.1e6],
         },
         index=idx,
     )
 
-    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.download_daily_snapshot", lambda _self, _symbols: df)
-    rows = build_snapshot(["SPY"])
+    class _Client:
+        def get_stock_bars(self, _req):  # noqa: ANN001
+            return SimpleNamespace(df=df)
+
+    monkeypatch.setenv("APCA_API_KEY_ID", "k")
+    monkeypatch.setenv("APCA_API_SECRET_KEY", "s")
+    monkeypatch.setenv("SHUNYA_ALPACA_BAR_FEED", "sip")
+    rows = build_snapshot(["SPY"], client=_Client())
     assert len(rows) == 1
     assert rows[0].symbol == "SPY"
     assert rows[0].last == pytest.approx(10.5)
     assert rows[0].pct_change_1d is not None
     assert pytest.approx(rows[0].pct_change_1d, rel=1e-6) == (10.5 - 10.2) / 10.2 * 100.0
     assert rows[0].provenance is not None
-    assert rows[0].provenance.upstream_source_id == "yfinance"
+    assert rows[0].provenance.upstream_source_id == "alpaca_sip"
 
 
 def test_build_snapshot_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "shunya.integration.yahoo_public.YahooPublicAdapter.download_daily_snapshot",
-        lambda _self, _symbols: pd.DataFrame(),
-    )
+    class _Client:
+        def get_stock_bars(self, _req):  # noqa: ANN001
+            return SimpleNamespace(df=pd.DataFrame())
+
     with pytest.raises(MarketProviderError):
-        build_snapshot(["SPY"])
+        build_snapshot(["SPY"], client=_Client())
 
 
-def test_fetch_movers_maps_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _screen(_self, _key: str, *, count: int = 25):  # noqa: ANN001
-        return {
-            "quotes": [
-                {
-                    "symbol": "AAA",
-                    "regularMarketPrice": 12.5,
-                    "regularMarketChangePercent": 2.0,
-                    "regularMarketVolume": 1_000_000.0,
-                }
-            ]
-        }
+def test_fetch_movers_gainers(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Client:
+        def get_market_movers(self, _req):  # noqa: ANN001
+            return SimpleNamespace(
+                gainers=[SimpleNamespace(symbol="AAA", price=12.5, percent_change=2.0)],
+                losers=[],
+            )
 
-    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.predefined_screen", _screen)
-    rows = fetch_movers("gainers", 10)
+        def get_most_actives(self, _req):  # noqa: ANN001
+            raise AssertionError("should not call most actives for gainers")
+
+    rows = fetch_movers("gainers", 10, client=_Client())
     assert len(rows) == 1
-    assert rows[0] == MarketMoverRow(
-        ticker="AAA",
-        price=12.5,
-        pct_change=2.0,
-        volume=1_000_000.0,
-    )
+    assert rows[0] == MarketMoverRow(ticker="AAA", price=12.5, pct_change=2.0, volume=None)
 
 
-def test_fetch_headlines(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _News:
-        news = [{"title": "Hi", "publisher": "Reuters", "link": "https://x.test/a"}]
+def test_fetch_movers_active() -> None:
+    class _Client:
+        def get_most_actives(self, _req):  # noqa: ANN001
+            return SimpleNamespace(
+                most_actives=[SimpleNamespace(symbol="BBB", volume=9e6, trade_count=100)]
+            )
 
-    def _search(_self, *_a, **_kw):  # noqa: ANN001
-        return _News()
+    rows = fetch_movers("active", 10, client=_Client())
+    assert rows[0].ticker == "BBB"
+    assert rows[0].volume == pytest.approx(9e6)
 
-    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.search_headlines", _search)
-    items = fetch_market_headlines(5)
+
+def test_fetch_headlines() -> None:
+    class _Client:
+        def get_news(self, _req):  # noqa: ANN001
+            return SimpleNamespace(
+                data={
+                    "news": [
+                        SimpleNamespace(
+                            headline="Hi",
+                            source="Reuters",
+                            url="https://x.test/a",
+                            created_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+                        )
+                    ]
+                }
+            )
+
+    items = fetch_market_headlines(5, client=_Client())
     assert len(items) == 1
     assert items[0].title == "Hi"
 

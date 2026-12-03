@@ -11,8 +11,6 @@ import BacktestNewPage from './pages/BacktestNewPage'
 import BacktestsListPage from './pages/BacktestsListPage'
 import DashboardPage from './pages/DashboardPage'
 import DataSummaryPage from './pages/DataSummaryPage'
-import ExecutionHubPage from './pages/ExecutionHubPage'
-import ExecutionTracerPage from './pages/ExecutionTracerPage'
 import InstrumentDetailPage from './pages/InstrumentDetailPage'
 import LandingPage from './pages/LandingPage'
 import LivePage from './pages/LivePage'
@@ -21,8 +19,6 @@ import PortfolioWorkspacePage from './pages/PortfolioWorkspacePage'
 import RiskCommandCenterPage from './pages/RiskCommandCenterPage'
 import SearchResultsPage from './pages/SearchResultsPage'
 import SettingsPage from './pages/SettingsPage'
-import TradeAccountPage from './pages/TradeAccountPage'
-import TradeBlotterPage from './pages/TradeBlotterPage'
 import UniverseDetailPage from './pages/UniverseDetailPage'
 import UniverseListPage from './pages/UniverseListPage'
 
@@ -58,11 +54,7 @@ export default function App() {
         <Route path="portfolios" element={<PortfoliosListPage />} />
         <Route path="portfolios/:id" element={<PortfolioWorkspacePage />} />
         <Route path="live" element={<LivePage />} />
-        <Route path="execution/:parentId" element={<ExecutionTracerPage />} />
-        <Route path="execution" element={<ExecutionHubPage />} />
         <Route path="risk" element={<RiskCommandCenterPage />} />
-        <Route path="trade/account" element={<TradeAccountPage />} />
-        <Route path="trade/blotter" element={<TradeBlotterPage />} />
       </Route>
     </Routes>
   )

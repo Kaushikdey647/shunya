@@ -22,7 +22,7 @@ flowchart LR
 
 - `shunya/data/providers.py`
   - External data access abstractions.
-  - Includes OHLCV providers and yfinance classification lookup.
+  - Includes Alpaca OHLCV providers and Timescale-backed panels.
 - `shunya/data/fints.py`
   - Builds the canonical panel (`Ticker`, `Date`) dataframe.
   - Adds engineered features and classification columns.
@@ -89,7 +89,7 @@ Use this sequence to avoid regressions:
   - multiple tickers return MultiIndex columns as `(Ticker, Field)`
 - Required OHLCV fields per symbol are `Open`, `High`, `Low`, `Close`, `Volume`.
 - For strict workflows, prefer fail-fast semantics on missing symbols (current Alpaca provider behavior).
-- Keep classification coupling explicit in call sites (`attach_yfinance_classifications` and `classifications`).
+- Keep classification coupling explicit in call sites (`classifications` / SEC reference sync).
 
 ### 1) Add a new feature column to panels
 
@@ -178,5 +178,5 @@ When changing critical paths, add tests in relevant files:
 
 ## Notes on market data and fundamentals
 
-- Current classification source is yfinance and may not be point-in-time stable.
+- Classification / SIC comes from SEC reference sync (`sync-reference`); treat as point-in-time carefully.
 - For production-grade attribution/constraints, consider a point-in-time vendor dataset and keep `Ticker` to stable security-id mapping externally.

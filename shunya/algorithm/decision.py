@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-DataSource = Literal["yfinance_research", "alpaca_bars"]
+DataSource = Literal["alpaca_bars"]
 
 _DEFAULT_TZ = "America/New_York"
 
@@ -18,17 +18,14 @@ class DecisionContext:
     """
     What data and calendar time the signal is defined on before orders go to the broker.
 
-    Use ``data_source="yfinance_research"`` when the panel comes from :class:`finTs`
-    backed by Yahoo (default). That history is **not** identical to Alpaca's tape;
-    treat ``as_of`` as the bar date you believe is fully available (often **previous**
-    session close for EOD rebalance), not "now".
-
     Use ``data_source="alpaca_bars"`` when the panel rows were built from Alpaca
-    historical bars so clock/bar alignment is closer to what the broker uses.
+    historical bars so clock/bar alignment matches what the broker uses.
+    Treat ``as_of`` as the bar date you believe is fully available (often **previous**
+    session close for EOD rebalance), not "now".
     """
 
     as_of: pd.Timestamp
-    data_source: DataSource = "yfinance_research"
+    data_source: DataSource = "alpaca_bars"
     timezone: str = _DEFAULT_TZ
     bar_time_label: Optional[str] = "session_close_eod"
     """Human-readable label, e.g. ``session_close_eod`` or ``previous_regular_session_close``."""

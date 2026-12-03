@@ -1,4 +1,4 @@
-"""Upsert relational fundamentals / events after yfinance fetches (API or local cache)."""
+"""Upsert relational fundamentals / events after provider fetches (API or local cache)."""
 
 from __future__ import annotations
 

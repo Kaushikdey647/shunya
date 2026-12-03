@@ -1,2 +1,2 @@
-/** Default symbols for the home macro strip (ETFs + VIX). */
-export const MACRO_STRIP_SYMBOLS = ['SPY', 'QQQ', 'IWM', '^VIX', 'GLD'] as const
+/** Default symbols for the home macro strip (liquid ETFs; Alpaca-tradable). */
+export const MACRO_STRIP_SYMBOLS = ['SPY', 'QQQ', 'IWM', 'GLD'] as const

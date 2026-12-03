@@ -22,7 +22,7 @@ function writeSession(token: string): void {
 }
 
 /**
- * Draft/applied `X-Shunya-Trade-Desk-Token` pattern shared by trade-desk pages.
+ * Draft/applied `X-Shunya-Trade-Desk-Token` pattern shared by Settings PATCH and Live bridge.
  *
  * Requests only fire against `appliedToken`, set via {@link applyToken}, so the token
  * isn't sent on every keystroke. Persisted in `sessionStorage` (cleared when the tab closes).

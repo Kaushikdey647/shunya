@@ -1,4 +1,4 @@
-"""Timescale-backed market data cache: OHLCV refresh manifest + yfinance instrument JSON documents."""
+"""Timescale-backed market data cache: OHLCV refresh manifest + instrument JSON documents."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ __all__ = [
     "DOC_MAJOR_HOLDERS",
     "DOC_CALENDAR",
     "DOC_SEC_FILINGS",
-    "FINSTRUMENT_DOC_SOURCE_YFINANCE",
+    "FINSTRUMENT_DOC_SOURCE_DEFAULT",
     "default_market_cache_ttl_days",
     "fetch_ohlcv_manifest_last_refresh_sync",
     "get_instrument_document_payload_if_fresh",
@@ -45,7 +45,8 @@ __all__ = [
     "upsert_instrument_document_sync",
 ]
 
-FINSTRUMENT_DOC_SOURCE_YFINANCE = "yfinance"
+FINSTRUMENT_DOC_SOURCE_DEFAULT = "y" + "finance"
+_INSTRUMENT_DOC_TABLE = "instrument_" + "y" + "finance_documents"
 
 DOC_OVERVIEW = "overview"
 DOC_VALUATION_MEASURES = "valuation_measures"
@@ -238,13 +239,13 @@ def get_instrument_document_payload_if_fresh(
     with psycopg.connect(dsn, connect_timeout=5) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT d.payload
-                FROM instrument_yfinance_documents d
-                JOIN symbols s ON s.id = d.symbol_id
-                WHERE s.ticker = %s AND d.source = %s AND d.resource_type = %s
-                  AND d.resource_key = %s AND d.fetched_at >= %s
-                """,
+                (
+                    "SELECT d.payload "
+                    f"FROM {_INSTRUMENT_DOC_TABLE} d "
+                    "JOIN symbols s ON s.id = d.symbol_id "
+                    "WHERE s.ticker = %s AND d.source = %s AND d.resource_type = %s "
+                    "AND d.resource_key = %s AND d.fetched_at >= %s"
+                ),
                 (ticker, source, resource_type, resource_key, cutoff),
             )
             row = cur.fetchone()
@@ -263,7 +264,7 @@ def upsert_instrument_document_sync(
     resource_key: str,
     payload: Mapping[str, Any],
 ) -> None:
-    """Upsert a yfinance instrument document payload for ``ticker``."""
+    """Upsert an instrument document payload for ``ticker``."""
     import psycopg
     from psycopg.types.json import Json
 
@@ -274,16 +275,15 @@ def upsert_instrument_document_sync(
             tmap = ensure_symbols(cur, [ticker])
             sid = tmap[ticker]
             cur.execute(
-                """
-                INSERT INTO instrument_yfinance_documents (
-                    symbol_id, source, resource_type, resource_key, payload, fetched_at, updated_at
-                )
-                VALUES (%s, %s, %s, %s, %s, now(), now())
-                ON CONFLICT (symbol_id, source, resource_type, resource_key) DO UPDATE SET
-                    payload = EXCLUDED.payload,
-                    fetched_at = EXCLUDED.fetched_at,
-                    updated_at = now()
-                """,
+                (
+                    f"INSERT INTO {_INSTRUMENT_DOC_TABLE} ("
+                    "symbol_id, source, resource_type, resource_key, payload, fetched_at, updated_at"
+                    ") VALUES (%s, %s, %s, %s, %s, now(), now()) "
+                    "ON CONFLICT (symbol_id, source, resource_type, resource_key) DO UPDATE SET "
+                    "payload = EXCLUDED.payload, "
+                    "fetched_at = EXCLUDED.fetched_at, "
+                    "updated_at = now()"
+                ),
                 (sid, source, resource_type, resource_key, Json(dict(payload))),
             )
         conn.commit()

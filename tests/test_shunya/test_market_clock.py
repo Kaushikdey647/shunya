@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import pytest
-
 from shunya.time.market_clock import (
     TZ_INDIA_LISTED,
     TZ_US_LISTED,
@@ -54,12 +52,3 @@ def test_build_snapshot_has_all_fields() -> None:
     assert "[US]" in snap.us_line
     assert "[IN]" in snap.in_line
     assert isinstance(snap.us_listed_rth_open, bool)
-    assert isinstance(snap.alpaca_l1_us_equities_stream_allowed, bool)
-
-
-def test_ignore_rth_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    from shunya.time import market_clock as mc
-
-    monkeypatch.setenv("SHUNYA_ALPACA_L1_IGNORE_US_RTH", "1")
-    at = datetime(2024, 6, 1, 15, 0, 0, tzinfo=UTC)
-    assert mc.alpaca_l1_us_equities_stream_allowed(at) is True

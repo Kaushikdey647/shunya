@@ -297,7 +297,7 @@ export default function DataSummaryPage() {
               Classifications
             </Title>
             <Text c="dimmed" size="xs">
-              Ticker counts by latest yfinance classification row per symbol (same universe as the dashboard).
+              Ticker counts by latest classification row per symbol (same universe as the dashboard).
             </Text>
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
               <ClassificationPiePanel

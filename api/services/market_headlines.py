@@ -1,6 +1,4 @@
-"""Broad financial headlines via Yahoo Search (yfinance ``Search``)."""
-
-# TODO(market-data-router): Keep headlines on a non-OHLCV dataset lane; still centralize Yahoo session + labeling.
+"""Market-wide headlines via Alpaca News API."""
 
 from __future__ import annotations
 
@@ -8,33 +6,32 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from alpaca.data.requests import NewsRequest
+
 from api.schemas.models import MarketHeadlineItem
 from api.services.market_exceptions import MarketProviderError
-from shunya.integration.yahoo_public import YahooPublicAdapter
+from shunya.integration.alpaca_settings import build_news_client, try_load_alpaca_settings_from_env
 
 _log = logging.getLogger(__name__)
 
-_DEFAULT_QUERY = "stock market"
 
-
-def _published_at_from_raw(pub_raw: Any, ppt_raw: Any) -> str | None:
-    if isinstance(pub_raw, str) and pub_raw.strip():
-        return pub_raw.strip()
-    if isinstance(ppt_raw, (int, float)):
-        ts = int(ppt_raw)
-        if ts > 10_000_000_000:
-            ts //= 1000
-        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+def _iso_from_dt(value: Any) -> str | None:
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc).isoformat()
+    if isinstance(value, str) and value.strip():
+        return value.strip()
     return None
 
 
-def _headline_from_raw(item: dict[str, Any]) -> MarketHeadlineItem | None:
-    title = item.get("title")
+def _headline_from_news(item: Any) -> MarketHeadlineItem | None:
+    title = getattr(item, "headline", None) or getattr(item, "title", None)
     if not isinstance(title, str) or not title.strip():
         return None
-    link = item.get("link")
-    pub = item.get("publisher")
-    published_at = _published_at_from_raw(item.get("pubDate"), item.get("providerPublishTime"))
+    link = getattr(item, "url", None) or getattr(item, "link", None)
+    pub = getattr(item, "source", None) or getattr(item, "publisher", None)
+    published_at = _iso_from_dt(getattr(item, "created_at", None) or getattr(item, "published_at", None))
     return MarketHeadlineItem(
         title=title.strip(),
         link=link if isinstance(link, str) else None,
@@ -43,22 +40,31 @@ def _headline_from_raw(item: dict[str, Any]) -> MarketHeadlineItem | None:
     )
 
 
-def fetch_market_headlines(limit: int, *, session: Any | None = None) -> list[MarketHeadlineItem]:
-    """Search Yahoo headlines for the default market query and cap the result count."""
+def fetch_market_headlines(limit: int, *, client: Any | None = None) -> list[MarketHeadlineItem]:
+    """Fetch recent market headlines from Alpaca News (no symbol filter)."""
     cap = max(1, min(limit, 100))
-    adapter = YahooPublicAdapter(session=session)
+    news_client = client
+    if news_client is None:
+        settings = try_load_alpaca_settings_from_env()
+        if settings is None:
+            raise MarketProviderError("news provider unavailable")
+        news_client = build_news_client(settings)
     try:
-        s = adapter.search_headlines(_DEFAULT_QUERY, news_count=cap)
+        result = news_client.get_news(NewsRequest(limit=cap, include_content=False))
     except Exception as exc:  # noqa: BLE001
-        _log.warning("yfinance Search headlines failed: %s", exc)
+        _log.warning("alpaca news headlines failed: %s", exc)
         raise MarketProviderError("news provider unavailable") from exc
 
-    raw_list = s.news or []
+    raw_list: list[Any] = []
+    data = getattr(result, "data", None)
+    if isinstance(data, dict) and "news" in data:
+        raw_list = list(data.get("news") or [])
+    elif isinstance(result, list):
+        raw_list = result
+
     out: list[MarketHeadlineItem] = []
     for item in raw_list:
-        if not isinstance(item, dict):
-            continue
-        row = _headline_from_raw(item)
+        row = _headline_from_news(item)
         if row:
             out.append(row)
         if len(out) >= cap:

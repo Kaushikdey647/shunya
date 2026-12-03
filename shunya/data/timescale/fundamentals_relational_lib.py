@@ -1,4 +1,4 @@
-"""Normalize yfinance / API payloads into rows for wide fundamentals and event tables."""
+"""Normalize provider / API payloads into rows for wide fundamentals and event tables."""
 
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def valuation_measures_to_daily_rows(
     """
     Map ``InstrumentValuationMeasuresPayload``-style columns/records to ``fundamentals_daily`` rows.
 
-    Yahoo column names vary; we match on normalized header tokens per record key.
+    Column names vary by provider; we match on normalized header tokens per record key.
     """
     _ = columns
     _metric_keys: dict[str, str] = {
@@ -193,14 +193,14 @@ def valuation_measures_to_daily_rows(
     return rows
 
 
-def yfinance_dividends_splits_to_corporate_actions(
+def dividends_splits_to_corporate_actions(
     symbol_id: int,
     *,
     dividends: pd.Series | None,
     splits: pd.Series | None,
     source: str,
 ) -> list[tuple[Any, ...]]:
-    """Convert yfinance dividend/split series into corporate-action upsert tuples."""
+    """Convert dividend/split series into corporate-action upsert tuples."""
     rows: list[tuple[Any, ...]] = []
     if dividends is not None and len(dividends):
         for ts, amt in dividends.items():
@@ -237,7 +237,7 @@ def insider_table_to_rows(
     records: Sequence[Mapping[str, Any]],
     source: str,
 ) -> list[tuple[Any, ...]]:
-    """Map yfinance insider_transactions table payload to upsert tuples."""
+    """Map insider_transactions table payload to upsert tuples."""
     if not records:
         return []
     col_l = [str(c) for c in columns]
@@ -363,7 +363,7 @@ def calendar_dict_to_earnings_rows(
     *,
     source: str,
 ) -> list[tuple[Any, ...]]:
-    """Best-effort parse of yfinance ``get_calendar()`` dict into ``earnings_dates`` rows."""
+    """Best-effort parse of a calendar dict into ``earnings_dates`` rows."""
     rows: list[tuple[Any, ...]] = []
     if not data:
         return rows
@@ -425,5 +425,5 @@ __all__ = [
     "ticker_info_to_daily_row",
     "validate_daily_fundamental_fields",
     "valuation_measures_to_daily_rows",
-    "yfinance_dividends_splits_to_corporate_actions",
+    "dividends_splits_to_corporate_actions",
 ]

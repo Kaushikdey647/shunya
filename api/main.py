@@ -20,21 +20,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.exception_handlers import register_exception_handlers
 from api.health_checks import collect_health
 from api.repositories import backtests as jobs_repo
-from api.services.market_clock_hub import run_market_clock_loop
 from api.routers import (
     alphas,
     app_settings,
     backtests,
     data,
     indices,
-    instrument_l1_stream,
-    instrument_stream,
     instruments,
     live_bridge,
     market,
-    notifications_stream,
-    oms,
-    trade_desk,
     universes,
 )
 from api.schemas.models import HealthResponseModel
@@ -52,61 +46,23 @@ def _parse_cors_allow_origins() -> list[str]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Reconcile stale jobs, optionally start Alpaca trade desk and OMS, then run market clock and backtest worker tasks."""
+    """Reconcile stale jobs, then run the backtest worker task."""
     stop = asyncio.Event()
     try:
         jobs_repo.reconcile_stale_running_jobs()
     except Exception as exc:  # noqa: BLE001
         _log.warning("reconcile stale jobs skipped: %s", exc)
 
-    from api.settings import get_settings
-    from api.trade_desk_runtime import build_trade_desk_runtime
-    from shunya.integration.alpaca_settings import try_load_alpaca_settings_from_env
-
-    api_settings = get_settings()
-    oms_runtime = None
-    if api_settings.alpaca_enabled:
-        alp = try_load_alpaca_settings_from_env()
-        if alp is None:
-            raise RuntimeError(
-                "SHUNYA_API_ALPACA_ENABLED is set but Alpaca keys are missing. "
-                "Set APCA_API_KEY_ID and APCA_API_SECRET_KEY (or SHUNYA_ALPACA_* aliases)."
-            )
-        app.state.trade_desk_runtime = build_trade_desk_runtime(alp)
-        _log.info("Trade desk runtime initialized (paper=%s)", alp.paper)
-
-        from api.services.oms_runtime import build_oms_runtime, rehydrate
-
-        oms_runtime = build_oms_runtime(alp)
-        await asyncio.to_thread(
-            rehydrate, oms_runtime, app.state.trade_desk_runtime.trading_client
-        )
-        oms_runtime.hub.bind_loop(asyncio.get_running_loop())
-        oms_runtime.stream.start_background(asyncio.get_running_loop())
-        app.state.oms_runtime = oms_runtime
-        _log.info(
-            "OMS runtime initialized (persistence=%s)", "postgres" if oms_runtime.repo else "in-memory"
-        )
-    else:
-        app.state.trade_desk_runtime = None
-        app.state.oms_runtime = None
-
     # Resolve at startup so tests can monkeypatch ``api.main.backtest_worker_loop``.
     _main = importlib.import_module("api.main")
-    clock_task = asyncio.create_task(run_market_clock_loop(stop))
     task = asyncio.create_task(_main.backtest_worker_loop(stop))
     yield
     stop.set()
-    clock_task.cancel()
     task.cancel()
-    if oms_runtime is not None:
-        await oms_runtime.stream.stop()
-        await oms_runtime.hub.stop()
-    for t in (clock_task, task):
-        try:
-            await t
-        except asyncio.CancelledError:
-            pass
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
 
 
 def create_app() -> FastAPI:
@@ -131,12 +87,7 @@ def create_app() -> FastAPI:
     app.include_router(data.router)
     app.include_router(market.router)
     app.include_router(instruments.router)
-    app.include_router(instrument_stream.router)
-    app.include_router(instrument_l1_stream.router)
-    app.include_router(notifications_stream.router)
-    app.include_router(trade_desk.router)
     app.include_router(live_bridge.router)
-    app.include_router(oms.router)
 
     register_exception_handlers(app)
 

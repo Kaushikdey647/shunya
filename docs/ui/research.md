@@ -26,16 +26,11 @@ The page shows KPIs, sector/industry pies, **risk vs log total return** (**`log_
 
 ## Settings (`/settings`)
 
-- **App / runtime** — reads **`GET /settings/app`** (effective tunables and sources). Patches require the same **`X-Shunya-Trade-Desk-Token`** as the trade desk when **`SHUNYA_API_TRADE_DESK_TOKEN`** is set on the API (see [HTTP API (overview)](../reference/http-api-package.md)).
-- **Alpaca** — broker-facing configuration in the UI when the API exposes Alpaca integration; uses the trade-desk token for privileged routes.
-
-**Mock vs live:** several **Trade** pages still use **`localStorage`** (`shunya_trade_desk_v1`) for hub/tracer/risk mock state until additional HTTP routes land. **Account** and **Settings → Alpaca** paths call real **`/trade/...`** proxies when Alpaca is enabled on the API.
+- **App / runtime** — reads **`GET /settings/app`** (effective tunables and sources). Patches require **`X-Shunya-Trade-Desk-Token`** when **`SHUNYA_API_TRADE_DESK_TOKEN`** is set on the API (see [HTTP API (overview)](../reference/http-api-package.md)).
 
 ## Instrument detail (`/instruments/:symbol`)
 
-OHLCV charts and panels fed by **`/instruments/...`** routes (Timescale when complete coverage exists, otherwise yfinance with optional write-back). The **Chart & news** tab is historical Yahoo/Timescale OHLCV plus news context.
-
-**Live Data** is a separate tab: realtime **Alpaca** **IEX** L1 WebSocket at **`/instruments/{symbol}/stream/alpaca-l1`** — **BBO quotes** and **trades** (plus optional trade corrections/cancels). The API multiplexes all browser sessions onto **one** Alpaca market-data connection per API key (per API process), with a configurable cap on distinct symbols (default **30**). Outside US listed regular hours the socket returns **`us_rth_closed`** and the API also pushes a **`/notifications/stream`** notification (Mantine toast + bell history); **Connect** is always available when the symbol is eligible — no separate “market closed” banner on the tab. Stepped mid/spread charts (lightweight-charts), bid/ask imbalance bubbles, a quote-imbalance histogram, and a compact tape. The legacy **`alpaca-bars`** path is closed with a **`deprecated_stream`** error.
+**Chart & news** only. Historical OHLCV comes from **`GET /instruments/{symbol}/ohlcv`** (Alpaca / Timescale routing) plus optional ticker news. Realtime L1 / Live Data was removed (#16); algorithms and the live runner are daily-only.
 
 ## See also
 

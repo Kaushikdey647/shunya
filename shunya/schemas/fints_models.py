@@ -51,7 +51,6 @@ class FinStratConfig(BaseModel):
     decay: float = Field(default=0.0, ge=0.0, lt=1.0)
     decay_window: int = Field(default=1, ge=1)
     signal_delay: int = Field(default=0, ge=0)
-    intraday_session_isolated_lag: bool = False
     nan_policy: NanPolicyLiteral = "strict"
     temporal_mode: TemporalModeLiteral = "bar_step"
     neutralization: NeutralizationLiteral = "market"

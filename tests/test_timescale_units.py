@@ -26,9 +26,9 @@ def test_rows_from_provider_ohlcv_single_ticker() -> None:
         },
         index=idx,
     )
-    rows = rows_from_provider_ohlcv(raw, {"SPY": 42}, interval="1d", source="yfinance")
+    rows = rows_from_provider_ohlcv(raw, {"SPY": 42}, interval="1d", source="alpaca_sip")
     assert len(rows) == 2
-    assert rows[0][0] == 42 and rows[0][2] == "1d" and rows[0][8] == "yfinance"
+    assert rows[0][0] == 42 and rows[0][2] == "1d" and rows[0][8] == "alpaca_sip"
 
 
 def test_rows_from_provider_ohlcv_skips_nonfinite_and_negative_volume() -> None:
@@ -43,7 +43,7 @@ def test_rows_from_provider_ohlcv_skips_nonfinite_and_negative_volume() -> None:
         },
         index=idx,
     )
-    rows = rows_from_provider_ohlcv(raw, {"SPY": 42}, interval="1d", source="yfinance")
+    rows = rows_from_provider_ohlcv(raw, {"SPY": 42}, interval="1d", source="alpaca_sip")
     assert len(rows) == 1
     assert rows[0][6] == 10.2  # close first valid row
 
@@ -88,6 +88,6 @@ def test_fundamentals_eav_rows() -> None:
         names=["Ticker", "Date"],
     )
     periodic = pd.DataFrame({"Revenue": [1.0, 2.0], "Return_On_Equity": [0.1, 0.2]}, index=idx)
-    rows = fundamentals_eav_rows(periodic, {"SPY": 7}, freq="quarterly", source="yfinance_statements")
+    rows = fundamentals_eav_rows(periodic, {"SPY": 7}, freq="quarterly", source="sec_statements")
     assert len(rows) == 4
     assert {r[3] for r in rows} == {"Revenue", "Return_On_Equity"}

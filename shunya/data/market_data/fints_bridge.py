@@ -5,7 +5,6 @@ from __future__ import annotations
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.errors import (
     MARKET_ROUTE_NO_CREDENTIALS,
-    MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN,
     MarketRouteError,
 )
 from shunya.data.market_data.resolve import env_alpaca_bar_upstream_id, resolve_market_route
@@ -48,12 +47,6 @@ def resolve_market_data_provider(req: FinTsRequest) -> MarketDataProvider:
             raise FinTsConfigurationError(
                 "market_data_provider=alpaca requires configured Alpaca API keys.",
                 code=ErrorCode.FIN_TS_ALPACA_KEYS_REQUIRED,
-                status_code=503,
-            ) from exc
-        if exc.code == MARKET_ROUTE_YFINANCE_INTRADAY_FORBIDDEN:
-            raise FinTsConfigurationError(
-                exc.message,
-                code=str(exc.code),
                 status_code=503,
             ) from exc
         raise FinTsConfigurationError(

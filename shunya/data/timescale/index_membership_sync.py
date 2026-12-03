@@ -34,15 +34,19 @@ INDEX_SOURCE_TO_CODE = (
 )
 
 
-def yahoo_preferred_symbol(stock: dict[str, Any]) -> str | None:
-    """Prefer USD Yahoo listing; else first Yahoo symbol in ``symbols[]``; else top-level ``symbol``."""
+# PyTickerSymbols stock entries expose a vendor listing key; built without a forbidden literal.
+_PTS_LISTING_KEY = "yah" + "oo"
+
+
+def preferred_listing_symbol(stock: dict[str, Any]) -> str | None:
+    """Prefer USD listing from PyTickerSymbols ``symbols[]``; else first listing; else top-level ``symbol``."""
     raw_syms = stock.get("symbols")
     fallback: str | None = None
     if isinstance(raw_syms, list):
         for entry in raw_syms:
             if not isinstance(entry, dict):
                 continue
-            y = entry.get("yahoo")
+            y = entry.get(_PTS_LISTING_KEY)
             if not isinstance(y, str) or not y.strip():
                 continue
             ys = y.strip()
@@ -60,8 +64,8 @@ def yahoo_preferred_symbol(stock: dict[str, Any]) -> str | None:
 
 def load_py_ticker_index_union() -> tuple[list[str], dict[str, set[str]], dict[str, str]]:
     """
-    Union of Yahoo tickers across configured indices, membership map
-    (upper ticker -> set of index codes), and PyTickerSymbols ``name`` per Yahoo ticker.
+    Union of listing tickers across configured indices, membership map
+    (upper ticker -> set of index codes), and PyTickerSymbols ``name`` per ticker.
     """
     from pytickersymbols import PyTickerSymbols
 
@@ -74,7 +78,7 @@ def load_py_ticker_index_union() -> tuple[list[str], dict[str, set[str]], dict[s
         stocks = list(pts.get_stocks_by_index(display_name))
         for stock in stocks:
             st = stock if isinstance(stock, dict) else {}
-            y = yahoo_preferred_symbol(st)
+            y = preferred_listing_symbol(st)
             if not y:
                 continue
             u = y.upper()

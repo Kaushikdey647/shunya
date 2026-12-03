@@ -3,16 +3,11 @@
 All times use :class:`zoneinfo.ZoneInfo` (IANA). US RTH follows the usual **NYSE** calendar
 **Monday–Friday**, **09:30–16:00** America/New_York (**end exclusive** at 16:00:00). US **exchange
 holidays** and **early closes** are **not** modeled yet (session may read “open” on some closed
-days); see module docstring if you need exchange-calendar accuracy.
-
-``alpaca_l1_us_equities_stream_allowed`` matches RTH by default. Set ``SHUNYA_ALPACA_L1_IGNORE_US_RTH``
-to ``1`` / ``true`` / ``yes`` (API process only) to allow the instrument L1 WebSocket outside RTH
-for development.
+days).
 """
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
@@ -56,18 +51,6 @@ def is_us_listed_equity_regular_session_open(at: datetime | None = None) -> bool
     return start <= dt < end
 
 
-def _truthy_env(name: str) -> bool:
-    raw = os.environ.get(name, "").strip().lower()
-    return raw in ("1", "true", "yes", "on")
-
-
-def alpaca_l1_us_equities_stream_allowed(at: datetime | None = None) -> bool:
-    """Whether the API should allow Alpaca US equity L1 streaming (RTH unless bypass env is set)."""
-    if _truthy_env("SHUNYA_ALPACA_L1_IGNORE_US_RTH"):
-        return True
-    return is_us_listed_equity_regular_session_open(at)
-
-
 def format_market_clock_line(country_slug: str, tz: ZoneInfo, at: datetime | None = None) -> str:
     """Format ``[SLUG] DD-MM HH:MM:SS.mmm`` in the given zone (wall clock).
 
@@ -88,7 +71,6 @@ class MarketClockSnapshot:
     us_line: str
     in_line: str
     us_listed_rth_open: bool
-    alpaca_l1_us_equities_stream_allowed: bool
 
 
 def build_market_clock_snapshot(at: datetime | None = None) -> MarketClockSnapshot:
@@ -99,5 +81,4 @@ def build_market_clock_snapshot(at: datetime | None = None) -> MarketClockSnapsh
         us_line=format_market_clock_line("US", TZ_US_LISTED, u),
         in_line=format_market_clock_line("IN", TZ_INDIA_LISTED, u),
         us_listed_rth_open=is_us_listed_equity_regular_session_open(u),
-        alpaca_l1_us_equities_stream_allowed=alpaca_l1_us_equities_stream_allowed(u),
     )

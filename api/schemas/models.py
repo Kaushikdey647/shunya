@@ -516,7 +516,7 @@ class InstrumentSearchResponse(BaseModel):
 
 
 class InstrumentTickerNewsItem(BaseModel):
-    """Ticker-scoped story from yfinance ``Ticker.news`` (structured where available)."""
+    """Ticker-scoped news story (structured where available)."""
 
     title: str
     link: Optional[str] = None
@@ -780,7 +780,7 @@ class InstrumentValuationMeasuresPayload(BaseModel):
 
 
 class InstrumentYfinanceTableResponse(BaseModel):
-    """Generic yfinance table wrapper for analyst/insider routes."""
+    """Generic table wrapper for analyst/insider routes (legacy cache shape)."""
     symbol: str
     available: bool = False
     data: InstrumentYfinanceTablePayload = Field(default_factory=InstrumentYfinanceTablePayload)
@@ -829,11 +829,10 @@ class HealthComponentModel(BaseModel):
 
 
 class HealthResponseModel(BaseModel):
-    """Aggregated API health across backend, Postgres, yfinance, and Alpaca."""
+    """Aggregated API health across backend, Postgres, and Alpaca."""
     status: OverallHealthStatusLiteral
     backend: HealthComponentModel
     database: HealthComponentModel
-    yfinance: HealthComponentModel
     alpaca: HealthComponentModel
 
 

@@ -40,7 +40,7 @@ flowchart LR
   end
 ```
 
-**This only runs on the portfolio-construction → OMS rebalance path** (`InstitutionalPaperDesk`, the `POST /trade/paper/cycle` flow). The manual order-entry path (`POST /trade/orders`, the `/trade/blotter` UI) does **not** call `PortfolioRiskEngine` at all — the only checks there are Alpaca's own asset validation (tradable/fractionable/shortable) and whatever Alpaca itself rejects. A fat-fingered quantity or price on a manual order will not be caught by Shunya.
+**`PortfolioRiskEngine`** gates portfolio-construction targets before the daily live runner submits OPG/CLS orders. Realtime blotter / OMS paths were removed (#16).
 
 ## Position sizing and lot sizing
 
@@ -59,7 +59,7 @@ The Live cockpit page (`/live`) has a **Sentinel** control that visualizes this 
 | **Risk command center** (`/risk`) | Client-side state only, no backend persistence | Limits you set here do nothing to real orders |
 | **Live cockpit Sentinel** (`/live`) | `localStorage` via `tradeDeskStore.ts`, simulated | Kill-switch does not cancel real orders (see above) |
 | **Portfolios workspace** (`/portfolios`) | `localStorage` via `tradeDeskStore.ts` | Blend weights and the "virtual ledger" are a planning sandbox, unrelated to real Alpaca positions |
-| **`PortfolioRiskEngine`** | Real, Python-side | Actually enforced, but only on the paper-cycle rebalance path — not the manual blotter |
+| **`PortfolioRiskEngine`** | Real, Python-side | Enforced on portfolio-construction → daily live runner paths |
 | **`/trade/positions`, `/trade/orders`** | Real, Alpaca-backed | Actual account state; always the source of truth over any client-side view |
 
 ## General prudent-trading guidance
@@ -75,4 +75,4 @@ The Live cockpit page (`/live`) has a **Sentinel** control that visualizes this 
 
 - [OMS, EMS, and order routing](oms-ems-and-order-routing.md)
 - [Portfolio construction and risk (code)](../documentation/portfolio-risk.md)
-- [Trade area (UI)](../ui/trade.md)
+- [Trade area (UI)](../ui/overview.md)

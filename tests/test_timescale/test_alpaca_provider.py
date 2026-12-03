@@ -83,7 +83,7 @@ def test_provider_is_daily_only(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="daily"):
         prov.download(["AAA"], "2024-01-01", "2024-02-01", bar_spec=BarSpec(BarUnit.MINUTES, 5))
     with pytest.raises(ValueError, match="feed"):
-        TimescaleAlpacaProvider(dsn="postgresql://x/y", feed="yahoo")
+        TimescaleAlpacaProvider(dsn="postgresql://x/y", feed="bogus")
 
 
 def test_fints_over_gappy_panel_keeps_every_calendar_date_and_nan_semantics() -> None:

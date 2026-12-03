@@ -59,7 +59,7 @@ def _fake_backtest_result(
 
 
 async def _integration_worker_loop(stop: asyncio.Event) -> None:
-    """Same control flow as ``backtest_worker_loop`` but writes fake results (no FinTs/yfinance)."""
+    """Same control flow as ``backtest_worker_loop`` but writes fake results (no FinTs/live provider)."""
     settings = get_settings()
     interval = max(0.2, float(settings.worker_poll_interval_seconds))
     while not stop.is_set():
@@ -143,7 +143,7 @@ def test_alphas_crud_and_backtest_job(
                     "start_date": "2024-01-01",
                     "end_date": "2024-02-01",
                     "ticker_list": ["AAPL"],
-                    "market_data_provider": "yfinance",
+                    "market_data_provider": "timescale",
                 },
                 "finbt": {"cash": 100000.0},
             },
@@ -231,7 +231,7 @@ def test_delete_backtest_jobs_single_batch_and_cap(
                 "start_date": "2024-01-01",
                 "end_date": "2024-02-01",
                 "ticker_list": ["AAPL"],
-                "market_data_provider": "yfinance",
+                "market_data_provider": "timescale",
             },
             "finbt": {"cash": 100000.0},
         }

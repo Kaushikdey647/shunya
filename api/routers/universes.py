@@ -261,7 +261,7 @@ async def get_universe_return_analytics(
     universe_id: str,
     period: str = Query("1y", description="Lookback (same values as instrument OHLCV ``period``)."),
     interval: str = Query("1d", description="Only ``1d`` is supported."),
-    source: str = Query("yfinance", min_length=1, max_length=64),
+    source: str = Query("alpaca_sip", min_length=1, max_length=64),
     max_members: int = Query(500, ge=2, le=5000),
     n_pca_components: int = Query(5, ge=1, le=15),
 ) -> UniverseReturnAnalyticsOut:

@@ -83,7 +83,7 @@ class TimescaleFundamentalDataProvider:
         self,
         *,
         dsn: Optional[str] = None,
-        source: str = "yfinance_statements",
+        source: str = "sec_statements",
     ) -> None:
         self._dsn = dsn or get_database_url()
         self._source = str(source)
@@ -196,7 +196,7 @@ class TimescaleDailyFundamentalDataProvider:
         self,
         *,
         dsn: Optional[str] = None,
-        source: str = "yfinance_statements",
+        source: str = "sec_statements",
     ) -> None:
         self._dsn = dsn or get_database_url()
         self._source = str(source)

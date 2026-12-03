@@ -1,4 +1,4 @@
-"""Replace OHLCV rows in a UTC window after a yfinance refresh (instrument API path)."""
+"""Replace OHLCV rows in a UTC window after a live refresh (instrument API path)."""
 
 # TODO(market-data-router): Refresh docstring + invariants for multi-upstream writes (no silent cross-source overwrite).
 
