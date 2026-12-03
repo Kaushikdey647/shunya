@@ -42,10 +42,7 @@ def test_build_snapshot_single_ticker(monkeypatch: pytest.MonkeyPatch) -> None:
         index=idx,
     )
 
-    def _dl(**_kwargs: object) -> pd.DataFrame:
-        return df
-
-    monkeypatch.setattr("api.services.market_snapshot.yf.download", _dl)
+    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.download_daily_snapshot", lambda _self, _symbols: df)
     rows = build_snapshot(["SPY"])
     assert len(rows) == 1
     assert rows[0].symbol == "SPY"
@@ -58,15 +55,15 @@ def test_build_snapshot_single_ticker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_build_snapshot_raises_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "api.services.market_snapshot.yf.download",
-        lambda **_kw: pd.DataFrame(),
+        "shunya.integration.yahoo_public.YahooPublicAdapter.download_daily_snapshot",
+        lambda _self, _symbols: pd.DataFrame(),
     )
     with pytest.raises(MarketProviderError):
         build_snapshot(["SPY"])
 
 
 def test_fetch_movers_maps_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _screen(_key: str, *, count: int = 25, session=None):  # noqa: ANN001
+    def _screen(_self, _key: str, *, count: int = 25):  # noqa: ANN001
         return {
             "quotes": [
                 {
@@ -78,7 +75,7 @@ def test_fetch_movers_maps_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
             ]
         }
 
-    monkeypatch.setattr("api.services.market_movers.yf.screen", _screen)
+    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.predefined_screen", _screen)
     rows = fetch_movers("gainers", 10)
     assert len(rows) == 1
     assert rows[0] == MarketMoverRow(
@@ -93,10 +90,10 @@ def test_fetch_headlines(monkeypatch: pytest.MonkeyPatch) -> None:
     class _News:
         news = [{"title": "Hi", "publisher": "Reuters", "link": "https://x.test/a"}]
 
-    def _search(*_a, **_kw):  # noqa: ANN001
+    def _search(_self, *_a, **_kw):  # noqa: ANN001
         return _News()
 
-    monkeypatch.setattr("api.services.market_headlines.yf.Search", _search)
+    monkeypatch.setattr("shunya.integration.yahoo_public.YahooPublicAdapter.search_headlines", _search)
     items = fetch_market_headlines(5)
     assert len(items) == 1
     assert items[0].title == "Hi"
