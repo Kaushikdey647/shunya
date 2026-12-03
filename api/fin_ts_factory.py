@@ -48,10 +48,7 @@ def build_fin_ts(req: FinTsRequest) -> finTs:
     if req.require_history_bars is not None:
         kwargs["require_history_bars"] = req.require_history_bars
     if req.attach_fundamentals:
-        from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
+        from shunya.data.timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
 
-        if isinstance(md, TimescaleAlpacaProvider):
-            from shunya.data.timescale.fundamental_provider import TimescaleFundamentalDataProvider
-
-            kwargs["fundamental_data"] = TimescaleFundamentalDataProvider()
+        kwargs["fundamental_data"] = SecCompanyfactsFundamentalProvider()
     return finTs(**kwargs)

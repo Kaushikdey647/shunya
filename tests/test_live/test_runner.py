@@ -266,8 +266,8 @@ def test_validate_live_strategy_rejects_unsupported() -> None:
     assert validate_live_strategy(ALPHA, {"neutralization": "market"})["neutralization"] == "market"
     with pytest.raises(UnsupportedForLive):
         validate_live_strategy(ALPHA, {"neutralization": "sector"})
-    with pytest.raises(UnsupportedForLive):
-        validate_live_strategy(ALPHA.replace("ctx.close.latest", "fun.roe"), {})
+    # fun.* is allowed live when sec_facts / DATABASE_URL are available at tick time
+    assert validate_live_strategy(ALPHA.replace("ctx.close.latest", "fun.roe"), {})
 
 
 # --- AlpacaBroker guard -------------------------------------------------------------------

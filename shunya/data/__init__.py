@@ -6,9 +6,9 @@ from .fundamentals import (
     FundamentalDailyDataProvider,
     FundamentalDataProvider,
     FundamentalFieldSpec,
-    FinanceToolkitFundamentalDataProvider,
     align_daily_fundamental_panel_to_panel_index,
     align_fundamental_panel_to_panel_index,
+    default_fundamental_data_provider,
     default_fundamental_fields,
 )
 from .providers import (
@@ -42,10 +42,10 @@ __all__ = [
     "FeatureMode",
     "FUND",
     "FUNDAMENTAL_FIELDS",
-    "FinanceToolkitFundamentalDataProvider",
     "FundamentalDailyDataProvider",
     "FundamentalDataProvider",
     "FundamentalFieldSpec",
+    "default_fundamental_data_provider",
     "MarketDataProvider",
     "PanelAlignReport",
     "PanelQADiagnostics",

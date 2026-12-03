@@ -68,9 +68,11 @@ Do not commit secrets; use compose defaults locally or your own credentials.
 
    `shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01`
 
-4. Optional: fundamentals (requires repo root on `PYTHONPATH` for `examples.yfinance_fundamental_provider`):
+4. Optional: SEC companyfacts → `sec_facts` (needs `SHUNYA_SEC_USER_AGENT`; run `sync-reference` first):
 
-   `shunya-timescale ingest-fundamentals --symbols AAPL --start 2020-01-01 --end 2024-01-01`
+   `shunya-timescale ingest-companyfacts --limit 50`
+
+   Bulk: `shunya-timescale ingest-companyfacts --zip-path /path/to/companyfacts.zip --tradable-only`
 
 5. Optional: sector / industry snapshot:
 

@@ -8,6 +8,7 @@ computed with ``capital=1`` (``pass_`` is linear in capital) and sized by the ru
 from __future__ import annotations
 
 import math
+import os
 import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -21,10 +22,12 @@ from shunya.data.fints import finTs
 from shunya.data.providers import MarketDataProvider
 from shunya.schemas.transforms import merge_finstrat_runtime_dict
 
-# Same detection as api.runner auto-fundamentals: hosted runner has no fundamentals store.
-_FUN_USE = re.compile(r"\b(?:ctx\.)?fun\.")
 # Sector / industry neutralization needs Timescale classifications the hosted runner lacks.
 LIVE_NEUTRALIZATIONS = ("none", "market")
+
+_VOLUME_USE = re.compile(r"\b(?:adj_)?volume\b", re.IGNORECASE)
+# Hosted runner reads Alpaca IEX bars: IEX prints are a few percent of consolidated volume.
+MAX_MISSING_FRACTION = 0.05
 
 
 class StaleDataError(RuntimeError):
@@ -33,11 +36,6 @@ class StaleDataError(RuntimeError):
 
 class UnsupportedForLive(ValueError):
     """Alpha or config uses a feature the hosted runner cannot provide."""
-
-
-_VOLUME_USE = re.compile(r"\b(?:adj_)?volume\b", re.IGNORECASE)
-# Hosted runner reads Alpaca IEX bars: IEX prints are a few percent of consolidated volume.
-MAX_MISSING_FRACTION = 0.05
 
 
 def live_strategy_warnings(alpha_source: str) -> List[str]:
@@ -53,8 +51,6 @@ def live_strategy_warnings(alpha_source: str) -> List[str]:
 
 def validate_live_strategy(alpha_source: str, finstrat_config: Mapping[str, Any]) -> Dict[str, Any]:
     """Compile the alpha and return the normalized FinStrat config; raise :class:`UnsupportedForLive`."""
-    if _FUN_USE.search(alpha_source or ""):
-        raise UnsupportedForLive("alphas using fundamentals (fun.*) are not supported live yet")
     cfg = merge_finstrat_runtime_dict(dict(finstrat_config or {}), None)
     if cfg.get("neutralization", "market") not in LIVE_NEUTRALIZATIONS:
         raise UnsupportedForLive(
@@ -83,15 +79,19 @@ def load_daily_fin_ts(
         market_data = AlpacaHistoricalMarketDataProvider(max_missing_fraction=MAX_MISSING_FRACTION)
     start = pd.Timestamp(signal_date - timedelta(days=int(lookback_days)))
     end = pd.Timestamp(signal_date + timedelta(days=1))  # end exclusive
+    kwargs: dict[str, Any] = {
+        "market_data": market_data,
+        "strict_provider_universe": False,
+        "strict_ohlcv": False,
+    }
+    # Attach SEC fun.* when Timescale DSN is configured (same store as backtests).
+    if os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL"):
+        from shunya.data.timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
+
+        kwargs["attach_fundamentals"] = True
+        kwargs["fundamental_data"] = SecCompanyfactsFundamentalProvider()
     try:
-        return finTs(
-            start,
-            end,
-            sorted(set(tickers)),
-            market_data=market_data,
-            strict_provider_universe=False,
-            strict_ohlcv=False,
-        )
+        return finTs(start, end, sorted(set(tickers)), **kwargs)
     except ValueError as exc:
         raise StaleDataError(f"daily bars unusable: {exc}") from exc
 

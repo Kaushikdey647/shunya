@@ -8,6 +8,7 @@ import os
 import sys
 from collections.abc import Mapping
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import List, Sequence
 
 import pandas as pd
@@ -342,195 +343,68 @@ def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_ingest_fundamentals(args: argparse.Namespace) -> int:
-    """Ingest fundamentals into EAV/wide tables and sync relational events."""
+def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
+    """Load SEC companyfacts into ``sec_facts`` (bulk zip and/or per-CIK incremental)."""
     import psycopg
 
-    symbols = _parse_symbols(args.symbols)
-    if not symbols:
-        return 2
-
-    session = None
-    if args.insecure_curl:
-        try:
-            from curl_cffi import requests as curl_requests
-
-            session = curl_requests.Session(impersonate="chrome", verify=False)
-        except ImportError:
-            print("curl_cffi required for --insecure-curl", file=sys.stderr)
-            return 1
-
-    if args.provider != "yfinance":
-        print("only --provider yfinance is implemented (examples provider)", file=sys.stderr)
-        return 2
+    from .companyfacts_sync import (
+        download_companyfacts_zip,
+        ingest_companyfacts_for_ciks,
+        ingest_companyfacts_zip,
+        tradable_ciks,
+    )
+    from .reference_sync import SecClient, pad_cik, sec_user_agent
 
     try:
-        from examples.yfinance_fundamental_provider import YFinanceFundamentalDataProvider
-    except ImportError:
-        print(
-            "Could not import examples.yfinance_fundamental_provider; run from repo with PYTHONPATH=.",
-            file=sys.stderr,
-        )
-        return 1
+        sec_user_agent()
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
-    from shunya.data.fundamentals import FUNDAMENTAL_FIELDS
-
-    from shunya.data.timescale.fundamentals_relational_lib import (
-        dataframe_to_columns_records,
-        earnings_dates_dataframe_to_rows,
-        insider_table_to_rows,
-        periodic_frame_to_wide_rows,
-        ticker_info_to_daily_row,
-        valuation_measures_to_daily_rows,
-        yfinance_dividends_splits_to_corporate_actions,
-    )
-    from shunya.data.timescale.ingest_lib import (
-        UPSERT_CORPORATE_ACTIONS_SQL,
-        UPSERT_EARNINGS_DATES_SQL,
-        UPSERT_FUND_ANNUAL_SQL,
-        UPSERT_FUND_DAILY_SQL,
-        UPSERT_FUND_QUARTERLY_SQL,
-        UPSERT_INSIDER_TRANSACTIONS_SQL,
-    )
-    from shunya.integration.yahoo_public import YahooPublicAdapter
-
-    fund = YFinanceFundamentalDataProvider(session=session, enable_fetch_cache=False)
-    if args.fields and str(args.fields).strip():
-        fields = [x.strip() for x in str(args.fields).replace(",", " ").split() if x.strip()]
-    else:
-        fields = list(FUNDAMENTAL_FIELDS)
-    freq_q = not args.yearly
-    periodic = fund.fetch(
-        symbols,
-        args.start,
-        args.end,
-        fields=fields,
-        quarterly=freq_q,
-        bar_spec=default_bar_spec(),
-    )
-    if periodic.empty:
-        print("fundamentals fetch returned empty", file=sys.stderr)
-        return 1
-
-    freq = "quarterly" if freq_q else "yearly"
-    source = str(args.source)
     dsn = get_database_url()
-    n = 0
-    fields_full = list(FUNDAMENTAL_FIELDS)
-    yahoo = YahooPublicAdapter(session=session)
+    sec = SecClient()
     with psycopg.connect(dsn) as conn:
+        if args.zip_path or args.download_zip:
+            zip_path = args.zip_path
+            if args.download_zip:
+                print("downloading companyfacts.zip (needs-paper-verification) …")
+                zip_path = str(
+                    download_companyfacts_zip(sec, dest=None if not zip_path else Path(zip_path))
+                )
+                print(f"saved {zip_path}")
+            if not zip_path:
+                print("--zip-path required unless --download-zip writes a temp file", file=sys.stderr)
+                return 2
+            ciks = None
+            if args.tradable_only:
+                with conn.cursor() as cur:
+                    ciks = tradable_ciks(cur, limit=args.limit)
+            stats = ingest_companyfacts_zip(conn, zip_path, ciks=ciks)
+            print(f"ingest-companyfacts zip: {stats}")
+            return 0
+
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO ingestion_runs (job, provider, params, status)
-                VALUES ('ingest_fundamentals', %s, %s, 'running')
-                RETURNING id
-                """,
-                (source, json.dumps({"symbols": symbols, "start": args.start, "end": args.end})),
-            )
-            run_id = int(cur.fetchone()[0])
-            tmap = ensure_symbols(cur, symbols)
-            rows = fundamentals_eav_rows(periodic, tmap, freq=freq, source=source)
-            for chunk_start in range(0, len(rows), 5000):
-                chunk = rows[chunk_start : chunk_start + 5000]
-                cur.executemany(UPSERT_FUND_SQL, chunk)
-                n += len(chunk)
-
-            if freq_q:
-                wq = periodic_frame_to_wide_rows(periodic, tmap, source=source)
-                if wq:
-                    cur.executemany(UPSERT_FUND_QUARTERLY_SQL, wq)
-                other = fund.fetch(
-                    symbols,
-                    args.start,
-                    args.end,
-                    fields=fields_full,
-                    quarterly=False,
-                    bar_spec=default_bar_spec(),
-                )
-                if not other.empty:
-                    wa = periodic_frame_to_wide_rows(other, tmap, source=source)
-                    if wa:
-                        cur.executemany(UPSERT_FUND_ANNUAL_SQL, wa)
-            else:
-                wa = periodic_frame_to_wide_rows(periodic, tmap, source=source)
-                if wa:
-                    cur.executemany(UPSERT_FUND_ANNUAL_SQL, wa)
-                other = fund.fetch(
-                    symbols,
-                    args.start,
-                    args.end,
-                    fields=fields_full,
-                    quarterly=True,
-                    bar_spec=default_bar_spec(),
-                )
-                if not other.empty:
-                    wq = periodic_frame_to_wide_rows(other, tmap, source=source)
-                    if wq:
-                        cur.executemany(UPSERT_FUND_QUARTERLY_SQL, wq)
-
-            # TODO(market-data-router): Narrow exceptions or add debug logging for optional yfinance tables; avoid silent pass.
-            as_of_info = datetime.now(timezone.utc)
-            for sym in symbols:
-                sid = tmap[str(sym)]
-                t = yahoo.ticker(str(sym))
-                try:
-                    info = t.info or {}
-                except Exception:
-                    info = {}
-                if isinstance(info, Mapping) and info:
-                    try:
-                        drow = ticker_info_to_daily_row(sid, info, as_of=as_of_info, source=source)
-                        cur.execute(UPSERT_FUND_DAILY_SQL, drow)
-                    except Exception:
-                        pass
-                try:
-                    vm = t.get_valuation_measures()
-                except Exception:
-                    vm = None
-                cols, recs = dataframe_to_columns_records(vm if isinstance(vm, pd.DataFrame) else None)
-                if recs:
-                    drows = valuation_measures_to_daily_rows(
-                        sid, columns=cols, records=recs, source=source
-                    )
-                    if drows:
-                        cur.executemany(UPSERT_FUND_DAILY_SQL, drows)
-                try:
-                    ca = yfinance_dividends_splits_to_corporate_actions(
-                        sid, dividends=t.dividends, splits=t.splits, source=source
-                    )
-                    if ca:
-                        cur.executemany(UPSERT_CORPORATE_ACTIONS_SQL, ca)
-                except Exception:
-                    pass
-                try:
-                    ins = t.get_insider_transactions()
-                except Exception:
-                    ins = None
-                icols, irecs = dataframe_to_columns_records(ins if isinstance(ins, pd.DataFrame) else None)
-                if irecs:
-                    irows = insider_table_to_rows(sid, columns=icols, records=irecs, source=source)
-                    if irows:
-                        cur.executemany(UPSERT_INSIDER_TRANSACTIONS_SQL, irows)
-                try:
-                    edf = t.earnings_dates
-                except Exception:
-                    edf = None
-                erows = earnings_dates_dataframe_to_rows(sid, edf, source=source)
-                if erows:
-                    cur.executemany(UPSERT_EARNINGS_DATES_SQL, erows)
-
-            cur.execute(
-                """
-                UPDATE ingestion_runs
-                SET finished_at = now(), rows_upserted = %s, status = 'ok'
-                WHERE id = %s
-                """,
-                (n, run_id),
-            )
-        conn.commit()
-    print(f"ingest_fundamentals: upserted {n} EAV cells ({freq}, {source}); wide + events synced")
+            ciks = tradable_ciks(cur, limit=args.limit)
+        if args.ciks:
+            ciks = [pad_cik(c) for c in _parse_symbols(args.ciks)]
+        if not ciks:
+            print("no CIKs to refresh (run sync-reference first, or pass --ciks / --zip-path)", file=sys.stderr)
+            return 2
+        stats = ingest_companyfacts_for_ciks(conn, ciks, sec=sec)
+        print(f"ingest-companyfacts: {stats}")
     return 0
+
+
+def cmd_ingest_fundamentals(args: argparse.Namespace) -> int:
+    """Removed: Yahoo/FMP fundamentals. Use ``ingest-companyfacts``."""
+    _ = args
+    print(
+        "ingest-fundamentals was removed; use: shunya-timescale ingest-companyfacts "
+        "(SEC XBRL companyfacts → sec_facts). See docs/data_timescale.md.",
+        file=sys.stderr,
+    )
+    return 2
+
 
 
 def cmd_ingest_classifications(args: argparse.Namespace) -> int:
@@ -709,15 +583,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_u.add_argument("--sessions", type=int, default=5)
     p_u.add_argument("--feed", choices=["sip", "iex"], default="sip")
 
-    p_f = sub.add_parser("ingest-fundamentals", help="Fetch fundamentals and upsert fundamentals_field_values")
-    p_f.add_argument("--symbols", required=True)
-    p_f.add_argument("--start", required=True)
-    p_f.add_argument("--end", required=True)
-    p_f.add_argument("--source", default="yfinance_statements")
-    p_f.add_argument("--provider", default="yfinance", choices=["yfinance"])
-    p_f.add_argument("--yearly", action="store_true", help="Use yearly statements instead of quarterly")
-    p_f.add_argument("--fields", default="", help="Optional space-separated subset; default all FUNDAMENTAL_FIELDS")
-    p_f.add_argument("--insecure-curl", action="store_true")
+    p_cf = sub.add_parser(
+        "ingest-companyfacts",
+        help="Ingest SEC XBRL companyfacts into sec_facts (needs SHUNYA_SEC_USER_AGENT)",
+    )
+    p_cf.add_argument("--zip-path", default=None, help="Local companyfacts.zip for bulk load")
+    p_cf.add_argument(
+        "--download-zip",
+        action="store_true",
+        help="Download companyfacts.zip from SEC (needs-paper-verification)",
+    )
+    p_cf.add_argument(
+        "--tradable-only",
+        action="store_true",
+        help="With zip load: restrict to Alpaca-tradable CIKs",
+    )
+    p_cf.add_argument("--ciks", default=None, help="Space/comma CIKs for incremental refresh")
+    p_cf.add_argument("--limit", type=int, default=None, help="Max CIKs this run")
+
+    p_f = sub.add_parser(
+        "ingest-fundamentals",
+        help="Removed — use ingest-companyfacts (prints migration hint and exits 2)",
+    )
+    p_f.add_argument("--symbols", default="")
+    p_f.add_argument("--start", default="")
+    p_f.add_argument("--end", default="")
 
     p_c = sub.add_parser("ingest-classifications", help="Fetch yfinance sector/industry into symbol_classifications")
     p_c.add_argument("--symbols", required=True)
@@ -775,6 +665,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_update_daily(args)
     if args.cmd == "ingest-ohlcv":
         return cmd_ingest_ohlcv(args)
+    if args.cmd == "ingest-companyfacts":
+        return cmd_ingest_companyfacts(args)
     if args.cmd == "ingest-fundamentals":
         return cmd_ingest_fundamentals(args)
     if args.cmd == "ingest-classifications":

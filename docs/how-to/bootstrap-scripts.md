@@ -51,7 +51,7 @@ See **`python scripts/bootstrap_sp100_timescale.py --help`** for **`--start`**, 
 
 ## `gapfill_sp100_universe_metadata.py`
 
-Lightweight backfill for the **saved universe SP100** overview in the UI: **`symbol_classifications`** (sector / industry) and **`fundamentals_daily`** (e.g. market cap, trailing P/E, beta). Uses the same Yahoo paths as **`shunya-timescale ingest-classifications`** / **`ingest-fundamentals`** (requires **`examples/yfinance_fundamental_provider`** on **`PYTHONPATH`** — use repo root).
+Lightweight backfill for the **saved universe SP100** overview in the UI: **`symbol_classifications`** (sector / industry). Statement **`fun.*`** uses **`shunya-timescale ingest-companyfacts`** (SEC XBRL).
 
 By default the script **no-ops** when every SP100 member (except **`GS-PK`**) already has at least one classification row and at least one **`fundamentals_daily`** row with **`market_cap > 0`**. Use **`--force`** to refresh from Yahoo anyway.
 
@@ -75,7 +75,7 @@ uv run python scripts/bootstrap_ts_data.py --dry-run
 uv run python scripts/bootstrap_ts_data.py
 ```
 
-Requires the repo clone ( **`examples/yfinance_fundamental_provider`** ). See **`--help`** for **`--full`**, **`--single-pass`**, and rate-limit knobs.
+See **`--help`** for **`--full`**, **`--single-pass`**, and rate-limit knobs. For **`fun.*`**, run **`ingest-companyfacts`** after **`sync-reference`**.
 
 ## Live L1 WebSocket (optional)
 

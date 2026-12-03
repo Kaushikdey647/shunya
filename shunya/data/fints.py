@@ -12,7 +12,7 @@ from finta import TA
 
 from .providers import MarketDataProvider
 from .fundamentals import (
-    FinanceToolkitFundamentalDataProvider,
+    default_fundamental_data_provider,
     FundamentalDailyDataProvider,
     FundamentalDataProvider,
     align_daily_fundamental_panel_to_panel_index,
@@ -274,7 +274,7 @@ class finTs:
         }
         self._attach_classifications(class_map)
         if attach_fundamentals:
-            fund_provider = fundamental_data or FinanceToolkitFundamentalDataProvider()
+            fund_provider = fundamental_data or default_fundamental_data_provider()
             self._attach_fundamentals(
                 fund_provider,
                 fields=fundamental_fields,

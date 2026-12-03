@@ -31,9 +31,9 @@ Use this checklist alongside the full guide [Local Timescale](../data_timescale.
    shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01
    ```
 
-5. **Optional — fundamentals** (repo on `PYTHONPATH` for `examples.yfinance_fundamental_provider`):
+5. **Optional — SEC fundamentals** (`SHUNYA_SEC_USER_AGENT`; after `sync-reference`):
 
-   `shunya-timescale ingest-fundamentals --symbols AAPL --start 2020-01-01 --end 2024-01-01`
+   `shunya-timescale ingest-companyfacts --limit 50`
 
 6. **Optional — classifications** (sector/industry snapshot):
 

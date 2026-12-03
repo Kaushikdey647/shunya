@@ -5,7 +5,7 @@ import jax.numpy as jnp
 
 def alpha(ctx) -> jnp.ndarray:
     """
-    Cross-sectional quality tilt from statement-backed fundamentals (e.g. yfinance):
+    Cross-sectional quality tilt from SEC companyfacts ``fun.*``:
     high ROE / operating margin / ROA / FCF, low debt-to-equity.
     """
     roe = ctx.fun.Return_On_Equity

@@ -109,17 +109,21 @@ class SecClient:
         self._min_interval = float(min_interval_s)
         self._last = 0.0
 
-    def get_json(self, url: str) -> Any:
-        """GET ``url`` and decode JSON, keeping under SEC's request rate."""
+    def get_bytes(self, url: str, *, accept: str = "*/*", timeout: float = 30) -> bytes:
+        """GET ``url`` as raw bytes, keeping under SEC's request rate."""
         wait = self._last + self._min_interval - time.monotonic()
         if wait > 0:
             time.sleep(wait)
-        req = urllib.request.Request(url, headers={"User-Agent": self._ua, "Accept": "application/json"})
+        req = urllib.request.Request(url, headers={"User-Agent": self._ua, "Accept": accept})
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
         finally:
             self._last = time.monotonic()
+
+    def get_json(self, url: str) -> Any:
+        """GET ``url`` and decode JSON, keeping under SEC's request rate."""
+        return json.loads(self.get_bytes(url, accept="application/json", timeout=30))
 
     def company_tickers(self) -> List[SecTicker]:
         """Download and parse ``company_tickers.json``."""

@@ -8,12 +8,14 @@ if TYPE_CHECKING:
     from .alpaca_provider import TimescaleAlpacaProvider
     from .market_provider import TimescaleMarketDataProvider
     from .fundamental_provider import TimescaleDailyFundamentalDataProvider, TimescaleFundamentalDataProvider
+    from .sec_facts_provider import SecCompanyfactsFundamentalProvider
 
 __all__ = [
     "TimescaleAlpacaProvider",
     "TimescaleMarketDataProvider",
     "TimescaleFundamentalDataProvider",
     "TimescaleDailyFundamentalDataProvider",
+    "SecCompanyfactsFundamentalProvider",
     "bar_spec_to_interval_key",
 ]
 
@@ -35,6 +37,10 @@ def __getattr__(name: str) -> Any:
         from .fundamental_provider import TimescaleDailyFundamentalDataProvider
 
         return TimescaleDailyFundamentalDataProvider
+    if name == "SecCompanyfactsFundamentalProvider":
+        from .sec_facts_provider import SecCompanyfactsFundamentalProvider
+
+        return SecCompanyfactsFundamentalProvider
     if name == "bar_spec_to_interval_key":
         from .intervals import bar_spec_to_interval_key
 

@@ -49,9 +49,9 @@ def alpha(ctx):
     return ctx.cs.rank(signal)
 ```
 
-For a **yfinance-only** path (no FMP / FinanceToolkit API key), use
-`examples.yfinance_fundamental_provider.YFinanceFundamentalDataProvider` as
-`fundamental_data=` — see `examples/alpha_benchmark_oex.ipynb`. That provider fills
-statement-backed columns from `FUNDAMENTAL_FIELDS` but leaves `Price_To_Earnings` and
-`Free_Cash_Flow_Yield` as NaN unless you add a separate price-based merge.
+Statement `fun.*` fields come from SEC XBRL `companyfacts` (`sec_facts` via
+`shunya-timescale ingest-companyfacts`). With `DATABASE_URL` set,
+`attach_fundamentals=True` uses `SecCompanyfactsFundamentalProvider` (filed-date /
+next-session visibility). Price-linked columns such as `Price_To_Earnings` and
+`Free_Cash_Flow_Yield` stay NaN unless derived separately from prices.
 
