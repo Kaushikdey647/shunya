@@ -143,10 +143,15 @@ def validate_core_ohlcv_coverage(
         for col in _OHLCV:
             if col not in part.columns:
                 raise ValueError(f"strict_ohlcv: ticker {sym!r} missing column {col!r}")
+        # A row with every core column NaN is a gap (no bar that session), not bad data.
+        core = part[list(_OHLCV)].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+        gap = np.isnan(core).all(axis=1)
+        for col in _OHLCV:
             s = pd.to_numeric(part[col], errors="coerce")
             bad = ~np.isfinite(s.to_numpy(dtype=float))
             if col == "Volume":
                 bad = bad | (s.to_numpy(dtype=float) < 0)
+            bad = bad & ~gap
             if bad.any():
                 first_idx = part.index[int(np.argmax(bad))]
                 n_bad = int(bad.sum())

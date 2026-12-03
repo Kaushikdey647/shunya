@@ -1,4 +1,4 @@
-"""Tests for yfinance-based classification attachment in finTs."""
+"""Tests for classification attachment in finTs (explicit mapping; the API loads it from the DB)."""
 
 from __future__ import annotations
 
@@ -30,58 +30,37 @@ class _StubMarketData:
         return pd.concat(frames, axis=1)
 
 
-def test_fints_attaches_classification_columns(monkeypatch):
-    def _fake_fetch(tickers, session=None):
-        return {
-            "AAPL": {
-                "Sector": "Technology",
-                "Industry": "Consumer Electronics",
-            },
-            "XOM": {
-                "Sector": "Energy",
-                "Industry": "Oil & Gas",
-            },
-        }
-
-    monkeypatch.setattr("shunya.data.fints.fetch_yfinance_classifications", _fake_fetch)
-
+def test_fints_attaches_classification_columns():
     fts = finTs(
         "2024-01-01",
         "2024-01-10",
         ["AAPL", "XOM"],
         market_data=_StubMarketData(),
-        attach_yfinance_classifications=True,
+        classifications={
+            "AAPL": {"Sector": "Technology", "Industry": "Consumer Electronics"},
+            "XOM": {"Sector": "Energy", "Industry": "Oil & Gas"},
+        },
         feature_mode="ohlcv_only",
     )
     assert {"Sector", "Industry"}.issubset(set(fts.df.columns))
-    aapl_sector = fts.df.loc[("AAPL", pd.Timestamp("2024-01-02")), "Sector"]
-    xom_industry = fts.df.loc[("XOM", pd.Timestamp("2024-01-03")), "Industry"]
-    assert aapl_sector == "Technology"
-    assert xom_industry == "Oil & Gas"
+    assert fts.df.loc[("AAPL", pd.Timestamp("2024-01-02")), "Sector"] == "Technology"
+    assert fts.df.loc[("XOM", pd.Timestamp("2024-01-03")), "Industry"] == "Oil & Gas"
     assert "VWAP" in fts.df.columns
     assert np.isfinite(fts.df["VWAP"].to_numpy(dtype=float)).all()
     assert indicators.feature_index("VWAP", live=True) >= 0
 
 
-def test_fints_uses_unknown_fallbacks_when_missing(monkeypatch):
-    monkeypatch.setattr(
-        "shunya.data.fints.fetch_yfinance_classifications",
-        lambda tickers, session=None: {"AAPL": {"Sector": "Technology"}},
-    )
+def test_fints_uses_unknown_fallbacks_when_missing():
     fts = finTs(
         "2024-01-01",
         "2024-01-10",
         ["AAPL", "MSFT"],
         market_data=_StubMarketData(),
-        attach_yfinance_classifications=True,
+        classifications={"AAPL": {"Sector": "Technology"}},
         feature_mode="ohlcv_only",
     )
-    assert (
-        fts.df.loc[("MSFT", pd.Timestamp("2024-01-03")), "Sector"] == "UnknownSector"
-    )
-    assert (
-        fts.df.loc[("AAPL", pd.Timestamp("2024-01-03")), "Industry"] == "UnknownIndustry"
-    )
+    assert fts.df.loc[("MSFT", pd.Timestamp("2024-01-03")), "Sector"] == "UnknownSector"
+    assert fts.df.loc[("AAPL", pd.Timestamp("2024-01-03")), "Industry"] == "UnknownIndustry"
 
 
 def test_fints_rejects_provider_missing_required_ohlcv_columns():
@@ -105,6 +84,5 @@ def test_fints_rejects_provider_missing_required_ohlcv_columns():
             "2024-01-10",
             ["AAPL"],
             market_data=_BadMarketData(),
-            attach_yfinance_classifications=False,
             feature_mode="ohlcv_only",
         )

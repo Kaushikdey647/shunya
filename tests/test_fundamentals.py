@@ -112,7 +112,6 @@ def test_fints_attaches_fundamentals_to_panel() -> None:
         "2020-04-01",
         tickers,
         market_data=market,
-        attach_yfinance_classifications=False,
         attach_fundamentals=True,
         fundamental_data=fundamentals,
         fundamental_fields=["Revenue", "Return_On_Equity"],

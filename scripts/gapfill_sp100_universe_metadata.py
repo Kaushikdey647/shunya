@@ -9,8 +9,9 @@ The HTTP summary reads ``symbol_classifications`` (latest ``as_of``) and ``funda
 This script is idempotent (upserts). By default it runs Yahoo-backed ingests only when the
 DB reports missing rows; use ``--force`` to always refresh.
 
-Requires: ``uv sync --extra timescale`` (and ``examples/`` on ``PYTHONPATH`` for
-``ingest-fundamentals``, same as ``shunya-timescale ingest-fundamentals``).
+Requires: ``uv sync --extra timescale``. Statement ``fun.*`` uses
+``shunya-timescale ingest-companyfacts`` (SEC); this script only refreshes
+``symbol_classifications`` for the SP100 overview.
 
 Example::
 
@@ -125,7 +126,7 @@ def main() -> int:
     os.environ["DATABASE_URL"] = durl
 
     from shunya.data.market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
-    from shunya.data.timescale.cli import cmd_ingest_classifications, cmd_ingest_fundamentals
+    from shunya.data.timescale.cli import cmd_ingest_classifications
     from shunya.data.timescale.dbutil import get_database_url
 
     dsn = get_database_url()
@@ -136,48 +137,27 @@ def main() -> int:
         return 0
 
     miss_c, miss_f = _counts_missing(dsn)
-    end_d = date.today()
-    fund_start_d = _DEFAULT_OHLCV_START - timedelta(days=365 * _FUND_LOOKBACK_YEARS + 5)
-    fund_start_s = fund_start_d.isoformat()
-    end_s = end_d.isoformat()
 
     print(
         f"gapfill_sp100_universe_metadata: {len(constituents)} constituents; "
-        f"missing_classifications={miss_c}, missing_fundamentals_daily(market_cap)={miss_f}"
+        f"missing_classifications={miss_c}, missing_fundamentals_daily(market_cap)={miss_f} "
+        f"(daily valuation cache is optional; use ingest-companyfacts for fun.*)"
     )
 
     if args.dry_run:
-        print(f"dry-run: would use fundamentals window [{fund_start_s}, {end_s})")
+        print("dry-run: would refresh symbol_classifications only")
         return 0
 
-    if miss_c == 0 and miss_f == 0 and not args.force:
-        print("gapfill_sp100_universe_metadata: no gaps (--force to refresh anyway).")
+    if miss_c == 0 and not args.force:
+        print("gapfill_sp100_universe_metadata: classifications ok (--force to refresh).")
         return 0
 
     sym_arg = " ".join(constituents)
-
-    # TODO(market-data-router): Hardcoded classification/fundamental source strings; tie to shared SourceId / CLI defaults.
     ns_c = argparse.Namespace(symbols=sym_arg, source=STORED_OHLCV_DEFAULT_UPSTREAM_ID, insecure_curl=False)
     print("gapfill_sp100_universe_metadata: ingest-classifications …")
     rc = cmd_ingest_classifications(ns_c)
     if rc != 0:
         print(f"ingest-classifications failed with code {rc}", file=sys.stderr)
-        return rc
-
-    ns_f = argparse.Namespace(
-        symbols=sym_arg,
-        start=fund_start_s,
-        end=end_s,
-        source="yfinance_statements",
-        provider="yfinance",
-        yearly=False,
-        fields="",
-        insecure_curl=False,
-    )
-    print("gapfill_sp100_universe_metadata: ingest-fundamentals …")
-    rc = cmd_ingest_fundamentals(ns_f)
-    if rc != 0:
-        print(f"ingest-fundamentals failed with code {rc}", file=sys.stderr)
         return rc
 
     print("gapfill_sp100_universe_metadata: done.")

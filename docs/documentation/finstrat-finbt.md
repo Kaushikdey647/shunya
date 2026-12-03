@@ -41,9 +41,9 @@ For `neutralization="group"`, pass **`group_column`** on **FinBT** (defaults to 
 
 ```python
 import jax.numpy as jnp
-from shunya import FinBT, FinStrat, finTs
+from shunya import FinBT, FinStrat, TimescaleAlpacaProvider, finTs
 
-fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"])
+fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"], market_data=TimescaleAlpacaProvider())
 
 def alpha(ctx) -> jnp.ndarray:
     sma_50 = ctx.ts.mean(ctx.close, 50)
@@ -65,5 +65,6 @@ results = bt.results(show=False)
 
 - [Operators](operators.md) — `cross_section`, `logical`, `time_series`, `group_ops` used inside `algorithm`.
 - [finTs and providers](fints-providers.md) — panel construction and calendars.
-- [Python API reference](../reference/library.md).
+- [Python API reference](../reference/library.md) and [algorithms](../reference/algorithm.md).
+- [Asynchronous backtest sequence](backtest-sequence.md) — HTTP job path through `BacktraderBacktestEngine`.
 - [Alphas, metrics, evaluation](../concepts/alphas-metrics-and-evaluation.md) — finance view of signals and backtest metrics.

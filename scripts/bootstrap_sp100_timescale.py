@@ -21,7 +21,7 @@ values are forward-filled onto each bar date — not expanded as a dense daily t
 Requires:
   - ``uv sync --extra timescale`` and ``DATABASE_URL`` (or ``SHUNYA_DATABASE_URL``).
     The timescale extra includes **Rich** for colored output, progress bars, and spinners.
-  - Run from a **clone** of this repo (``examples/yfinance_fundamental_provider`` for fundamentals).
+  - Run from a **clone** of this repo (``SHUNYA_SEC_USER_AGENT`` for companyfacts).
 
 Example::
 
@@ -52,7 +52,7 @@ from shunya.data.providers import YFinanceMarketDataProvider
 from shunya.data.timeframes import BarSpec, BarUnit, default_bar_index_policy, default_bar_spec
 from shunya.data.timescale.cli import (
     cmd_ingest_classifications,
-    cmd_ingest_fundamentals,
+    cmd_ingest_companyfacts,
     cmd_sync_index_memberships,
 )
 from shunya.data.timescale.dbutil import apply_migrations, get_database_url
@@ -677,26 +677,23 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.skip_fundamentals:
         ns_f = argparse.Namespace(
-            symbols=" ".join(constituents),
-            start=fund_start_s,
-            end=end_s,
-            source="yfinance_statements",
-            provider="yfinance",
-            yearly=False,
-            fields="",
-            insecure_curl=False,
+            zip_path=None,
+            download_zip=False,
+            tradable_only=False,
+            ciks=None,
+            limit=len(constituents),
         )
 
         def _fund() -> int:
-            return cmd_ingest_fundamentals(ns_f)
+            return cmd_ingest_companyfacts(ns_f)
 
         rc = _with_status(
             console,
-            f"[bold cyan]Ingesting fundamentals[/] [dim]({fund_start_s} → {end_s})[/]…",
+            "[bold cyan]Ingesting SEC companyfacts[/] [dim](tradable CIKs)[/]…",
             _fund,
         )
         if rc != 0:
-            _emit_error(console, f"ingest-fundamentals exited with code {rc}")
+            _emit_error(console, f"ingest-companyfacts exited with code {rc}")
             return rc
 
     if not args.skip_classifications:

@@ -77,7 +77,7 @@ from shunya.data.timescale.intervals import bar_spec_to_interval_key
 from shunya.data.timescale.market_cache_lib import touch_ohlcv_refresh_manifest_on_cursor
 
 # TODO(market-data-router): Large parallel bootstrap (Yahoo OHLCV + classifications + optional
-# examples/yfinance_fundamental_provider); consolidate with timescale CLI ingest and registry lanes.
+# Statement fun.*: shunya-timescale ingest-companyfacts (SEC); this script skips Yahoo statements.
 
 _LOG = logging.getLogger(__name__)
 
@@ -438,6 +438,11 @@ def _run_batch_followup(
                 "Skipping fundamentals provider for all %d tickers (quarterly rows already in ingest window)",
                 len(tickers),
             )
+    elif fund_provider is None:
+        periodic = pd.DataFrame()
+        _LOG.info(
+            "Skipping Yahoo statement fundamentals (use shunya-timescale ingest-companyfacts for sec_facts)"
+        )
     else:
         if skip_fundamentals_if_window_full and len(fund_tickers) < len(tickers):
             _LOG.info(
@@ -775,18 +780,7 @@ def main(argv: list[str] | None = None) -> int:
     yfinance_session = build_yfinance_session()
     prov = YFinanceMarketDataProvider(session=yfinance_session, repair=not args.no_yfinance_repair)
 
-    try:
-        from examples.yfinance_fundamental_provider import YFinanceFundamentalDataProvider
-    except ImportError:
-        YFinanceFundamentalDataProvider = None  # type: ignore[misc, assignment]
-
     fund_provider: Any = None
-    if YFinanceFundamentalDataProvider is not None:
-        fund_provider = YFinanceFundamentalDataProvider(
-            session=yfinance_session,
-            thread_local_session=False,
-            enable_fetch_cache=False,
-        )
 
     if args.dry_run:
         n_multi = sum(1 for _u, idxs in membership_sets.items() if len(idxs) > 1)
@@ -801,13 +795,6 @@ def main(argv: list[str] | None = None) -> int:
         import psycopg
     except ImportError:
         print("Install timescale extra: pip install 'shunya-py[timescale]'", file=sys.stderr)
-        return 1
-
-    if fund_provider is None:
-        print(
-            "Could not import examples.yfinance_fundamental_provider; run from repo root with PYTHONPATH=.",
-            file=sys.stderr,
-        )
         return 1
 
     dsn = get_database_url()

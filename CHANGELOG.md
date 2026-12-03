@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **SEC companyfacts → `fun.*` (#17):** Timescale **`sec_facts`** (migration `019`), **`shunya-timescale ingest-companyfacts`** (bulk zip / per-CIK), and **`SecCompanyfactsFundamentalProvider`** with filed-date / next-session visibility, `period_start` uniqueness, YTD cash-flow differencing, and first-known vs restatement semantics. Live strategies may use **`fun.*`** when `DATABASE_URL` is set.
+
+- **Hosted architecture and reference:** system [HLD](docs/documentation/system-overview.md), [manual order sequence](docs/documentation/manual-order-sequence.md), and [asynchronous backtest sequence](docs/documentation/backtest-sequence.md). Reference nav adds domain Python pages plus HTTP settings, selected models, and [behavior beyond OpenAPI](docs/reference/http-beyond-openapi.md). `scripts/docstring_coverage.py` checks public `shunya`/`api` symbols and architecture-critical internals. Design-token source links point at GitHub, and `docs/internal/` stays out of the published site so the strict MkDocs build can succeed.
+
 - **API + UI notifications:** **WebSocket** **`/notifications/stream`** (`api.services.notification_hub`, `api.routers.notifications_stream`) sends **`hello`** then **`notification`** JSON (`schema: 1`, `id`, `ts`, `level`, `message`, optional `code` / `title` / `context`); the in-process backtest worker publishes on job failure. The UI opens one socket (reconnect with backoff), shows Mantine notifications (top-right, 10s, close), keeps a capped session history, and lists it from the header bell; **`apiFetch`** HTTP errors are folded into the same client-side list without server broadcast.
 
 - **Notification publishers (CRUD + jobs):** **`api.services.notify_background.schedule_notification`** lets sync routes enqueue **`publish_notification`** via **`BackgroundTasks`**. Backtest lifecycle: **`backtest.queued`** (enqueue), **`backtest.started`** / **`backtest.succeeded`** (worker), existing failure toast; **`backtest.deleted`** and batch-delete summaries. Alpha and universe mutations emit **`alpha.*`** and **`universe.*`** codes; **`PATCH /settings/app`** emits **`settings.app_patched`** with patched key names in **`context`**.
@@ -15,6 +19,8 @@ All notable changes to this project are documented in this file.
 - **UI:** header **MarketClockStrip** (US + IN lines) driven by **WebSocket** **`/settings/market-clock/stream`** (server ticks; reconnect with backoff); **Live Data** uses notifications for outside-RTH attempts instead of gating **Connect** from the clock.
 
 ### Changed
+
+- **Fundamentals:** dropped Yahoo / FinanceToolkit / FMP statement ingest (`ingest-fundamentals`, `examples/yfinance_fundamental_provider.py`). Use SEC **`ingest-companyfacts`** and `SecCompanyfactsFundamentalProvider`.
 
 - **UI — quant research workstation:** **IDE-style** dark canvas (**`#0D1117`** / panels **`#161B22`**, text **`#E6EDF3`**) in resolver + legacy CSS + Mantine `other.dark*`; sidebar matches panels. **Alpha Studio:** **`Grid` ~7/5** split, **`calc`-based** editor height, **`AlphaSourceEditor`** tab bar (**`alpha_signal.py`**) + **unsaved** badge; **`FinStratConfigForm`** compact **inspector** rows (**`xs`** controls). **Universe risk:** lighter **Recharts** grids, borderless metric **Cards**, PCA tooltip **instant** + **open instrument** link + API note for sector; **empty** sector/industry placeholders with **Add tickers** / **Risk** actions + CSV roadmap copy. **Portfolio:** **Live / Risk** as **subtle** header actions; **compact** blend **`SegmentedControl`**; **dense** virtual ledger; toned **Go live** switch. **Instrument** financials/holders: **right-aligned** numeric columns, **tighter** table spacing. **Backtest results** / **movers** / **watchlist:** numeric **tabular** + **right** alignment where applicable. Docs: [`docs/ui/design-tokens.md`](docs/ui/design-tokens.md) persona + table rules.
 

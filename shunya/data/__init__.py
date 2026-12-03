@@ -1,3 +1,4 @@
+"""Public re-exports for market data providers, FinTS, and Timescale helpers."""
 from .fints import FeatureMode, PanelAlignReport, PanelQADiagnostics, finTs
 from .fundamentals import (
     FUND,
@@ -5,9 +6,9 @@ from .fundamentals import (
     FundamentalDailyDataProvider,
     FundamentalDataProvider,
     FundamentalFieldSpec,
-    FinanceToolkitFundamentalDataProvider,
     align_daily_fundamental_panel_to_panel_index,
     align_fundamental_panel_to_panel_index,
+    default_fundamental_data_provider,
     default_fundamental_fields,
 )
 from .providers import (
@@ -28,13 +29,9 @@ from .timeframes import (
     trading_time_distance,
 )
 
-try:
-    from .kite_provider import KiteHistoricalMarketDataProvider
-except ImportError:
-    KiteHistoricalMarketDataProvider = None  # type: ignore[assignment,misc]
-
 from .timescale.dbutil import apply_migrations, get_database_url
 from .timescale.fundamental_provider import TimescaleDailyFundamentalDataProvider, TimescaleFundamentalDataProvider
+from .timescale.alpaca_provider import TimescaleAlpacaProvider
 from .timescale.market_provider import TimescaleMarketDataProvider
 
 __all__ = [
@@ -45,17 +42,17 @@ __all__ = [
     "FeatureMode",
     "FUND",
     "FUNDAMENTAL_FIELDS",
-    "FinanceToolkitFundamentalDataProvider",
     "FundamentalDailyDataProvider",
     "FundamentalDataProvider",
     "FundamentalFieldSpec",
-    "KiteHistoricalMarketDataProvider",
+    "default_fundamental_data_provider",
     "MarketDataProvider",
     "PanelAlignReport",
     "PanelQADiagnostics",
     "TiingoMarketDataProvider",
     "TimescaleDailyFundamentalDataProvider",
     "TimescaleFundamentalDataProvider",
+    "TimescaleAlpacaProvider",
     "TimescaleMarketDataProvider",
     "YFinanceMarketDataProvider",
     "apply_migrations",

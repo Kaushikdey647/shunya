@@ -33,7 +33,7 @@ These interact with **FinStrat** temporal modes (`bar_step` vs `elapsed_trading_
 
 ## Fundamentals
 
-Optional **`TimescaleFundamentalDataProvider`** and related ingest attach fundamentals with the same research patterns as OHLCV; see [Local Timescale](../data_timescale.md) for CLI ingest.
+Statement **`fun.*`** comes from SEC XBRL **`sec_facts`** via **`SecCompanyfactsFundamentalProvider`** (filed date → next session visibility, then forward-fill). Ingest with **`shunya-timescale ingest-companyfacts`** after **`sync-reference`**; see [Local Timescale](../data_timescale.md) and [Fundamentals for alphas](../concepts/fundamentals-for-alphas.md).
 
 ## Further reading
 

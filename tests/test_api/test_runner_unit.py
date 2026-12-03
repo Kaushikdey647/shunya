@@ -13,25 +13,6 @@ from api.runner import run_backtest_from_payload
 from api.schemas.models import FinTsRequest
 
 
-def test_build_fin_ts_raises_fin_ts_configuration_error_when_timescale_unavailable(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        "api.fin_ts_factory.resolve_market_data_provider",
-        lambda _req: None,
-    )
-    req = FinTsRequest(
-        start_date="2020-01-01",
-        end_date="2021-01-01",
-        ticker_list=["AAPL"],
-        market_data_provider="timescale",
-    )
-    with pytest.raises(FinTsConfigurationError) as ei:
-        build_fin_ts(req)
-    assert ei.value.status_code == 503
-    assert "timescale" in ei.value.message.lower()
-
-
 def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> None:
     idx = pd.date_range("2024-01-01", periods=5, freq="D")
     fake_out = {
@@ -66,7 +47,7 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
             "start_date": "2020-01-01",
             "end_date": "2026-01-01",
             "ticker_list": ["AAPL"],
-            "market_data_provider": "yfinance",
+            "market_data_provider": "auto",
         },
         "finbt": {"cash": 100000.0},
         "include_test_period_in_results": True,

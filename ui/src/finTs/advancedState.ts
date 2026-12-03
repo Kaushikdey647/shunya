@@ -13,7 +13,6 @@ export type FinTsAdvancedState = {
   marketDataProvider: MarketDataProvider
   featureMode: FeatureMode
   tradingAxisMode: TradingAxisMode
-  attachYf: boolean
   attachFund: boolean
   strictTradingGrid: boolean
   strictProviderUniverse: boolean
@@ -30,7 +29,6 @@ export function initialFinTsAdvancedState(): FinTsAdvancedState {
     marketDataProvider: 'auto',
     featureMode: 'full',
     tradingAxisMode: 'observed',
-    attachYf: true,
     attachFund: false,
     strictTradingGrid: false,
     strictProviderUniverse: true,
@@ -45,7 +43,6 @@ export function applyFinTsAdvanced(
   a: FinTsAdvancedState,
 ): void {
   fin_ts.market_data_provider = a.marketDataProvider
-  fin_ts.attach_yfinance_classifications = a.attachYf
   fin_ts.attach_fundamentals = a.attachFund
   fin_ts.feature_mode = a.featureMode
   fin_ts.trading_axis_mode = a.tradingAxisMode

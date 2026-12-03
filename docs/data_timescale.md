@@ -33,13 +33,46 @@ Do not commit secrets; use compose defaults locally or your own credentials.
 
    Migration **`016_ohlcv_bars_metadata.sql`** adds optional **`ohlcv_bars.metadata`** JSONB for feed/tier/adjustment flags (see **`docs/market_data_routing.md`**).
 
+   **Reference data (one-time, re-run for new tickers):**
+
+   `SHUNYA_SEC_USER_AGENT="Shunya research you@example.com" shunya-timescale sync-reference`
+
+   - Loads SEC `company_tickers.json` (ticker → 10-digit CIK) into `symbols` / `sec_companies`.
+   - Sets the indexed `symbols.is_alpaca_tradable` from Alpaca `/v2/assets` (active, tradable US equities; needs `APCA_*`). Inactive (delisted) assets are added as `active=false` rows with `alpaca_asset_id`, so their history stays joinable. A ticker that already has a row keeps it (reused tickers are not split yet).
+   - Fetches `data.sec.gov/submissions/CIK##########.json` only for CIKs not fetched yet. It writes `sic_codes(sic, description, owner_org)` and the company profile; `filings` is ignored. The run is throttled to SEC's 10 req/s.
+   - View `symbol_reference` gives one row per symbol: sector = `owner_org`, industry = SIC description.
+   - Backtests, universes, `ingest-ohlcv --symbols-from-db` and live deploys use tradable symbols only. They never call SEC or Alpaca at run time.
+   - Flags: `--refresh` re-fetches every CIK, `--limit N` caps one run, and `--skip-alpaca` / `--skip-submissions` skip those passes. An interrupted run resumes where it stopped.
+
+   **Alpaca bar storage** (migration `018_alpaca_bars.sql`; filled by the Alpaca ingest):
+
+   - `alpaca_bars_daily`: **raw** (unadjusted) daily bars per `(symbol_id, session_date, feed)` with `vwap` and `trade_count`. It is a hypertable with 1-year chunks.
+   - `alpaca_corporate_actions`: every Alpaca action type, with per-event `price_factor` / `volume_factor` computed at ingest from the raw prior close.
+     - Splits: `1/r` and `r`.
+     - Stock dividends: `r = 1 + rate`.
+     - Cash dividends: `1 − rate/prev_close`.
+     - Spin-offs are not adjusted yet.
+   - Adjusted series are built at read time by `shunya.data.adjustments.adjust_bars` (modes `raw` / `split` / `all`). A bar is scaled by the product of the factors of later actions, so the latest close is never scaled and stored history never goes stale.
+   - `market_sessions`: Alpaca calendar. `symbol_data_coverage`: first/last session, bar count and calendar gaps per symbol and feed.
+   - `SELECT refresh_symbol_data_coverage('sip')` recomputes coverage and sets `symbols.has_alpaca_data`.
+
+   **Alpaca ingest** (`shunya/data/timescale/alpaca_ingest.py`; needs `APCA_*` keys):
+
+   - `shunya-timescale ingest-bars (--symbols "AAPL MSFT" | --scope tradable|data|all) --start 2016-01-01 --end 2026-11-10 [--feed sip|iex]`: syncs the calendar, then fetches raw SIP daily bars in chunks of 100 symbols and upserts them (idempotent). Then ingests corporate actions and recomputes factors (`--skip-corporate-actions` to skip), and refreshes coverage and `has_alpaca_data`.
+     - `--scope all` also probes delisted symbols. Symbols that return no bars are reported as `empty` in the JSON summary, not as errors.
+     - The request end is clamped to 16 minutes ago. Bars of sessions not yet closed past that delay are dropped.
+   - `shunya-timescale ingest-corporate-actions --start --end`: actions in 90-day windows, linked to `symbols` by ticker. Run it after the bars, because cash-dividend factors need the raw prior close.
+   - `shunya-timescale update-daily [--sessions 5]`: the cron job. After the close it re-fetches the last N closed sessions for `is_alpaca_tradable` symbols, overwriting late corrections, then refreshes actions, factors and coverage. A new ticker needs one `ingest-bars` backfill first.
+
 3. Ingest OHLCV (Yahoo path, normalized the same way as `finTs` defaults):
 
    `shunya-timescale ingest-ohlcv --symbols "AAPL MSFT" --start 2020-01-01 --end 2024-01-01`
 
-4. Optional: fundamentals (requires repo root on `PYTHONPATH` for `examples.yfinance_fundamental_provider`):
+4. Optional: SEC companyfacts → `sec_facts` (needs `SHUNYA_SEC_USER_AGENT`; run `sync-reference` first):
 
-   `shunya-timescale ingest-fundamentals --symbols AAPL --start 2020-01-01 --end 2024-01-01`
+   `shunya-timescale ingest-companyfacts --limit 50`
+
+   Bulk: `shunya-timescale ingest-companyfacts --zip-path /path/to/companyfacts.zip --tradable-only`
 
 5. Optional: sector / industry snapshot:
 
@@ -69,7 +102,7 @@ Use the DB-backed providers with the same contracts as Yahoo:
 ```python
 import os
 from shunya.data import finTs
-from shunya.data.timescale import TimescaleMarketDataProvider, TimescaleFundamentalDataProvider
+from shunya.data.timescale import TimescaleAlpacaProvider, TimescaleFundamentalDataProvider
 
 os.environ["DATABASE_URL"] = "postgresql://postgres:postgres@localhost:5432/shunya"
 
@@ -77,12 +110,14 @@ fts = finTs(
     "2020-01-01",
     "2024-01-01",
     ["AAPL", "MSFT"],
-    market_data=TimescaleMarketDataProvider(),
+    market_data=TimescaleAlpacaProvider(),  # required: finTs has no implicit data source
     fundamental_data=TimescaleFundamentalDataProvider(),  # optional
 )
 ```
 
-Technicals (`SMA_*`, `RSI_*`, …) are still computed in memory from stored OHLCV, same as the live Yahoo path.
+`TimescaleAlpacaProvider` reads `alpaca_bars_daily` (daily only, `end` exclusive, feed `sip` by default) and adjusts at read time (`adjustment="all"|"split"|"raw"`). The panel is an **outer join on `market_sessions`**: a symbol without a bar on a session (halt, pre-listing, delisting) gets an all-NaN row, so no date is dropped for the rest of the universe. Rows with a partly non-finite OHLC or negative volume are also blanked to gaps. Columns are `Open High Low Close Volume VWAP TradeCount`, with Alpaca's real VWAP. It never filters by current tradability and never calls an external API.
+
+`finTs` keeps gap rows as NaN (`strict_ohlcv` rejects only partly-NaN rows). Technicals (`SMA_*`, `RSI_*`, …) are computed in memory from the stored OHLCV and are NaN where a window contains a gap. `FinStrat` skips non-finite names per date. `align_universe` is opt-in and still intersects dates.
 
 ## Tests
 

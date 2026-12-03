@@ -20,6 +20,7 @@ _LOG = logging.getLogger(__name__)
 
 
 def _interval_key_from_fin_ts_bar_spec(bar_spec: BarSpecModel | None) -> str:
+    """Map request bar spec to Timescale ``interval`` key, defaulting when omitted."""
     if bar_spec is None:
         return bar_spec_to_interval_key(default_bar_spec())
     spec = BarSpec(unit=BarUnit(bar_spec.unit), step=int(bar_spec.step))
@@ -138,7 +139,6 @@ def resolve_index_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
         update={
             "ticker_list": tickers,
             "market_data_provider": "timescale",
-            "attach_yfinance_classifications": False,
         }
     )
     return body.model_copy(
