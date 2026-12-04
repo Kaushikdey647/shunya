@@ -157,8 +157,6 @@ export interface EquityIndexOut {
   code: string
   display_name: string
   member_count: number
-  /** Yahoo-style raw index symbol (e.g. ^GSPC). */
-  benchmark_ticker: string
 }
 
 export interface UniverseOut {
@@ -203,10 +201,8 @@ export interface UniverseSummaryOut {
   classified_for_breakdown_count: number
   sector_breakdown: UniverseBreakdownSlice[]
   industry_breakdown: UniverseBreakdownSlice[]
-  fundamentals_coverage_count: number
+  market_cap_coverage_count: number
   median_market_cap?: number | null
-  mean_trailing_pe?: number | null
-  median_beta?: number | null
 }
 
 export interface UniverseTickerWeight {
@@ -271,18 +267,19 @@ export interface UniverseTickerListOut {
 
 export interface BacktestCreate {
   alpha_id: string
-  /** When set, server resolves constituents from Timescale and sets raw index benchmark ticker. */
+  /** When set, server resolves constituents from Timescale. */
   index_code?: string | null
-  /** Saved custom universe (mutually exclusive with index_code). Requires benchmark_ticker. */
+  /** Saved custom universe (mutually exclusive with index_code). */
   universe_id?: string | null
   fin_ts: FinTsRequest
   finstrat_override?: FinStratConfig | null
   finbt?: FinBtConfig
+  /** Explicit benchmark (e.g. SPY); omitted → cap-weighted total return of the members. */
   benchmark_ticker?: string | null
   /** When true, result metrics and series include the test window from 2025-01-01 onward. */
   include_test_period_in_results?: boolean
   /**
-   * When true with index_code: drop constituents with no OHLCV in the window; benchmark must still have bars.
+   * When true with index_code: drop constituents with no OHLCV in the window.
    */
   omit_index_members_missing_ohlcv?: boolean
   /** When true with universe_id: drop members missing OHLCV in the window. */
@@ -327,7 +324,9 @@ export interface BacktestGroupExposureRow {
 /** Benchmark summary + optional `benchmark_equity_curve` (aligned buy-and-hold series). */
 export type BacktestBenchmarkPayload = Record<string, unknown> & {
   error?: string
+  kind?: 'ticker' | 'cap_weighted_universe'
   ticker?: string
+  label?: string
   correlation?: number | null
   n_overlap?: number
   benchmark_total_return_pct?: number | null
@@ -501,8 +500,6 @@ export interface AppRuntimeTunables {
   max_group_exposure_history_points: number
   max_exposure_history_points: number
   max_trade_events: number
-  index_ohlcv_backfill_batch_size: number
-  market_data_cache_ttl_days: number
   ollama_timeout_seconds: number
   ollama_model: string
 }
@@ -531,8 +528,6 @@ export const APP_RUNTIME_TUNABLE_KEYS = [
   'max_group_exposure_history_points',
   'max_exposure_history_points',
   'max_trade_events',
-  'index_ohlcv_backfill_batch_size',
-  'market_data_cache_ttl_days',
   'ollama_timeout_seconds',
   'ollama_model',
 ] as const satisfies readonly AppRuntimeTunableKey[]
@@ -646,18 +641,12 @@ export interface OhlcvBar {
   volume?: number | null
 }
 
-export type InstrumentOhlcvStorageStatus = 'none' | 'ok' | 'failed' | 'deferred'
-
 export interface InstrumentOhlcvResponse {
   symbol: string
   interval: string
   period: string
   bars: OhlcvBar[]
   provenance?: OhlcvProvenance | null
-  storage_status?: InstrumentOhlcvStorageStatus
-  storage_error?: string | null
-  storage_job_id?: number | null
-  storage_skipped?: boolean
 }
 
 export type InstrumentKind =

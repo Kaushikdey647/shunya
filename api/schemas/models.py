@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal, Optional, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api.alpha_validation import validate_import_ref
 from shunya.schemas import (
@@ -199,10 +199,8 @@ class UniverseSummaryOut(BaseModel):
     classified_for_breakdown_count: int
     sector_breakdown: list[UniverseBreakdownSlice] = Field(default_factory=list)
     industry_breakdown: list[UniverseBreakdownSlice] = Field(default_factory=list)
-    fundamentals_coverage_count: int = 0
+    market_cap_coverage_count: int = 0
     median_market_cap: Optional[float] = None
-    mean_trailing_pe: Optional[float] = None
-    median_beta: Optional[float] = None
 
 
 class UniverseTickerWeight(BaseModel):
@@ -248,7 +246,7 @@ class UniversePcaLoadingsScatterPoint(BaseModel):
 
 
 class UniverseReturnAnalyticsOut(BaseModel):
-    """Panel analytics from aligned daily closes (Timescale ``ohlcv_bars``)."""
+    """Panel analytics from aligned adjusted daily closes (``alpaca_bars_daily``); ``source`` is the feed."""
 
     universe_id: str
     period: str
@@ -281,7 +279,11 @@ class BacktestCreate(BaseModel):
     fin_ts: FinTsRequest
     finstrat_override: Optional[FinStratConfig] = None
     finbt: FinBtConfig = Field(default_factory=FinBtConfig)
-    benchmark_ticker: Optional[str] = Field(default=None, max_length=32)
+    benchmark_ticker: Optional[str] = Field(
+        default=None,
+        max_length=32,
+        description="Explicit benchmark (e.g. SPY). Omitted: cap-weighted total return of the backtest's members.",
+    )
     include_test_period_in_results: bool = Field(
         default=False,
         description="If false, stored metrics and series exclude the test window (2025-01-01 onward).",
@@ -290,14 +292,14 @@ class BacktestCreate(BaseModel):
         default=False,
         description=(
             "When index_code is set: drop constituents with no OHLCV in the backtest window instead "
-            "of failing; benchmark ticker must still have bars. Default false (strict full universe)."
+            "of failing; benchmark_ticker (if set) must still have bars. Default false (strict full universe)."
         ),
     )
     omit_universe_members_missing_ohlcv: bool = Field(
         default=False,
         description=(
             "When universe_id is set: drop members with no OHLCV in the backtest window instead of "
-            "failing; benchmark_ticker must still have bars."
+            "failing; benchmark_ticker (if set) must still have bars."
         ),
     )
 
@@ -317,9 +319,6 @@ class BacktestCreate(BaseModel):
         if ic:
             return self
         if uid:
-            bench = (self.benchmark_ticker or "").strip()
-            if not bench:
-                raise ValueError("benchmark_ticker is required when universe_id is set.")
             try:
                 UUID(uid)
             except ValueError as exc:
@@ -337,10 +336,6 @@ class EquityIndexOut(BaseModel):
     code: str
     display_name: str
     member_count: int
-    benchmark_ticker: str = Field(
-        ...,
-        description="Raw index symbol for benchmarks (e.g. ^GSPC, ^BFX), not an ETF.",
-    )
 
 
 class BacktestJobOut(BaseModel):
@@ -553,10 +548,6 @@ class OhlcvBar(BaseModel):
     close: float
     volume: Optional[float] = None
 
-
-InstrumentOhlcvStorageStatusLiteral = Literal["none", "ok", "failed", "deferred"]
-
-
 class OhlcvProvenance(BaseModel):
     """How OHLCV was resolved: storage read path vs upstream semantics (canonical client contract)."""
 
@@ -568,255 +559,12 @@ class OhlcvProvenance(BaseModel):
 
 
 class InstrumentOhlcvResponse(BaseModel):
-    """OHLCV series with optional Timescale provenance and storage status."""
+    """OHLCV series with Timescale / live-fetch provenance."""
     symbol: str
     interval: str
     period: str
     bars: list[OhlcvBar]
     provenance: Optional[OhlcvProvenance] = None
-    storage_status: InstrumentOhlcvStorageStatusLiteral = "none"
-    storage_error: Optional[str] = None
-    storage_job_id: Optional[int] = None
-    storage_skipped: bool = False
-
-
-InstrumentKindLiteral = Literal[
-    "equity",
-    "etf",
-    "mutualfund",
-    "option",
-    "index",
-    "currency",
-    "future",
-    "crypto",
-    "structured",
-    "unknown",
-]
-
-InstrumentStatementLiteral = Literal["income", "balance", "cashflow"]
-InstrumentFinancialFrequencyLiteral = Literal["quarterly", "annual"]
-
-
-class InstrumentFeatureAvailability(BaseModel):
-    """Which lazy instrument sections are meaningful for this symbol (UI may still 200 empty)."""
-
-    financials: bool = False
-    holders: bool = False
-    options_chain: bool = False
-
-
-class InstrumentValuationMetrics(BaseModel):
-    """Key valuation ratios on the instrument overview."""
-    trailing_pe: Optional[float] = None
-    forward_pe: Optional[float] = None
-    trailing_eps: Optional[float] = None
-    forward_eps: Optional[float] = None
-    return_on_equity: Optional[float] = None
-    return_on_assets: Optional[float] = None
-    price_to_book: Optional[float] = None
-    price_to_sales: Optional[float] = None
-    debt_to_equity: Optional[float] = None
-
-
-class InstrumentExecutive(BaseModel):
-    """Named executive on a company overview."""
-    name: Optional[str] = None
-    title: Optional[str] = None
-    year_born: Optional[int] = None
-
-
-class InstrumentCompanyProfile(BaseModel):
-    """Company profile block on instrument overview."""
-    long_business_summary: Optional[str] = None
-    sector: Optional[str] = None
-    industry: Optional[str] = None
-    address_line1: Optional[str] = None
-    city: Optional[str] = None
-    state: Optional[str] = None
-    zip_code: Optional[str] = None
-    country: Optional[str] = None
-    phone: Optional[str] = None
-    website: Optional[str] = None
-    full_time_employees: Optional[int] = None
-
-
-class InstrumentFundTopHolding(BaseModel):
-    """Top holding row for ETF/mutual-fund overview."""
-    symbol: str
-    name: Optional[str] = None
-    holding_percent: Optional[float] = None
-
-
-class InstrumentFundSummary(BaseModel):
-    """Fund metadata and top holdings on overview."""
-    fund_family: Optional[str] = None
-    category: Optional[str] = None
-    expense_ratio: Optional[float] = None
-    yield_pct: Optional[float] = None
-    top_holdings: list[InstrumentFundTopHolding] = Field(default_factory=list)
-
-
-class InstrumentOptionContractSummary(BaseModel):
-    """Option contract fields when the symbol is an option."""
-    underlying_symbol: Optional[str] = None
-    strike: Optional[float] = None
-    expire_date: Optional[str] = None
-    contract_type: Optional[str] = None
-    last_price: Optional[float] = None
-    bid: Optional[float] = None
-    ask: Optional[float] = None
-    volume: Optional[int] = None
-    open_interest: Optional[int] = None
-    implied_volatility: Optional[float] = None
-
-
-class InstrumentOverviewResponse(BaseModel):
-    """Unified instrument overview for equities, funds, and options."""
-    symbol: str
-    instrument_kind: InstrumentKindLiteral
-    yahoo_quote_type: Optional[str] = None
-    short_name: Optional[str] = None
-    long_name: Optional[str] = None
-    exchange: Optional[str] = None
-    currency: Optional[str] = None
-    market_cap: Optional[float] = None
-    beta: Optional[float] = None
-    valuation: InstrumentValuationMetrics = Field(default_factory=InstrumentValuationMetrics)
-    company: Optional[InstrumentCompanyProfile] = None
-    fund: Optional[InstrumentFundSummary] = None
-    option_contract: Optional[InstrumentOptionContractSummary] = None
-    executives: list[InstrumentExecutive] = Field(default_factory=list)
-    features: InstrumentFeatureAvailability = Field(default_factory=InstrumentFeatureAvailability)
-
-
-class InstrumentFinancialLineRow(BaseModel):
-    """One labeled row in a financial statement table."""
-    label: str
-    values: list[Optional[float]]
-
-
-class InstrumentFinancialStatementResponse(BaseModel):
-    """Income, balance, or cashflow statement for a symbol."""
-    symbol: str
-    statement: InstrumentStatementLiteral
-    frequency: InstrumentFinancialFrequencyLiteral
-    periods: list[str]
-    rows: list[InstrumentFinancialLineRow]
-    truncated: bool = False
-    available: bool = True
-
-
-class InstrumentHolderRow(BaseModel):
-    """Institutional or fund holder row."""
-    holder: str
-    date_reported: Optional[str] = None
-    shares: Optional[float] = None
-    value: Optional[float] = None
-    percent_held: Optional[float] = None
-    percent_change: Optional[float] = None
-
-
-class InstrumentHoldersResponse(BaseModel):
-    """Institutional and mutual-fund holder tables."""
-    symbol: str
-    institutional: list[InstrumentHolderRow] = Field(default_factory=list)
-    mutual_funds: list[InstrumentHolderRow] = Field(default_factory=list)
-    available_institutional: bool = True
-    available_mutual_funds: bool = True
-
-
-class InstrumentOptionExpirationsResponse(BaseModel):
-    """Listed option expiration dates for a symbol."""
-    symbol: str
-    expirations: list[str] = Field(default_factory=list)
-    available: bool = True
-
-
-class InstrumentOptionLegRow(BaseModel):
-    """One strike row in an option chain."""
-    strike: float
-    last: Optional[float] = None
-    bid: Optional[float] = None
-    ask: Optional[float] = None
-    volume: Optional[int] = None
-    open_interest: Optional[int] = None
-    implied_volatility: Optional[float] = None
-
-
-class InstrumentOptionChainResponse(BaseModel):
-    """Calls and puts for one expiry."""
-    symbol: str
-    expiry: str
-    calls: list[InstrumentOptionLegRow] = Field(default_factory=list)
-    puts: list[InstrumentOptionLegRow] = Field(default_factory=list)
-    available: bool = True
-
-
-class InstrumentIvHeatmapResponse(BaseModel):
-    """Strike × expiry matrices of implied volatility (decimal, e.g. 0.25 = 25%)."""
-
-    symbol: str
-    expirations: list[str] = Field(default_factory=list)
-    strikes: list[float] = Field(default_factory=list)
-    iv_calls: list[list[Optional[float]]] = Field(default_factory=list)
-    iv_puts: list[list[Optional[float]]] = Field(default_factory=list)
-    available: bool = True
-
-
-class InstrumentYfinanceTablePayload(BaseModel):
-    """JSON-safe table (pandas DataFrame via reset_index)."""
-
-    columns: list[str] = Field(default_factory=list)
-    records: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class InstrumentValuationMeasuresPayload(BaseModel):
-    """Cached key-statistics / ``get_valuation_measures()`` table."""
-
-    symbol: str
-    available: bool = False
-    columns: list[str] = Field(default_factory=list)
-    records: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class InstrumentYfinanceTableResponse(BaseModel):
-    """Generic table wrapper for analyst/insider routes (legacy cache shape)."""
-    symbol: str
-    available: bool = False
-    data: InstrumentYfinanceTablePayload = Field(default_factory=InstrumentYfinanceTablePayload)
-
-
-class InstrumentAnalystPriceTargetsResponse(BaseModel):
-    """Analyst price target summary for a symbol."""
-    symbol: str
-    available: bool = False
-    current: Optional[float] = None
-    low: Optional[float] = None
-    high: Optional[float] = None
-    mean: Optional[float] = None
-    median: Optional[float] = None
-
-
-class InstrumentJsonBlobResponse(BaseModel):
-    """JSON-safe dict payload (calendar, sec filings, news list wrapper, etc.)."""
-
-    symbol: str
-    available: bool = False
-    data: dict[str, Any] = Field(default_factory=dict)
-
-
-class IngestionRunOut(BaseModel):
-    """One Timescale ingestion_runs row (OHLCV writeback jobs)."""
-    id: int
-    job: str
-    started_at: Optional[str] = None
-    finished_at: Optional[str] = None
-    provider: Optional[str] = None
-    params: Optional[Any] = None
-    rows_upserted: Optional[int] = None
-    status: str
-    error: Optional[str] = None
-
 
 HealthComponentStatusLiteral = Literal["ok", "error", "skipped"]
 OverallHealthStatusLiteral = Literal["ok", "degraded", "error"]
@@ -980,251 +728,6 @@ class AlphaAssistBacktestReviewResponse(BaseModel):
     summary_markdown: str = ""
     suggested_body: Optional[str] = None
 
-
-class PaperCycleRequest(BaseModel):
-    """One paper desk cycle: either vetted-target path or built-in demo PCS."""
-
-    capital: float = Field(gt=0, le=1e12)
-    execution_date: str = Field(min_length=8, max_length=32, description="ISO calendar date YYYY-MM-DD")
-    correlation_id: Optional[str] = Field(default=None, max_length=128)
-    use_demo_pcs: bool = False
-    targets_usd: Optional[dict[str, float]] = None
-    universe: Optional[list[str]] = None
-    prices: Optional[dict[str, float]] = None
-    twap_bins: int = Field(default=4, ge=1, le=48)
-    universe_resolution_note: Optional[str] = Field(
-        default=None,
-        max_length=512,
-        description="Optional audit string (e.g. portfolio id) echoed in desk messages.",
-    )
-
-    @model_validator(mode="after")
-    def _mode(self) -> Self:
-        if self.use_demo_pcs:
-            if self.targets_usd is not None or self.universe is not None or self.prices is not None:
-                raise ValueError("When use_demo_pcs is true, omit targets_usd, universe, and prices.")
-            return self
-        if not self.targets_usd or not self.universe or not self.prices:
-            raise ValueError("Provide targets_usd, universe, and prices, or set use_demo_pcs=true.")
-        return self
-
-
-class PaperCycleResponse(BaseModel):
-    """Institutional paper desk cycle output (targets, parent ids, messages)."""
-    correlation_id: str
-    blend_mode: Optional[str] = None
-    tickers: list[str] = Field(default_factory=list)
-    targets_constructed: dict[str, float] = Field(default_factory=dict)
-    targets_vetted: dict[str, float] = Field(default_factory=dict)
-    parent_intents: list[dict[str, Any]] = Field(default_factory=list)
-    ems_parent_ids: list[str] = Field(default_factory=list)
-    messages: list[str] = Field(default_factory=list)
-
-
 # --- Trade desk: Alpaca account (equity-focused) --------------------------------
 
-
-class AlpacaEquityAccountOut(BaseModel):
-    """Subset of Alpaca ``/v2/account`` for equities; excludes crypto/options-only fields."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: Optional[str] = None
-    account_number: Optional[str] = None
-    status: Optional[str] = None
-    currency: Optional[str] = None
-    buying_power: Optional[str] = None
-    regt_buying_power: Optional[str] = None
-    daytrading_buying_power: Optional[str] = None
-    effective_buying_power: Optional[str] = None
-    non_marginable_buying_power: Optional[str] = None
-    bod_dtbp: Optional[str] = None
-    cash: Optional[str] = None
-    accrued_fees: Optional[str] = None
-    pending_transfer_out: Optional[str] = None
-    pending_transfer_in: Optional[str] = None
-    portfolio_value: Optional[str] = None
-    pattern_day_trader: Optional[bool] = None
-    trading_blocked: Optional[bool] = None
-    transfers_blocked: Optional[bool] = None
-    account_blocked: Optional[bool] = None
-    created_at: Optional[str] = None
-    trade_suspended_by_user: Optional[bool] = None
-    multiplier: Optional[str] = None
-    shorting_enabled: Optional[bool] = None
-    equity: Optional[str] = None
-    last_equity: Optional[str] = None
-    long_market_value: Optional[str] = None
-    short_market_value: Optional[str] = None
-    position_market_value: Optional[str] = None
-    initial_margin: Optional[str] = None
-    maintenance_margin: Optional[str] = None
-    last_maintenance_margin: Optional[str] = None
-    sma: Optional[str] = None
-    daytrade_count: Optional[int] = None
-    balance_asof: Optional[str] = None
-    intraday_adjustments: Optional[str] = None
-    pending_reg_taf_fees: Optional[str] = None
-
-
-class AlpacaAccountActivityOut(BaseModel):
-    """Normalized row for account activity (trade and non-trade)."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str
-    activity_type: str
-    transaction_time: Optional[str] = None
-    date: Optional[str] = None
-    symbol: Optional[str] = None
-    qty: Optional[float] = None
-    price: Optional[float] = None
-    side: Optional[str] = None
-    net_amount: Optional[float] = None
-    description: Optional[str] = None
-    order_id: Optional[str] = None
-    trade_activity_type: Optional[str] = None
-
-
-class AlpacaAccountActivitiesResponse(BaseModel):
-    """Paginated Alpaca account activities from the trade desk."""
-    activities: list[AlpacaAccountActivityOut] = Field(default_factory=list)
-    next_page_token: Optional[str] = None
-
-
-class AlpacaPortfolioHistoryOut(BaseModel):
-    """Alpaca portfolio history series from the broker API."""
-    timestamp: list[int] = Field(default_factory=list)
-    equity: list[float] = Field(default_factory=list)
-    profit_loss: list[float] = Field(default_factory=list)
-    profit_loss_pct: list[Optional[float]] = Field(default_factory=list)
-    base_value: Optional[float] = None
-    timeframe: str = ""
-    cashflow: dict[str, list[float]] = Field(default_factory=dict)
-
-
-class AlpacaAccountConfigurationsOut(BaseModel):
-    """Alpaca account configuration flags from the broker."""
-    dtbp_check: str
-    fractional_trading: bool
-    max_margin_multiplier: str
-    no_shorting: bool
-    pdt_check: str
-    suspend_trade: bool
-    trade_confirm_email: str
-    ptp_no_exception_entry: bool
-    max_options_trading_level: Optional[int] = None
-
-
-class AlpacaAccountConfigurationsPatch(BaseModel):
-    """Partial update; unspecified fields are left unchanged on the broker."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    dtbp_check: Optional[str] = None
-    fractional_trading: Optional[bool] = None
-    max_margin_multiplier: Optional[str] = None
-    no_shorting: Optional[bool] = None
-    pdt_check: Optional[str] = None
-    suspend_trade: Optional[bool] = None
-    trade_confirm_email: Optional[str] = None
-    ptp_no_exception_entry: Optional[bool] = None
-    max_options_trading_level: Optional[int] = None
-
-
 # --- Manual OMS order entry / blotter -----------------------------------------------
-
-
-class OmsOrderPlaceRequest(BaseModel):
-    """Place a single manual parent order (market or limit, DAY time-in-force)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    symbol: str = Field(min_length=1, max_length=16)
-    side: Literal["BUY", "SELL"]
-    quantity: int = Field(gt=0)
-    order_type: Literal["MARKET", "LIMIT"] = "MARKET"
-    limit_price: Optional[float] = Field(default=None, gt=0)
-    time_in_force: Literal["DAY", "GTC"] = "DAY"
-
-    @field_validator("symbol")
-    @classmethod
-    def _upper_symbol(cls, v: str) -> str:
-        return v.strip().upper()
-
-    @model_validator(mode="after")
-    def _limit_price_required_for_limit_orders(self) -> "OmsOrderPlaceRequest":
-        if self.order_type == "LIMIT" and self.limit_price is None:
-            raise ValueError("limit_price is required for LIMIT orders")
-        if self.order_type == "MARKET" and self.limit_price is not None:
-            raise ValueError("limit_price must be omitted for MARKET orders")
-        return self
-
-
-class OmsParentOrderOut(BaseModel):
-    """Manual OMS parent order row for blotter APIs."""
-    parent_id: str
-    symbol: str
-    side: str
-    quantity_ordered: int
-    quantity_filled: int
-    state: str
-    order_type: Optional[str] = None
-    limit_price: Optional[float] = None
-    time_in_force: Optional[str] = None
-    client_order_id: Optional[str] = None
-    broker_order_id: Optional[str] = None
-    avg_fill_price: Optional[float] = None
-    origin: Optional[str] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-
-
-class OmsOrdersResponse(BaseModel):
-    """List wrapper for parent orders."""
-    orders: list[OmsParentOrderOut]
-
-
-class OmsFillOut(BaseModel):
-    """Single fill row linked to a parent order."""
-    trade_id: str
-    parent_order_id: str
-    symbol: str
-    side: str
-    quantity: float
-    price: float
-    fee: float
-    ts: datetime
-    child_client_order_id: Optional[str] = None
-
-
-class OmsFillsResponse(BaseModel):
-    """List wrapper for recent or parent-scoped fills."""
-    fills: list[OmsFillOut]
-
-
-class OmsPositionOut(BaseModel):
-    """Open position with working order shares from the OMS ledger."""
-    symbol: str
-    qty: float
-    side: str
-    avg_entry_price: Optional[float] = None
-    market_value: Optional[float] = None
-    unrealized_pl: Optional[float] = None
-    unrealized_plpc: Optional[float] = None
-    current_price: Optional[float] = None
-    working_buy_shares: float = 0.0
-    working_sell_shares: float = 0.0
-
-
-class OmsPositionsResponse(BaseModel):
-    """Alpaca positions augmented with working buy/sell quantities."""
-    positions: list[OmsPositionOut]
-    paper: bool
-
-
-class OmsCancelResponse(BaseModel):
-    """Cancel acknowledgement for a parent order id."""
-    parent_id: str
-    state: str
-    canceled: bool

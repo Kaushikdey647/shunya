@@ -46,11 +46,11 @@ Typical backtest flow:
 |--------|---------|
 | **`/alphas`** | CRUD on alpha definitions: optional inline **`source_code`** (executed in worker) or module **`import_ref`** (allow-listed). Stored **`finstrat_config`**. |
 | **`/indices`** | Equity indexes from Timescale for benchmark / membership flows. |
-| **`/universes`** | CRUD saved equity universes, membership, flat ticker list, sector/industry + fundamentals summary, **`GET /universes/{id}/return-analytics`**. |
+| **`/universes`** | CRUD saved equity universes, membership, flat ticker list, sector/industry + median market cap summary, **`GET /universes/{id}/return-analytics`**. |
 | **`/backtests`** | Enqueue async jobs, list/get status and `result_summary`, fetch the full payload at **`GET /backtests/{job_id}/result`** when `succeeded`. |
 | **`POST /data`** | Panel diagnostics from `finTs` (NaNs, vol, Sharpe, Sortino, …). |
-| **`GET /data/dashboard`** | Database-wide coverage metrics (per-ticker completeness, bucket flags, histograms), classification counts, and risk metrics for the UI data summary: each ticker includes **`return_pct`**, **`log_return_pct`** (`100 * ln(c_last / c_first)` when valid), annualized vol, Sharpe, and Sortino from stored closes. |
-| **`/instruments/...`** | Search, news, OHLCV (optional **`route`** query; response includes **`provenance`**). Prefers Timescale when coverage is complete; otherwise live Alpaca. Daily-only research/execution — no L1 streaming (#16). |
+| **`GET /data/dashboard`** | Database-wide coverage metrics (per-ticker completeness, bucket flags, histograms), classification counts, and risk metrics for the UI data summary: each ticker includes **`return_pct`**, **`log_return_pct`** (`100 * ln(c_last / c_first)` when valid), annualized vol, Sharpe, and Sortino from adjusted closes. Daily bars from **`alpaca_bars_daily`**; optional **`feed`** (`sip`/`iex`), **`bucket`**, **`max_buckets`**. |
+| **`/instruments/...`** | Search, news, OHLCV (optional **`route`** query; response includes **`provenance`**). Read-only: stored `alpaca_bars_daily` when coverage is complete; otherwise live Alpaca. No writeback. Daily-only research/execution — no L1 streaming (#16). |
 | **`/market/...`** | **`POST /market/snapshot`**, **`GET /market/movers`**, **`GET /market/headlines`**, … |
 | **`/live/...`** | Local bridge to the hosted daily live runner (requires trade-desk token). |
 | **`GET /settings/app`** | Effective runtime tunables (env merged with optional DB overlay). |
@@ -61,15 +61,14 @@ Semantics that affect every client (fixed backtest window, **index** vs **saved-
 
 ## Universe return analytics
 
-- **`GET /universes/{universe_id}/return-analytics`** — Builds an aligned **daily** close panel from **`ohlcv_bars`** for universe members (up to **`max_members`**, default **500**, max **5000**), then returns simple and log **return correlation** matrices, **cross-sectional volatility** of simple returns, **PCA** summaries (explained variance, component scores, loadings for scatter), and **cap-weight concentration** (HHI, CR5, CR10, top holdings) with equal-weight fallback when market caps are missing.
+- **`GET /universes/{universe_id}/return-analytics`** — Builds an aligned **daily** adjusted close panel from **`alpaca_bars_daily`** for universe members (up to **`max_members`**, default **500**, max **5000**), then returns simple and log **return correlation** matrices, **cross-sectional volatility** of simple returns, **PCA** summaries (explained variance, component scores, loadings for scatter), and **cap-weight concentration** (HHI, CR5, CR10, top holdings) with equal-weight fallback when market caps (latest SEC shares outstanding × latest close) are missing.
 
 **Query parameters**
 
 | Parameter | Default | Notes |
 |-----------|---------|--------|
 | **`period`** | `1y` | Same allowlist as instrument OHLCV history: `1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y`, `2y`, `5y`, `10y`, `ytd`, `max`. |
-| **`interval`** | `1d` | Only **`1d`** is supported. |
-| **`source`** | `yfinance` | Provider tag stored on bars (non-empty string, length ≤ 64). |
+| **`feed`** | `SHUNYA_STORED_BAR_FEED` (`sip`) | Stored bar feed: `sip` or `iex`. |
 | **`max_members`** | `500` | Integer **2–5000**; caps how many members enter the panel. |
 | **`n_pca_components`** | `5` | Integer **1–15**; SVD truncation for PCA summaries. |
 
@@ -95,7 +94,7 @@ The API loads a repo-root **`.env`** (if present) and **pydantic-settings** with
 | `SHUNYA_API_OLLAMA_HOST` | Ollama base URL for alpha assist |
 | `SHUNYA_API_OLLAMA_MODEL` | Default Ollama model id |
 | `SHUNYA_DASHBOARD_MAX_TICKERS` | Optional cap for `/data/dashboard` |
-| `SHUNYA_TLS_VERIFY` | **Unset** or truthy: verify TLS for yfinance and Alpaca clients from `shunya.integration.alpaca_settings`. Falsy (`0` / `false` / `no` / `off`): disable verification (dev only). |
+| `SHUNYA_TLS_VERIFY` | **Unset** or truthy: verify TLS for Alpaca clients from `shunya.integration.alpaca_settings`. Falsy (`0` / `false` / `no` / `off`): disable verification (dev only). |
 
 
 ## Source layout (`api/`)

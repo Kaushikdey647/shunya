@@ -83,7 +83,12 @@ function BenchmarkPanel({ benchmark }: { benchmark: Record<string, unknown> }) {
     )
   }
 
-  const ticker = typeof benchmark.ticker === 'string' ? benchmark.ticker : null
+  const label =
+    typeof benchmark.label === 'string'
+      ? benchmark.label
+      : typeof benchmark.ticker === 'string'
+        ? benchmark.ticker
+        : null
   const cor = benchmark.correlation
   const nOverlap = benchmark.n_overlap
   const benchTr = benchmark.benchmark_total_return_pct
@@ -94,13 +99,13 @@ function BenchmarkPanel({ benchmark }: { benchmark: Record<string, unknown> }) {
         Benchmark
       </Title>
       <Group gap="xl" wrap="wrap">
-        {ticker && (
+        {label && (
           <Stack gap={2}>
             <Text size="xs" c="dimmed">
-              Ticker
+              Series
             </Text>
             <Text ff="monospace" size="sm">
-              {ticker}
+              {label}
             </Text>
           </Stack>
         )}
@@ -450,10 +455,13 @@ export default function BacktestResultCharts({
 
   const m = data.metrics
   const hasBenchmark = data.benchmark != null && typeof data.benchmark === 'object'
+  const benchObj = (hasBenchmark ? data.benchmark : {}) as { ticker?: unknown; label?: unknown }
   const benchTicker =
-    hasBenchmark && typeof (data.benchmark as { ticker?: string }).ticker === 'string'
-      ? (data.benchmark as { ticker: string }).ticker
-      : null
+    typeof benchObj.label === 'string'
+      ? benchObj.label
+      : typeof benchObj.ticker === 'string'
+        ? benchObj.ticker
+        : null
   const showBenchTurnover = hasBenchmark || turnoverPts.length > 0
   const hasAnalyzerPayload =
     data.drawdown_analysis != null ||

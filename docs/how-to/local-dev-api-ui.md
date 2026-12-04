@@ -40,7 +40,7 @@ With `DATABASE_URL` (or `SHUNYA_DATABASE_URL`) set:
 shunya-timescale migrate
 ```
 
-Many features (alpha CRUD, backtest queue, `/data/dashboard`, `PATCH /settings/app` overlay) expect Postgres. Without a database, some **yfinance**-backed routes still work; see [Timescale first-run checklist](timescale-checklist.md).
+Many features (alpha CRUD, backtest queue, `/data/dashboard`, `PATCH /settings/app` overlay) expect Postgres. Without a database, live Alpaca routes (e.g. instrument OHLCV fallback, news) still work; see [Timescale first-run checklist](timescale-checklist.md).
 
 ## 3. Start the API
 
@@ -52,7 +52,7 @@ curl -sSf http://127.0.0.1:8000/healthz
 curl -sSf http://127.0.0.1:8080/api/healthz
 ```
 
-Compose runs a **`bootstrap`** service first (same API image): **`migrate`**, then optional Yahoo ingest scripts unless the database already passes the probe (see [Local Timescale — Docker Compose bootstrap](../data_timescale.md#docker-compose-bootstrap)). **`SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0`** limits that container to **migrate only**. **`api`** still runs **`migrate`** before uvicorn when **`RUN_MIGRATIONS=1`** so new SQL migrations always apply.
+Compose runs a **`bootstrap`** service first (same API image): **`migrate`**, then optional Alpaca reference + daily bar ingest unless the database already passes the probe (see [Local Timescale — Docker Compose bootstrap](../data_timescale.md#docker-compose-bootstrap)). **`SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0`** limits that container to **migrate only**. **`api`** still runs **`migrate`** before uvicorn when **`RUN_MIGRATIONS=1`** so new SQL migrations always apply.
 
 Open **http://localhost:8080** for the web UI (nginx serves the Vite build and proxies **`/api/`** to the **`api`** container). To migrate manually instead, set **`RUN_MIGRATIONS=0`** on the **`api`** service and run:
 

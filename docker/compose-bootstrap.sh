@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-shot Compose service: migrate, then optionally sync reference + Alpaca OHLCV ingest.
+# One-shot Compose service: migrate, then optionally sync reference + Alpaca daily bar ingest.
 # See docker-compose.yml service "bootstrap".
 set -e
 cd /app
@@ -20,7 +20,7 @@ probe_rc=$?
 set -e
 
 if [ "$probe_rc" -eq 0 ]; then
-  echo "OHLCV already present; ensuring example alphas…"
+  echo "Daily bars already present; ensuring example alphas…"
   uv run python scripts/bootstrap_example_alphas.py
   exit 0
 fi
@@ -41,11 +41,11 @@ uv run python scripts/bootstrap_example_alphas.py
 # Alpaca daily bars for SP100-scale universe (requires APCA_* keys in env).
 START_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_START:-2016-01-01}"
 END_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_END:-$(date -u +%Y-%m-%d)}"
-echo "Running Alpaca ingest-ohlcv --symbols-from-db (${START_DATE} → ${END_DATE})…"
-uv run shunya-timescale ingest-ohlcv \
-  --symbols-from-db \
+echo "Running Alpaca ingest-bars --scope tradable (${START_DATE} → ${END_DATE})…"
+uv run shunya-timescale ingest-bars \
+  --scope tradable \
   --start "$START_DATE" \
   --end "$END_DATE" \
-  --source alpaca_sip
+  --feed sip
 
 echo "Compose bootstrap ingest finished successfully."

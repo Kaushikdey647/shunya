@@ -8,8 +8,7 @@ import pandas as pd
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.index_catalog import RAW_INDEX_TICKER_BY_CODE, known_index_codes
-from shunya.data.market_data.constants import stored_daily_ohlcv_source
+from shunya.data.market_data.constants import stored_bar_feed
 
 
 def index_exists(index_code: str) -> bool:
@@ -48,15 +47,9 @@ def constituent_tickers(index_code: str) -> list[str]:
 
 
 def list_indices_for_api() -> list[dict[str, Any]]:
-    """
-    Rows for GET /indices: codes present in DB and in the raw-index ticker catalog,
-    with member counts.
-    """
+    """Rows for GET /indices: every ``equity_indexes`` code with its member count."""
     import psycopg
 
-    codes = list(known_index_codes())
-    if not codes:
-        return []
     with psycopg.connect(resolve_database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
@@ -65,18 +58,10 @@ def list_indices_for_api() -> list[dict[str, Any]]:
                        (SELECT COUNT(*)::int FROM symbol_index_membership m
                         WHERE m.index_code = e.code) AS member_count
                 FROM equity_indexes e
-                WHERE e.code = ANY(%s)
                 ORDER BY e.display_name
-                """,
-                (codes,),
+                """
             )
-            rows = cur.fetchall()
-    out: list[dict[str, Any]] = []
-    for r in rows:
-        d = dict(r)
-        d["benchmark_ticker"] = RAW_INDEX_TICKER_BY_CODE.get(str(d["code"]), "")
-        out.append(d)
-    return out
+            return [dict(r) for r in cur.fetchall()]
 
 
 def ohlcv_bar_counts_in_window(
@@ -84,21 +69,21 @@ def ohlcv_bar_counts_in_window(
     *,
     start_date: str,
     end_date: str,
-    interval: str,
-    source: str | None = None,
+    feed: str | None = None,
 ) -> dict[str, int]:
-    """Return ``ticker -> bar count`` for ``[start_date, end_date)`` (``0`` if symbol or bars missing).
+    """Return ``ticker -> valid daily bar count`` in ``alpaca_bars_daily`` for ``[start_date, end_date)``.
 
-    ``source`` defaults to :func:`~shunya.data.market_data.constants.stored_daily_ohlcv_source`.
+    ``0`` if the symbol or its bars are missing. ``feed`` defaults to
+    :func:`~shunya.data.market_data.constants.stored_bar_feed`.
     """
-    source = source or stored_daily_ohlcv_source()
+    feed = feed or stored_bar_feed()
     if not tickers:
         return {}
     import psycopg
 
-    t0 = pd.Timestamp(start_date).normalize()
-    t1 = pd.Timestamp(end_date).normalize()
-    if t1 <= t0:
+    d0 = pd.Timestamp(start_date).date()
+    d1 = pd.Timestamp(end_date).date()
+    if d1 <= d0:
         raise ValueError("end_date must be after start_date")
 
     out: dict[str, int] = {str(t): 0 for t in tickers}
@@ -107,7 +92,7 @@ def ohlcv_bar_counts_in_window(
             cur.execute(
                 """
                 SELECT s.ticker,
-                       COUNT(b.ts) FILTER (
+                       COUNT(b.session_date) FILTER (
                          WHERE b.open IS NOT NULL
                            AND b.high IS NOT NULL
                            AND b.low IS NOT NULL
@@ -116,15 +101,14 @@ def ohlcv_bar_counts_in_window(
                            AND b.volume >= 0
                        )::bigint AS n
                 FROM symbols s
-                LEFT JOIN ohlcv_bars b ON b.symbol_id = s.id
-                  AND b.interval = %s
-                  AND b.source = %s
-                  AND b.ts >= %s
-                  AND b.ts < %s
+                LEFT JOIN alpaca_bars_daily b ON b.symbol_id = s.id
+                  AND b.feed = %s
+                  AND b.session_date >= %s
+                  AND b.session_date < %s
                 WHERE s.ticker = ANY(%s)
                 GROUP BY s.ticker
                 """,
-                (interval, source, t0, t1, list(tickers)),
+                (feed, d0, d1, list(tickers)),
             )
             for r in cur.fetchall():
                 out[str(r[0])] = int(r[1])
@@ -136,13 +120,10 @@ def tickers_with_ohlcv_in_window(
     *,
     start_date: str,
     end_date: str,
-    interval: str,
-    source: str | None = None,
+    feed: str | None = None,
 ) -> list[str]:
-    """Constituents that have at least one OHLCV bar in the window (stable sort)."""
-    counts = ohlcv_bar_counts_in_window(
-        tickers, start_date=start_date, end_date=end_date, interval=interval, source=source
-    )
+    """Constituents that have at least one daily bar in the window (stable sort)."""
+    counts = ohlcv_bar_counts_in_window(tickers, start_date=start_date, end_date=end_date, feed=feed)
     return sorted(t for t in tickers if counts.get(str(t), 0) >= 1)
 
 
@@ -151,26 +132,22 @@ def validate_ohlcv_window(
     *,
     start_date: str,
     end_date: str,
-    interval: str,
-    source: str | None = None,
+    feed: str | None = None,
 ) -> None:
     """
-    Ensure each ticker has at least one bar in [start, end).
+    Ensure each ticker has at least one daily bar in [start, end).
 
     Raises ValueError with a short message if any ticker is missing data.
     """
     if not tickers:
         raise ValueError("empty ticker list for OHLCV validation")
-    source = source or stored_daily_ohlcv_source()
+    feed = feed or stored_bar_feed()
 
-    rows = ohlcv_bar_counts_in_window(
-        tickers, start_date=start_date, end_date=end_date, interval=interval, source=source
-    )
+    rows = ohlcv_bar_counts_in_window(tickers, start_date=start_date, end_date=end_date, feed=feed)
     missing = [t for t in tickers if rows.get(t, 0) < 1]
     if missing:
         sample = ", ".join(missing[:8])
         more = f" (+{len(missing) - 8} more)" if len(missing) > 8 else ""
         raise ValueError(
-            f"No OHLCV bars in range for {len(missing)} ticker(s) "
-            f"(interval={interval!r}, source={source!r}): {sample}{more}"
+            f"No daily bars in range for {len(missing)} ticker(s) (feed={feed!r}): {sample}{more}"
         )

@@ -6,23 +6,13 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 from typing import List, Sequence
 
-from ..market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
-from ..market_data.resolve import env_alpaca_bar_upstream_id
-from ..providers import AlpacaHistoricalMarketDataProvider
-from ..timeframes import BarSpec, default_bar_index_policy, default_bar_spec
 from .dbutil import apply_migrations, get_database_url
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
-from .ingest_lib import (
-    UPSERT_OHLCV_SQL,
-    ensure_symbols,
-    rows_from_provider_ohlcv,
-)
-from .intervals import bar_spec_to_interval_key
-from .market_cache_lib import touch_ohlcv_refresh_manifest_on_cursor
+from .ingest_lib import ensure_symbols
 
 
 def _extract_database_url_from_argv(argv: Sequence[str]) -> tuple[list[str], str | None]:
@@ -190,95 +180,6 @@ def cmd_sync_index_memberships(_: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_ingest_ohlcv(args: argparse.Namespace) -> int:
-    """Ingest OHLCV from Alpaca into ``ohlcv_bars``."""
-    import psycopg
-
-    if args.symbols_from_db:
-        symbols = _tickers_from_symbols_table(limit=args.db_limit, offset=int(args.db_offset or 0))
-    else:
-        symbols = _parse_symbols(args.symbols or "")
-    if not symbols:
-        print("no symbols", file=sys.stderr)
-        return 2
-
-    spec = default_bar_spec()
-    policy = default_bar_index_policy()
-    if args.bar_unit is not None:
-        from ..timeframes import BarUnit
-
-        spec = BarSpec(BarUnit(args.bar_unit), int(args.bar_step))
-
-    interval = bar_spec_to_interval_key(spec)
-    source = str(args.source).strip() or env_alpaca_bar_upstream_id()
-    if source == STORED_OHLCV_DEFAULT_UPSTREAM_ID or source.startswith("alpaca"):
-        pass
-    else:
-        # Default empty/legacy: pin to env-configured Alpaca upstream id.
-        source = env_alpaca_bar_upstream_id()
-
-    prov = AlpacaHistoricalMarketDataProvider(
-        bar_feed_upstream=source,
-        max_missing_fraction=float(args.alpaca_max_missing_fraction),
-    )
-    raw = prov.download(symbols, args.start, args.end, bar_spec=spec, bar_index_policy=policy)
-    if prov.missing_symbols:
-        print(f"alpaca: no bars for {len(prov.missing_symbols)} symbols: {' '.join(prov.missing_symbols[:30])}", file=sys.stderr)
-        symbols = [t for t in symbols if t not in set(prov.missing_symbols)]
-    if raw.empty:
-        print("provider returned empty frame", file=sys.stderr)
-        return 1
-
-    dsn = get_database_url()
-    n = 0
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO ingestion_runs (job, provider, params, status)
-                VALUES ('ingest_ohlcv', %s, %s, 'running')
-                RETURNING id
-                """,
-                (
-                    source,
-                    json.dumps(
-                        {
-                            "symbols": symbols,
-                            "start": args.start,
-                            "end": args.end,
-                            "interval": interval,
-                            "provider": "alpaca",
-                            "symbols_from_db": bool(args.symbols_from_db),
-                            "db_limit": args.db_limit,
-                            "db_offset": args.db_offset,
-                        }
-                    ),
-                ),
-            )
-            run_id = int(cur.fetchone()[0])
-            tmap = ensure_symbols(cur, symbols)
-            rows = rows_from_provider_ohlcv(raw, tmap, interval=interval, source=source)
-            for chunk_start in range(0, len(rows), 2000):
-                chunk = rows[chunk_start : chunk_start + 2000]
-                cur.executemany(UPSERT_OHLCV_SQL, chunk)
-                n += len(chunk)
-            for _sym_t, sym_id in tmap.items():
-                touch_ohlcv_refresh_manifest_on_cursor(
-                    cur, symbol_id=sym_id, interval=interval, source=source
-                )
-            cur.execute(
-                """
-                UPDATE ingestion_runs
-                SET finished_at = now(), rows_upserted = %s, status = 'ok'
-                WHERE id = %s
-                """,
-                (n, run_id),
-            )
-        conn.commit()
-    print(f"ingest_ohlcv: upserted {n} bars for {len(symbols)} symbols ({interval}, {source})")
-    return 0
-
-
 def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
     """Load SEC companyfacts into ``sec_facts`` (bulk zip and/or per-CIK incremental)."""
     import psycopg
@@ -331,29 +232,6 @@ def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_ingest_fundamentals(args: argparse.Namespace) -> int:
-    """Removed: legacy statement fundamentals. Use ``ingest-companyfacts``."""
-    _ = args
-    print(
-        "ingest-fundamentals was removed; use: shunya-timescale ingest-companyfacts "
-        "(SEC XBRL companyfacts → sec_facts). See docs/data_timescale.md.",
-        file=sys.stderr,
-    )
-    return 2
-
-
-
-def cmd_ingest_classifications(args: argparse.Namespace) -> int:
-    """Removed: vendor classifications. Use ``sync-reference`` (SEC SIC)."""
-    _ = args
-    print(
-        "ingest-classifications was removed; use: shunya-timescale sync-reference "
-        "(SEC submissions → sic_codes / symbol classifications). See docs/data_timescale.md.",
-        file=sys.stderr,
-    )
-    return 2
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Build the ``shunya-timescale`` argparse parser and subcommands."""
     p = argparse.ArgumentParser(
@@ -374,49 +252,6 @@ def build_parser() -> argparse.ArgumentParser:
         "sync-index-memberships",
         help="Populate symbol_index_membership (+ symbols names) from PyTickerSymbols (SP100, SP500, …)",
     )
-
-    p_ohlcv = sub.add_parser(
-        "ingest-ohlcv",
-        help="Download OHLCV from Alpaca and upsert ohlcv_bars",
-    )
-    sym_grp = p_ohlcv.add_mutually_exclusive_group(required=True)
-    sym_grp.add_argument(
-        "--symbols",
-        default=None,
-        help="Space or comma separated tickers (mutually exclusive with --symbols-from-db)",
-    )
-    sym_grp.add_argument(
-        "--symbols-from-db",
-        action="store_true",
-        help="Ingest all is_alpaca_tradable tickers in the symbols table (see --db-limit / --db-offset)",
-    )
-    p_ohlcv.add_argument("--start", required=True)
-    p_ohlcv.add_argument("--end", required=True)
-    p_ohlcv.add_argument(
-        "--source",
-        default=STORED_OHLCV_DEFAULT_UPSTREAM_ID,
-        help="Stored in ohlcv_bars.source (alpaca_sip default; or alpaca_iex / alpaca_delayed_sip)",
-    )
-    p_ohlcv.add_argument(
-        "--alpaca-max-missing-fraction",
-        type=float,
-        default=0.2,
-        help="Skip (not fail) symbols without bars while at most this fraction is missing",
-    )
-    p_ohlcv.add_argument(
-        "--db-limit",
-        type=int,
-        default=None,
-        help="With --symbols-from-db: max number of tickers to process",
-    )
-    p_ohlcv.add_argument(
-        "--db-offset",
-        type=int,
-        default=0,
-        help="With --symbols-from-db: skip first N tickers (ordered)",
-    )
-    p_ohlcv.add_argument("--bar-unit", default=None, help="Override BarUnit name e.g. DAYS")
-    p_ohlcv.add_argument("--bar-step", type=int, default=1)
 
     p_b = sub.add_parser(
         "ingest-bars",
@@ -465,21 +300,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_cf.add_argument("--ciks", default=None, help="Space/comma CIKs for incremental refresh")
     p_cf.add_argument("--limit", type=int, default=None, help="Max CIKs this run")
-
-    p_f = sub.add_parser(
-        "ingest-fundamentals",
-        help="Removed — use ingest-companyfacts (prints migration hint and exits 2)",
-    )
-    p_f.add_argument("--symbols", default="")
-    p_f.add_argument("--start", default="")
-    p_f.add_argument("--end", default="")
-
-    p_c = sub.add_parser(
-        "ingest-classifications",
-        help="Removed — use sync-reference (prints migration hint and exits 2)",
-    )
-    p_c.add_argument("--symbols", default="")
-    p_c.add_argument("--source", default="")
 
     p_r = sub.add_parser(
         "sync-reference",
@@ -530,14 +350,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_ingest_corporate_actions(args)
     if args.cmd == "update-daily":
         return cmd_update_daily(args)
-    if args.cmd == "ingest-ohlcv":
-        return cmd_ingest_ohlcv(args)
     if args.cmd == "ingest-companyfacts":
         return cmd_ingest_companyfacts(args)
-    if args.cmd == "ingest-fundamentals":
-        return cmd_ingest_fundamentals(args)
-    if args.cmd == "ingest-classifications":
-        return cmd_ingest_classifications(args)
     return 1
 
 

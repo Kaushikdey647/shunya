@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
@@ -58,44 +57,27 @@ def test_case3_no_database_uses_alpaca(
     )
 
     out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
-    assert out.response.provenance is not None
-    assert out.response.provenance.read_path == "live_fetch"
-    assert out.response.provenance.upstream_source_id.startswith("alpaca")
-    assert out.response.storage_skipped is True
-    assert len(out.response.bars) == 2
-    assert out.pending_deferred_writeback is None
+    assert out.provenance is not None
+    assert out.provenance.read_path == "live_fetch"
+    assert out.provenance.upstream_source_id.startswith("alpaca")
+    assert len(out.bars) == 2
 
 
-def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch, alpaca_keys: None) -> None:
-    """Force DSN present and Timescale path returning valid coverage."""
+def _stored_bars(monkeypatch: pytest.MonkeyPatch, df: pd.DataFrame) -> MagicMock:
+    """DSN set and ``TimescaleAlpacaProvider`` returning ``df``; returns the provider mock."""
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:59999/nope")
-
-    df = _sample_ohlcv_df()
-
-    inner = MagicMock()
-    inner.execute = MagicMock()
-    outer = MagicMock()
-    outer.__enter__.return_value = inner
-    outer.__exit__.return_value = None
-    monkeypatch.setattr("psycopg.connect", MagicMock(return_value=outer))
-
     ts_prov = MagicMock()
     ts_prov.download.return_value = df
     monkeypatch.setattr(
-        "shunya.data.timescale.market_provider.TimescaleMarketDataProvider",
-        lambda dsn=None, source="alpaca_sip": ts_prov,
+        "shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider",
+        lambda dsn=None, feed=None: ts_prov,
     )
+    return ts_prov
 
-    monkeypatch.setattr(
-        "shunya.data.market_router.validate_core_ohlcv_coverage",
-        lambda *a, **k: None,
-    )
 
-    monkeypatch.setattr(
-        "shunya.data.market_router.fetch_ohlcv_manifest_last_refresh_sync",
-        lambda *a, **k: datetime.now(timezone.utc),
-    )
-
+def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch, alpaca_keys: None) -> None:
+    _stored_bars(monkeypatch, _sample_ohlcv_df())
+    monkeypatch.setattr("shunya.data.market_router.validate_core_ohlcv_coverage", lambda *a, **k: None)
     mock_live = MagicMock()
     monkeypatch.setattr(
         "shunya.data.market_router.AlpacaHistoricalMarketDataProvider",
@@ -103,55 +85,24 @@ def test_case1_timescale_complete(monkeypatch: pytest.MonkeyPatch, alpaca_keys: 
     )
 
     out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
-    assert out.response.provenance is not None
-    assert out.response.provenance.read_path == "timescale"
-    assert len(out.response.bars) == 2
+    assert out.provenance is not None
+    assert out.provenance.read_path == "timescale"
+    assert out.provenance.upstream_source_id == "alpaca_sip"
+    assert len(out.bars) == 2
     mock_live.download.assert_not_called()
 
 
-def test_case2_timescale_incomplete_triggers_alpaca_writeback(
+def test_case2_timescale_incomplete_falls_back_to_alpaca(
     monkeypatch: pytest.MonkeyPatch,
     alpaca_keys: None,
 ) -> None:
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:59999/nope")
-
     df_ok = _sample_ohlcv_df()
-    df_incomplete = df_ok.iloc[:1]
-
-    inner = MagicMock()
-    inner.execute = MagicMock()
-    outer = MagicMock()
-    outer.__enter__.return_value = inner
-    outer.__exit__.return_value = None
-    monkeypatch.setattr("psycopg.connect", MagicMock(return_value=outer))
-
-    ts_prov = MagicMock()
-    ts_prov.download.return_value = df_incomplete
-    monkeypatch.setattr(
-        "shunya.data.timescale.market_provider.TimescaleMarketDataProvider",
-        lambda dsn=None, source="alpaca_sip": ts_prov,
-    )
-
-    def _manifest_now(*_a: object, **_k: object) -> datetime:
-        return datetime.now(timezone.utc)
-
-    monkeypatch.setattr(
-        "shunya.data.market_router.fetch_ohlcv_manifest_last_refresh_sync",
-        _manifest_now,
-    )
-    monkeypatch.setattr(
-        "shunya.data.timescale.market_cache_lib.fetch_ohlcv_manifest_last_refresh_sync",
-        _manifest_now,
-    )
+    _stored_bars(monkeypatch, df_ok.iloc[:1])
 
     def _validate_incomplete(*_a: object, **_k: object) -> None:
         raise ValueError("incomplete")
 
-    monkeypatch.setattr(
-        "shunya.data.market_router.validate_core_ohlcv_coverage",
-        _validate_incomplete,
-    )
-
+    monkeypatch.setattr("shunya.data.market_router.validate_core_ohlcv_coverage", _validate_incomplete)
     mock_live = MagicMock()
     mock_live.download.return_value = df_ok
     monkeypatch.setattr(
@@ -159,16 +110,13 @@ def test_case2_timescale_incomplete_triggers_alpaca_writeback(
         lambda **kwargs: mock_live,
     )
 
-    with patch("api.services.instrument_ohlcv.replace_ohlcv_range_sync") as wr:
-        wr.return_value = (1, 2)
-        out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo", defer_storage=False)
-    assert out.response.provenance is not None
-    assert out.response.provenance.read_path == "live_fetch"
-    assert out.response.provenance.upstream_source_id.startswith("alpaca")
-    assert out.response.storage_status == "ok"
-    assert len(out.response.bars) == 2
-    wr.assert_called_once()
-    assert out.pending_deferred_writeback is None
+    out = resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
+    assert out.provenance is not None
+    assert out.provenance.read_path == "live_fetch"
+    assert out.provenance.upstream_source_id.startswith("alpaca")
+    assert out.provenance.attempted_sources is not None
+    assert out.provenance.attempted_sources[0] == "timescale:alpaca_sip"
+    assert len(out.bars) == 2
 
 
 def test_price_first_multiindex_flattens_to_bars() -> None:

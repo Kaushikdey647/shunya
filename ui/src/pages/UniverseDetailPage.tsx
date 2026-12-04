@@ -311,10 +311,10 @@ export default function UniverseDetailPage() {
 
           <Card withBorder padding="md" radius="md">
             <Text fw={600} size="sm" mb="md">
-              Aggregate fundamentals (latest daily row per member, where available)
+              Size (latest SEC shares outstanding × latest close)
             </Text>
             {summary && (
-              <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md">
+              <SimpleGrid cols={{ base: 2, sm: 2 }} spacing="md">
                 <div>
                   <Text size="xs" c="dimmed" tt="uppercase">
                     Median market cap
@@ -327,26 +327,10 @@ export default function UniverseDetailPage() {
                 </div>
                 <div>
                   <Text size="xs" c="dimmed" tt="uppercase">
-                    Mean trailing P/E
+                    Members with market cap
                   </Text>
                   <Text fw={600} ff="monospace" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {summary.mean_trailing_pe?.toFixed(2) ?? '—'}
-                  </Text>
-                </div>
-                <div>
-                  <Text size="xs" c="dimmed" tt="uppercase">
-                    Median beta
-                  </Text>
-                  <Text fw={600} ff="monospace" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {summary.median_beta?.toFixed(3) ?? '—'}
-                  </Text>
-                </div>
-                <div>
-                  <Text size="xs" c="dimmed" tt="uppercase">
-                    Fundamentals cells
-                  </Text>
-                  <Text fw={600} ff="monospace" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {summary.fundamentals_coverage_count}
+                    {summary.market_cap_coverage_count}
                   </Text>
                 </div>
               </SimpleGrid>

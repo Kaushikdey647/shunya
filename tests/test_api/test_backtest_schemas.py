@@ -6,22 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from api.index_catalog import benchmark_for_index
 from api.schemas.models import BacktestCreate, DataSummaryRequest, FinTsRequest
-
-
-def test_benchmark_for_index_raw_sp500() -> None:
-    assert benchmark_for_index("SP500") == "^GSPC"
-    assert benchmark_for_index("sp500") == "^GSPC"
-
-
-def test_benchmark_for_index_bel20_raw() -> None:
-    assert benchmark_for_index("BEL20") == "^BFX"
-
-
-def test_benchmark_unknown_raises() -> None:
-    with pytest.raises(KeyError):
-        benchmark_for_index("NOT_AN_INDEX")
 
 
 def test_backtest_create_requires_tickers_without_index() -> None:
@@ -64,18 +49,17 @@ def test_backtest_create_partial_index_universe_flag() -> None:
     assert b.omit_index_members_missing_ohlcv is True
 
 
-def test_backtest_create_saved_universe_requires_benchmark() -> None:
-    uid = str(uuid4())
-    with pytest.raises(ValueError, match="benchmark_ticker"):
-        BacktestCreate(
-            alpha_id="00000000-0000-0000-0000-000000000000",
-            universe_id=uid,
-            fin_ts=FinTsRequest(
-                start_date="2020-01-01",
-                end_date="2026-01-01",
-                ticker_list=[],
-            ),
-        )
+def test_backtest_create_saved_universe_benchmark_optional() -> None:
+    b = BacktestCreate(
+        alpha_id="00000000-0000-0000-0000-000000000000",
+        universe_id=str(uuid4()),
+        fin_ts=FinTsRequest(
+            start_date="2020-01-01",
+            end_date="2026-01-01",
+            ticker_list=[],
+        ),
+    )
+    assert b.benchmark_ticker is None
 
 
 def test_backtest_create_saved_universe_with_benchmark() -> None:

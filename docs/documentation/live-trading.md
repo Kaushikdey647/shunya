@@ -37,16 +37,15 @@ The runner reads **Alpaca IEX** daily bars (`SHUNYA_ALPACA_BAR_FEED=iex`, the de
 
 - **IEX is one venue.** Its closes can differ slightly from the official close, and its volume is a few percent of the consolidated tape. Deploying an alpha that reads volume shows a warning.
 - **Gaps:** thinly traded names can have days without IEX prints. Up to 5% of a universe may be missing; names without a bar on the signal date are skipped. Beyond that the run fails and auto-halts.
-- **Backtest parity:** ingest the same bars into Timescale and point backtests at them:
+- **Backtest parity:** ingest the same feed into Timescale and point backtests at it:
 
   ```bash
-  shunya-timescale ingest-ohlcv --provider alpaca --symbols-from-db --start 2016-01-01 --end 2026-11-05
+  shunya-timescale ingest-bars --scope tradable --start 2016-01-01 --end 2026-11-05 --feed iex
   # then in .env:
-  SHUNYA_STORED_OHLCV_SOURCE=alpaca_iex
+  SHUNYA_STORED_BAR_FEED=iex
   ```
 
-  Rows are stored with `source=alpaca_iex` next to the yfinance rows. The Yahoo backfill that retries failed backtests is skipped while the stored source isn't `yfinance`.
-- **Re-ingest after splits.** Adjusted history is anchored at ingest time, so after a split or dividend the stored history is stale. Re-run the full-window ingest periodically (for example weekly); it upserts in place.
+  Bars are stored raw in `alpaca_bars_daily` per feed and adjusted at read time from stored corporate-action factors, so splits and dividends never make stored history stale. `shunya-timescale update-daily` keeps the last sessions current.
 
 ## Books and sleeves
 

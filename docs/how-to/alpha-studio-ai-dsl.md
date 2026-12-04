@@ -25,7 +25,7 @@ The UI wraps your alpha body with imports and a function signature. Inside the b
 
 ### `fun.*` names (maintenance)
 
-The completion catalog is **`ui/src/alphaEditor/alphaDslCatalog.ts`**. **`fun.*`** statement-style fields include Revenue, Net_Income, EPS_Diluted, Operating_Cash_Flow, Free_Cash_Flow, balance-sheet and ratio-style names; daily-style fields include Market_Cap, Enterprise_Value, Trailing_PE, Beta, Dividend_Yield, etc. When adding fundamentals in Python, update **both** `fundamentals.py` and **`alphaDslCatalog.ts`** so hints stay accurate.
+The completion catalog is **`ui/src/alphaEditor/alphaDslCatalog.ts`**. **`fun.*`** statement-style fields include Revenue, Net_Income, EPS_Diluted, Operating_Cash_Flow, Free_Cash_Flow, balance-sheet and ratio-style names, and Shares_Outstanding, all from SEC companyfacts. Daily valuation fields (Market_Cap, Trailing_PE, Beta, …) were removed with the Yahoo data. When adding fundamentals in Python, update **both** `fundamentals.py` and **`alphaDslCatalog.ts`** so hints stay accurate.
 
 ## See also
 

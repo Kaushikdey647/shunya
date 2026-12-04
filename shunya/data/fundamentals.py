@@ -96,6 +96,12 @@ _FUNDAMENTAL_FIELD_SPECS: tuple[FundamentalFieldSpec, ...] = (
         "valuation_ratios",
         "Price-to-Earnings",
     ),
+    FundamentalFieldSpec(
+        "SHARES_OUTSTANDING",
+        "Shares_Outstanding",
+        "balance_sheet_statement",
+        "Shares Outstanding",
+    ),
 )
 
 FUND = SimpleNamespace(**{spec.attr: spec.column for spec in _FUNDAMENTAL_FIELD_SPECS})
@@ -104,33 +110,16 @@ FUNDAMENTAL_FIELD_MAP: Dict[str, FundamentalFieldSpec] = {
     spec.column: spec for spec in _FUNDAMENTAL_FIELD_SPECS
 }
 
-# Daily / price-linked fields (optional attach; Market_Cap can be shares × close from SEC shares).
-# Doc table: docs/concepts/fundamentals-for-alphas.md
-DAILY_FUNDAMENTAL_FIELDS: tuple[str, ...] = (
-    "Market_Cap",
-    "Enterprise_Value",
-    "Trailing_PE",
-    "Forward_PE",
-    "PEG_Ratio",
-    "Price_To_Book",
-    "Dividend_Yield",
-    "Beta",
-    "Shares_Outstanding",
-)
-
-_DAILY_FUNDAMENTAL_FIELD_SET: frozenset[str] = frozenset(DAILY_FUNDAMENTAL_FIELDS)
-
-
 @functools.lru_cache
 def _fundamental_feature_alias_to_canonical() -> dict[str, str]:
     """
     Map alternate spellings (camelCase, lower_snake, UPPER_SNAKE) to canonical column names.
 
     Canonical names stay ``Pascal_Case_With_Underscores`` as stored on panels and in
-    :data:`FUNDAMENTAL_FIELDS` / :data:`DAILY_FUNDAMENTAL_FIELDS`.
+    :data:`FUNDAMENTAL_FIELDS`.
     """
     out: dict[str, str] = {}
-    for canonical in (*FUNDAMENTAL_FIELDS, *DAILY_FUNDAMENTAL_FIELDS):
+    for canonical in FUNDAMENTAL_FIELDS:
         parts = canonical.split("_")
         camel = parts[0].lower() + "".join(p.title() for p in parts[1:])
         snake_lo = "_".join(p.lower() for p in parts)
@@ -153,7 +142,7 @@ def resolve_fundamental_feature_alias(name: str) -> str:
     return ``name`` unchanged (for custom non-fundamental feature keys).
     """
     raw = str(name).strip()
-    if raw in FUNDAMENTAL_FIELD_MAP or raw in _DAILY_FUNDAMENTAL_FIELD_SET:
+    if raw in FUNDAMENTAL_FIELD_MAP:
         return raw
     return _fundamental_feature_alias_to_canonical().get(raw, raw)
 
@@ -161,24 +150,6 @@ def resolve_fundamental_feature_alias(name: str) -> str:
 def default_fundamental_fields() -> tuple[str, ...]:
     """Curated first-pass field set exposed by default."""
     return FUNDAMENTAL_FIELDS
-
-
-def validate_daily_fundamental_fields(fields: Sequence[str] | None) -> tuple[str, ...]:
-    """Resolve daily field aliases and raise ``KeyError`` for unknown names."""
-    if fields is None:
-        return DAILY_FUNDAMENTAL_FIELDS
-    allowed = set(DAILY_FUNDAMENTAL_FIELDS)
-    out: list[str] = []
-    missing: list[str] = []
-    for f in fields:
-        s = resolve_fundamental_feature_alias(str(f))
-        if s in allowed:
-            out.append(s)
-        else:
-            missing.append(str(f))
-    if missing:
-        raise KeyError(f"Unknown daily fundamental fields: {missing}")
-    return tuple(out)
 
 
 def validate_fundamental_fields(fields: Optional[Sequence[str]]) -> tuple[FundamentalFieldSpec, ...]:
@@ -266,69 +237,6 @@ def align_fundamental_panel_to_panel_index(
     return periodic.reindex(periodic.index.union(target)).sort_index().ffill().reindex(target)
 
 
-def align_daily_fundamental_panel_to_panel_index(
-    daily: pd.DataFrame,
-    panel_index: pd.Index | pd.MultiIndex,
-) -> pd.DataFrame:
-    """
-    Align daily fundamentals to the panel index using **exact** bar dates only (no forward-fill).
-    """
-    if isinstance(panel_index, pd.MultiIndex):
-        if tuple(panel_index.names) != ("Ticker", "Date"):
-            raise ValueError(
-                f"Expected panel index names ('Ticker', 'Date'), got {tuple(panel_index.names)!r}"
-            )
-        columns = list(daily.columns)
-        if not columns:
-            return pd.DataFrame(index=panel_index)
-        frames: list[pd.DataFrame] = []
-        tickers = panel_index.get_level_values("Ticker").unique().tolist()
-        for ticker in tickers:
-            target = pd.DatetimeIndex(
-                panel_index[panel_index.get_level_values("Ticker") == ticker].get_level_values("Date"),
-                name="Date",
-            )
-            target = pd.DatetimeIndex(pd.to_datetime(target)).normalize()
-            if isinstance(daily.index, pd.MultiIndex) and ticker in daily.index.get_level_values("Ticker"):
-                src = daily.xs(ticker, level="Ticker").sort_index()
-                src.index = pd.DatetimeIndex(pd.to_datetime(src.index)).normalize()
-            else:
-                src = pd.DataFrame(index=pd.DatetimeIndex([], name="Date"), columns=columns, dtype=float)
-            aligned = src.reindex(target)
-            frames.append(aligned)
-        out = pd.concat(frames, keys=tickers, names=["Ticker", "Date"])
-        return out.reindex(panel_index)
-
-    if isinstance(daily.index, pd.MultiIndex):
-        tickers = daily.index.get_level_values("Ticker").unique().tolist()
-        if len(tickers) > 1:
-            raise ValueError("Single-index panel cannot align multiple ticker fundamentals")
-        daily = daily.xs(tickers[0], level="Ticker")
-    target = pd.DatetimeIndex(
-        pd.to_datetime(panel_index), name=getattr(panel_index, "name", "Date")
-    ).normalize()
-    src = daily.sort_index()
-    src.index = pd.DatetimeIndex(pd.to_datetime(src.index)).normalize()
-    return src.reindex(target)
-
-
-@runtime_checkable
-class FundamentalDailyDataProvider(Protocol):
-    """Fetch daily fundamental columns indexed by ``('Ticker', 'Date')`` (bar dates)."""
-
-    def fetch(
-        self,
-        ticker_list: Sequence[str],
-        start: str | pd.Timestamp,
-        end: str | pd.Timestamp,
-        *,
-        fields: Optional[Sequence[str]] = None,
-        bar_spec: Optional[BarSpec] = None,
-    ) -> pd.DataFrame:
-        """Implementations return daily fundamentals indexed by bar dates."""
-        ...
-
-
 def default_fundamental_data_provider():
     """SEC companyfacts provider when ``DATABASE_URL`` is set; otherwise raise."""
     from .timescale.dbutil import get_database_url
@@ -348,14 +256,10 @@ __all__ = [
     "FUND",
     "FUNDAMENTAL_FIELDS",
     "FUNDAMENTAL_FIELD_MAP",
-    "DAILY_FUNDAMENTAL_FIELDS",
     "FundamentalDataProvider",
-    "FundamentalDailyDataProvider",
     "FundamentalFieldSpec",
-    "align_daily_fundamental_panel_to_panel_index",
     "align_fundamental_panel_to_panel_index",
     "default_fundamental_data_provider",
     "default_fundamental_fields",
     "validate_fundamental_fields",
-    "validate_daily_fundamental_fields",
 ]

@@ -58,12 +58,6 @@ class Settings(BaseSettings):
     max_trade_events: int = 2000
     """Cap serialized trade_events per job result."""
 
-    index_ohlcv_backfill_batch_size: int = 40
-    """Tickers per Alpaca download when backfilling OHLCV for failed index backtests."""
-
-    market_data_cache_ttl_days: int = 30
-    """Ignore Timescale OHLCV manifest and instrument JSON cache older than this many days."""
-
 
 @lru_cache
 def get_settings() -> Settings:

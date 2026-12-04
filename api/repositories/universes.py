@@ -379,7 +379,7 @@ def replace_members(universe_id: str, tickers: list[str]) -> None:
 
 
 def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
-    """Aggregate sector/industry breakdown and latest ``fundamentals_daily`` stats for members."""
+    """Aggregate sector/industry breakdown and median market cap (SEC shares × close) for members."""
     u = _parse_uuid(universe_id)
     if u is None:
         return None
@@ -399,10 +399,8 @@ def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
                     classified_for_breakdown_count=0,
                     sector_breakdown=[],
                     industry_breakdown=[],
-                    fundamentals_coverage_count=0,
+                    market_cap_coverage_count=0,
                     median_market_cap=None,
-                    mean_trailing_pe=None,
-                    median_beta=None,
                 )
 
             cur.execute(
@@ -457,50 +455,23 @@ def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
         for k, v in sorted(industry_counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
 
-    # Latest fundamentals_daily per member symbol
-    caps: list[float] = []
-    pes: list[float] = []
-    betas: list[float] = []
+    from shunya.data.market_data.constants import stored_bar_feed
+    from shunya.data.timescale.sec_facts_provider import latest_market_caps
+
     with psycopg.connect(resolve_database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT DISTINCT ON (d.symbol_id)
-                    d.market_cap, d.trailing_pe, d.beta
-                FROM fundamentals_daily d
-                JOIN api_universe_members m ON m.symbol_id = d.symbol_id AND m.universe_id = %s
-                ORDER BY d.symbol_id, d.as_of_ts DESC
-                """,
-                (str(u),),
-            )
-            for r in cur.fetchall():
-                mc = r.get("market_cap")
-                pe = r.get("trailing_pe")
-                b = r.get("beta")
-                if mc is not None and float(mc) > 0 and str(mc).lower() != "nan":
-                    caps.append(float(mc))
-                if pe is not None and float(pe) > 0 and str(pe).lower() != "nan":
-                    pes.append(float(pe))
-                if b is not None and str(b).lower() != "nan":
-                    betas.append(float(b))
+        with conn.cursor() as cur:
+            caps = list(latest_market_caps(cur, constituent_tickers(str(u)), feed=stored_bar_feed()).values())
 
     def _med(xs: list[float]) -> Optional[float]:
         if not xs:
             return None
         return float(statistics.median(xs))
 
-    def _mean(xs: list[float]) -> Optional[float]:
-        if not xs:
-            return None
-        return float(sum(xs) / len(xs))
-
     return UniverseSummaryOut(
         member_count=member_count,
         classified_for_breakdown_count=classified,
         sector_breakdown=sector_breakdown,
         industry_breakdown=industry_breakdown,
-        fundamentals_coverage_count=len(caps) + len(pes) + len(betas),
+        market_cap_coverage_count=len(caps),
         median_market_cap=_med(caps),
-        mean_trailing_pe=_mean(pes),
-        median_beta=_med(betas),
     )

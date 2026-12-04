@@ -2,12 +2,11 @@
 """
 Exit status for Docker Compose one-shot bootstrap (see docker/compose-bootstrap.sh).
 
-- 0: DB already has SP100-scale daily Alpaca OHLCV — skip ingest.
+- 0: DB already has SP100-scale daily Alpaca bars — skip ingest.
 - 1: Run bootstrap ingest.
 - 2: Unexpected error (connection, missing env).
 
-Criteria: ``interval`` = ``1d``, ``source`` = ``STORED_OHLCV_DEFAULT_UPSTREAM_ID``
-(Alpaca SIP rows in ``ohlcv_bars``). Requires at least
+Criteria: rows in ``alpaca_bars_daily`` for the ``sip`` feed. Requires at least
 ``SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS`` distinct SP100 members with at least one
 such bar (default 50).
 """
@@ -17,10 +16,7 @@ from __future__ import annotations
 import os
 import sys
 
-from shunya.data.market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
-
-_DEFAULT_INTERVAL = "1d"
-_DEFAULT_SOURCE = STORED_OHLCV_DEFAULT_UPSTREAM_ID
+_DEFAULT_FEED = "sip"
 _DEFAULT_MIN_SP100 = 50
 
 
@@ -50,12 +46,12 @@ def main() -> int:
                     SELECT EXISTS (
                         SELECT 1
                         FROM information_schema.tables
-                        WHERE table_schema = 'public' AND table_name = 'ohlcv_bars'
+                        WHERE table_schema = 'public' AND table_name = 'alpaca_bars_daily'
                     )
                     """
                 )
                 if not cur.fetchone()[0]:
-                    print("compose_bootstrap_probe: ohlcv_bars missing — run bootstrap")
+                    print("compose_bootstrap_probe: alpaca_bars_daily missing — run bootstrap")
                     return 1
                 cur.execute(
                     """
@@ -74,12 +70,11 @@ def main() -> int:
                     """
                     SELECT COUNT(DISTINCT sim.symbol_id)::bigint
                     FROM symbol_index_membership sim
-                    INNER JOIN ohlcv_bars ob ON ob.symbol_id = sim.symbol_id
+                    INNER JOIN alpaca_bars_daily b ON b.symbol_id = sim.symbol_id
                     WHERE sim.index_code = 'SP100'
-                      AND ob.interval = %s
-                      AND ob.source = %s
+                      AND b.feed = %s
                     """,
-                    (_DEFAULT_INTERVAL, _DEFAULT_SOURCE),
+                    (_DEFAULT_FEED,),
                 )
                 sp100_with_bars = cur.fetchone()[0]
     except Exception as exc:  # noqa: BLE001
@@ -90,7 +85,7 @@ def main() -> int:
     if populated:
         print(
             f"compose_bootstrap_probe: populated "
-            f"(SP100 symbols with {_DEFAULT_INTERVAL!r}/{_DEFAULT_SOURCE!r} bars={sp100_with_bars}, "
+            f"(SP100 symbols with {_DEFAULT_FEED!r} bars={sp100_with_bars}, "
             f"min_required={min_sp100}) — skip ingest"
         )
         return 0

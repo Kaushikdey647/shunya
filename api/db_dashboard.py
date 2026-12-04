@@ -1,4 +1,4 @@
-"""Aggregate OHLCV coverage and risk metrics from Timescale for GET /data/dashboard."""
+"""Aggregate daily-bar coverage and risk metrics from ``alpaca_bars_daily`` for GET /data/dashboard."""
 
 from __future__ import annotations
 
@@ -18,12 +18,14 @@ from api.schemas.models import (
     TickerDashboardRow,
     TickerRiskRow,
 )
+from shunya.data.timeframes import default_bar_spec
 from shunya.data.timescale.dbutil import get_database_url
-from shunya.data.timescale.ohlcv_window import interval_key_to_bar_spec
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
 
 _MAX_BUCKETS_DEFAULT = 200
+# Tickers per adjusted-close panel read, bounding memory for large universes.
+_RISK_CHUNK = 200
 
 
 def _env_max_tickers() -> int | None:
@@ -185,12 +187,11 @@ def _bucket_meta_from_starts(bucket_starts: list[pd.Timestamp], gran: Literal["d
 
 def compute_data_dashboard(
     *,
-    interval: str,
-    source: str,
+    feed: str,
     bucket: BucketLiteral = "auto",
     max_buckets: int = _MAX_BUCKETS_DEFAULT,
 ) -> DataDashboardResponse:
-    """Load coverage matrix and risk metrics from ``ohlcv_bars`` for all symbols."""
+    """Load coverage matrix and risk metrics (adjusted closes) from ``alpaca_bars_daily`` for all symbols."""
     try:
         dsn = get_database_url()
     except ValueError as exc:
@@ -201,7 +202,7 @@ def compute_data_dashboard(
     except ModuleNotFoundError as exc:
         raise RuntimeError("timescale extra required for dashboard") from exc
 
-    bar_spec = interval_key_to_bar_spec(interval)
+    bar_spec = default_bar_spec()
     ppy = periods_per_year_from_bar_spec(bar_spec)
 
     max_tickers = _env_max_tickers()
@@ -210,15 +211,15 @@ def compute_data_dashboard(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT MIN(b.ts), MAX(b.ts), COUNT(*)::bigint
-                FROM ohlcv_bars b
-                WHERE b.interval = %s AND b.source = %s
+                SELECT MIN(b.session_date), MAX(b.session_date), COUNT(*)::bigint
+                FROM alpaca_bars_daily b
+                WHERE b.feed = %s
                 """,
-                (interval, source),
+                (feed,),
             )
             row_bounds = cur.fetchone()
             if row_bounds is None or row_bounds[0] is None:
-                raise ValueError("no OHLCV rows for this interval and source")
+                raise ValueError("no daily bars for this feed")
 
             ref_start, ref_end, _total_rows = row_bounds[0], row_bounds[1], row_bounds[2]
             t0 = pd.Timestamp(ref_start)
@@ -229,14 +230,14 @@ def compute_data_dashboard(
 
             cur.execute(
                 """
-                SELECT s.ticker, MIN(b.ts), MAX(b.ts), COUNT(*)::bigint
-                FROM ohlcv_bars b
+                SELECT s.ticker, MIN(b.session_date), MAX(b.session_date), COUNT(*)::bigint
+                FROM alpaca_bars_daily b
                 JOIN symbols s ON s.id = b.symbol_id
-                WHERE b.interval = %s AND b.source = %s
+                WHERE b.feed = %s
                 GROUP BY s.id, s.ticker
                 ORDER BY s.ticker ASC
                 """,
-                (interval, source),
+                (feed,),
             )
             sym_rows = cur.fetchall()
 
@@ -249,7 +250,7 @@ def compute_data_dashboard(
     sym_stats = {str(r[0]): (r[1], r[2], int(r[3])) for r in sym_rows}
 
     if not tickers_ordered:
-        raise ValueError("no symbols with OHLCV for this interval and source")
+        raise ValueError("no symbols with daily bars for this feed")
 
     bucket_starts_full = _bucket_starts(t0, t1, gran)
     n_full = len(bucket_starts_full)
@@ -281,14 +282,13 @@ def compute_data_dashboard(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT DISTINCT s.ticker, date_trunc(%s, b.ts) AS bk
-                FROM ohlcv_bars b
+                SELECT DISTINCT s.ticker, date_trunc(%s, b.session_date) AS bk
+                FROM alpaca_bars_daily b
                 JOIN symbols s ON s.id = b.symbol_id
-                WHERE b.interval = %s AND b.source = %s
-                  AND b.ts >= %s AND b.ts <= %s
+                WHERE b.feed = %s
                   AND s.ticker = ANY(%s)
                 """,
-                (trunc, interval, source, t0, t1, tickers_ordered),
+                (trunc, feed, tickers_ordered),
             )
             for tk, bk in cur.fetchall():
                 tk_s = str(tk)
@@ -310,32 +310,28 @@ def compute_data_dashboard(
         for t in tickers_ordered
     }
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.ticker, array_agg(b.close ORDER BY b.ts)
-                FROM ohlcv_bars b
-                JOIN symbols s ON s.id = b.symbol_id
-                WHERE b.interval = %s AND b.source = %s
-                  AND b.ts >= %s AND b.ts <= %s
-                  AND s.ticker = ANY(%s)
-                GROUP BY s.id, s.ticker
-                """,
-                (interval, source, t0, t1, tickers_ordered),
+    from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
+
+    provider = TimescaleAlpacaProvider(dsn=dsn, feed=feed)
+    end_exclusive = t1 + pd.Timedelta(days=1)
+    for i in range(0, len(tickers_ordered), _RISK_CHUNK):
+        chunk = tickers_ordered[i : i + _RISK_CHUNK]
+        panel = provider.download(chunk, t0, end_exclusive)
+        if panel.empty:
+            continue
+        if not isinstance(panel.columns, pd.MultiIndex):
+            panel = pd.concat({chunk[0]: panel}, axis=1)
+        for tk in panel.columns.get_level_values(0).unique():
+            close_s = panel[(tk, "Close")].dropna().reset_index(drop=True)
+            ret_pct, risk_ann, sharpe, sortino, log_ret_pct = per_bar_return_stats_with_ppy(close_s, ppy)
+            risk_by_ticker[str(tk)] = TickerRiskRow(
+                ticker=str(tk),
+                return_pct=ret_pct,
+                log_return_pct=log_ret_pct,
+                risk_ann_pct=risk_ann,
+                sharpe=sharpe,
+                sortino=sortino,
             )
-            for tk, closes in cur.fetchall():
-                arr = np.asarray(closes, dtype=float)
-                close_s = pd.Series(arr)
-                ret_pct, risk_ann, sharpe, sortino, log_ret_pct = per_bar_return_stats_with_ppy(close_s, ppy)
-                risk_by_ticker[str(tk)] = TickerRiskRow(
-                    ticker=str(tk),
-                    return_pct=ret_pct,
-                    log_return_pct=log_ret_pct,
-                    risk_ann_pct=risk_ann,
-                    sharpe=sharpe,
-                    sortino=sortino,
-                )
 
     for tk in tickers_ordered:
         raw_bits = presence_bits[tk]
@@ -408,8 +404,8 @@ def compute_data_dashboard(
     industry_counts = _sorted_counts(ind_c)
 
     return DataDashboardResponse(
-        interval=interval,
-        source=source,
+        interval="1d",
+        source=feed,
         bucket_granularity=gran,
         bucket_auto_subsampled=subsampled,
         reference_start=_norm_utc(t0).isoformat(),
