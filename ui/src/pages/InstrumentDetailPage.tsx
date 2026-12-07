@@ -21,18 +21,18 @@ import {
   listUniverses,
 } from '../api/endpoints'
 import ApiErrorAlert from '../components/ApiErrorAlert'
+import DataIncompletePrompt from '../components/DataIncompletePrompt'
 import InstrumentChart from '../components/InstrumentChart'
 import InstrumentContextFeed from '../components/InstrumentContextFeed'
 import PageScaffold from '../components/PageScaffold'
 import WorkspaceGrid from '../components/WorkspaceGrid'
+import { retryUnlessDataIncomplete } from '../api/dataIncomplete'
 import { barTimesUtcSeconds, snapCrosshairToBarTime } from '../utils/chartBarTimes'
 
 type Preset = { id: string; label: string; interval: string; period: string }
 
 const TIMEFRAMES: Preset[] = [
-  { id: '1d', label: '1D', interval: '5m', period: '1d' },
-  { id: '5d', label: '5D', interval: '15m', period: '5d' },
-  { id: '1m', label: '1M', interval: '1h', period: '1mo' },
+  { id: '1m', label: '1M', interval: '1d', period: '1mo' },
   { id: '3m', label: '3M', interval: '1d', period: '3mo' },
   { id: '6m', label: '6M', interval: '1d', period: '6mo' },
   { id: '1y', label: '1Y', interval: '1d', period: '1y' },
@@ -54,7 +54,7 @@ export default function InstrumentDetailPage() {
   const qtHint = searchParams.get('qt')
   const symbol = useMemo(() => normalizeSymbol(symbolParam), [symbolParam])
   const [mainTab, setMainTab] = useState<string>('chart')
-  const [preset, setPreset] = useState<Preset>(() => TIMEFRAMES[5]!)
+  const [preset, setPreset] = useState<Preset>(() => TIMEFRAMES.find((p) => p.id === '1y')!)
   const [focusBarUnix, setFocusBarUnix] = useState<number | null>(null)
   const [uniModal, setUniModal] = useState(false)
   const [univSel, setUnivSel] = useState('')
@@ -67,6 +67,7 @@ export default function InstrumentDetailPage() {
         period: preset.period,
       }),
     enabled: symbol != null,
+    retry: retryUnlessDataIncomplete,
   })
 
   const newsQuery = useQuery({
@@ -220,6 +221,7 @@ export default function InstrumentDetailPage() {
             </Text>
           )}
           <ApiErrorAlert error={ohlcv.error} />
+          <DataIncompletePrompt error={ohlcv.error} />
           <ApiErrorAlert error={newsQuery.error} />
           {ohlcv.data && ohlcv.data.bars.length === 0 && !ohlcv.isLoading && (
             <Text c="dimmed" size="sm">

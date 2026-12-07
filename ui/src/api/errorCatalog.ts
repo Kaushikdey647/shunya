@@ -19,6 +19,8 @@ export const ERROR_CATALOG: Record<string, string> = {
   BACKTEST_INDEX_NO_MEMBERS: 'Index has no members',
   BACKTEST_INDEX_OHLCV: 'Index or benchmark OHLCV issue',
   DATA_DASHBOARD_FAILED: 'Dashboard computation failed',
+  DATA_INCOMPLETE: 'Stored data is incomplete',
+  INGEST_JOB_NOT_FOUND: 'Download job not found',
   VALIDATION_ERROR: 'Invalid request',
   INTERNAL_ERROR: 'Unexpected error',
 }

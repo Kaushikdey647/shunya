@@ -12,7 +12,6 @@ from typing import List, Sequence
 
 from .dbutil import apply_migrations, get_database_url
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
-from .ingest_lib import ensure_symbols
 
 
 def _extract_database_url_from_argv(argv: Sequence[str]) -> tuple[list[str], str | None]:
@@ -84,48 +83,28 @@ def cmd_sync_reference(args: argparse.Namespace) -> int:
     return 0
 
 
-def _alpaca_clients() -> tuple:
-    """``(trading, historical data, corporate actions)`` clients from env keys.
-
-    Market data is not served from the paper sandbox host, so the data client always uses live
-    data endpoints (paper keys work there).
-    """
-    from dataclasses import replace
-
-    from shunya.integration.alpaca_settings import (
-        build_corporate_actions_client,
-        build_stock_historical_data_client,
-        build_trading_client,
-        load_alpaca_settings_from_env,
-    )
-
-    st = load_alpaca_settings_from_env()
-    return (
-        build_trading_client(st),
-        build_stock_historical_data_client(replace(st, paper=False)),
-        build_corporate_actions_client(st),
-    )
-
-
 def cmd_ingest_bars(args: argparse.Namespace) -> int:
     """Calendar, raw Alpaca daily bars and (unless skipped) corporate actions for a date range."""
     import psycopg
 
     from . import alpaca_ingest as ai
 
-    start, end = date.fromisoformat(args.start), date.fromisoformat(args.end)
-    trading, data, corp = _alpaca_clients()
+    trading, data, corp = ai.alpaca_clients()
     with psycopg.connect(get_database_url()) as conn:
-        with conn.cursor() as cur:
-            ai.sync_calendar(cur, trading, start, end)
-            if args.symbols:
-                symbol_ids = ensure_symbols(cur, _parse_symbols(args.symbols))
-            else:
-                symbol_ids = ai.symbols_to_ingest(cur, args.scope, limit=args.db_limit, offset=int(args.db_offset or 0))
-        conn.commit()
-        stats = ai.ingest_bars(conn, data, symbol_ids, start, end, feed=args.feed)
-        if not args.skip_corporate_actions:
-            stats["corporate_actions"] = ai.ingest_corporate_actions(conn, corp, start, end, feed=args.feed)
+        stats = ai.run_ingest(
+            conn,
+            trading,
+            data,
+            corp,
+            date.fromisoformat(args.start),
+            date.fromisoformat(args.end),
+            tickers=_parse_symbols(args.symbols) if args.symbols else None,
+            scope=args.scope or "tradable",
+            limit=args.db_limit,
+            offset=int(args.db_offset or 0),
+            feed=args.feed,
+            corporate_actions=not args.skip_corporate_actions,
+        )
     stats["empty"] = len(stats["empty"])
     print(json.dumps(stats))
     return 0
@@ -137,7 +116,7 @@ def cmd_ingest_corporate_actions(args: argparse.Namespace) -> int:
 
     from . import alpaca_ingest as ai
 
-    _, _, corp = _alpaca_clients()
+    _, _, corp = ai.alpaca_clients()
     with psycopg.connect(get_database_url()) as conn:
         stats = ai.ingest_corporate_actions(
             conn, corp, date.fromisoformat(args.start), date.fromisoformat(args.end), feed=args.feed
@@ -152,7 +131,7 @@ def cmd_update_daily(args: argparse.Namespace) -> int:
 
     from . import alpaca_ingest as ai
 
-    trading, data, corp = _alpaca_clients()
+    trading, data, corp = ai.alpaca_clients()
     with psycopg.connect(get_database_url()) as conn:
         stats = ai.update_daily(conn, trading, data, corp, sessions=args.sessions, feed=args.feed)
     stats["empty"] = len(stats["empty"])

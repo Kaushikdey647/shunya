@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, Optional, Self
 from uuid import UUID
 
@@ -353,6 +353,54 @@ class BacktestJobOut(BaseModel):
     created_at: datetime
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
+
+
+MAX_DOWNLOAD_TICKERS = 2000
+
+
+class DownloadCreate(BaseModel):
+    """POST body to queue a bar download + ingest (dates inclusive, YYYY-MM-DD)."""
+    tickers: list[str] = Field(min_length=1, max_length=MAX_DOWNLOAD_TICKERS)
+    start: date
+    end: date
+
+    @field_validator("tickers")
+    @classmethod
+    def _normalize_tickers(cls, v: list[str]) -> list[str]:
+        out = sorted({t.strip().upper() for t in v if t and t.strip()})
+        if not out:
+            raise ValueError("tickers must be non-empty")
+        return out
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.end < self.start:
+            raise ValueError("end must be on or after start")
+        return self
+
+
+class IngestJobOut(BaseModel):
+    """Download / ingest job with progress counters."""
+    id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    tickers: list[str]
+    start: date
+    end: date
+    feed: str
+    phase: str
+    total_symbols: int
+    done_symbols: int
+    bars_written: int
+    error_message: Optional[str] = None
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+
+class CoverageOut(BaseModel):
+    """Stored-bar coverage of a ticker set over an inclusive date range."""
+    complete: bool
+    missing: dict[str, list[list[str]]] = Field(default_factory=dict)
 
 
 class BacktestLogLineOut(BaseModel):

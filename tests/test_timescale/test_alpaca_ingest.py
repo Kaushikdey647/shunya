@@ -47,6 +47,10 @@ class _Cur:
     def fetchall(self) -> list[tuple]:
         return next((v for k, v in self.rows.items() if k in self._last), [])
 
+    def fetchone(self) -> tuple | None:
+        rows = self.fetchall()
+        return rows[0] if rows else None
+
 
 class _Conn:
     def __init__(self, rows: dict[str, list[tuple]] | None = None) -> None:
@@ -203,3 +207,75 @@ def test_update_daily_window_and_order() -> None:
     assert stats["bars"] == 2 and stats["empty"] == []
     kinds = [e[1].split(" (")[0] for e in conn.log if e[0] == "executemany"]
     assert kinds.index("INSERT INTO market_sessions") < kinds.index("INSERT INTO alpaca_bars_daily")
+
+
+def test_ingest_bars_records_windows_and_reports_progress() -> None:
+    conn = _Conn({"FROM market_sessions": [(date(2024, 1, 3),), (date(2024, 1, 4),)]})
+    ids = {"AAPL": 1, "MSFT": 2, "ZZZZ": 3}
+    progress: list = []
+    ai.ingest_bars(
+        conn, _DataClient(), ids, date(2024, 1, 2), date(2024, 1, 5), chunk=2,
+        now=datetime(2024, 2, 1, tzinfo=timezone.utc), log=lambda m: None,
+        on_progress=lambda *a: progress.append(a),
+    )
+    assert progress == [(2, 3, 3), (3, 3, 3)]
+    windows = [r for _, _, rows in conn.calls("INSERT INTO bar_ingest_windows") for r in rows]
+    # Every requested symbol is recorded (ZZZZ had no bars), ending at the last closed session.
+    assert windows == [(i, "sip", date(2024, 1, 2), date(2024, 1, 4)) for i in (1, 2, 3)]
+
+
+def test_run_ingest_order_and_scoped_corporate_actions() -> None:
+    cal = [SimpleNamespace(date=date(2024, 1, 3), open=datetime(2024, 1, 3, 9, 30), close=datetime(2024, 1, 3, 16, 0))]
+    corp_syms: list = []
+    corp = SimpleNamespace(get_corporate_actions=lambda req: (corp_syms.append(req.symbols), CorporateActionsSet({}))[1])
+    conn = _Conn({"INSERT INTO symbols": [(7,)], "FROM market_sessions": [(date(2024, 1, 3),)]})
+    phases: list = []
+    ai.run_ingest(
+        conn, SimpleNamespace(get_calendar=lambda req: cal), _DataClient(), corp,
+        date(2024, 1, 3), date(2024, 1, 3), tickers=["AAPL"],
+        now=datetime(2024, 2, 1, tzinfo=timezone.utc), log=lambda m: None, on_phase=phases.append,
+    )
+    assert phases == ["calendar", "bars", "corporate_actions"]
+    assert corp_syms == [["AAPL"]]
+    (_, _, rows), = conn.calls("INSERT INTO alpaca_bars_daily")
+    assert rows[0][0] == 7
+
+
+def test_last_closed_date_respects_close_and_sip_delay() -> None:
+    assert ai.last_closed_date(datetime(2024, 1, 5, 21, 10, tzinfo=timezone.utc)) == date(2024, 1, 4)  # 16:10 ET
+    assert ai.last_closed_date(datetime(2024, 1, 5, 21, 20, tzinfo=timezone.utc)) == date(2024, 1, 5)  # 16:20 ET
+
+
+def test_missing_coverage_uses_attempted_windows_and_calendar() -> None:
+    now = datetime(2024, 3, 1, tzinfo=timezone.utc)
+    sessions = [(date(2024, 1, d),) for d in (2, 3, 4, 5, 8, 9, 10, 11, 12)]
+    conn = _Conn(
+        {
+            "FROM bar_ingest_windows": [
+                ("AAPL", date(2024, 1, 2), date(2024, 1, 5)),
+                ("AAPL", date(2024, 1, 8), date(2024, 1, 12)),  # weekend gap between windows: no session
+                ("OLD", date(2024, 1, 2), date(2024, 1, 9)),  # delisted: attempted, no bars needed
+            ],
+            "WHERE session_date BETWEEN": sessions,
+            "SELECT min(session_date)": [(date(2024, 1, 2), date(2024, 1, 12))],
+        }
+    )
+    with conn.cursor() as cur:
+        out = ai.missing_coverage(cur, ["AAPL", "OLD", "NEW"], date(2024, 1, 2), date(2024, 1, 12), now=now)
+    assert "AAPL" not in out
+    assert out["OLD"] == [(date(2024, 1, 10), date(2024, 1, 12))]
+    assert out["NEW"] == [(date(2024, 1, 2), date(2024, 1, 12))]
+
+
+def test_missing_coverage_flags_weekdays_beyond_synced_calendar() -> None:
+    conn = _Conn(
+        {
+            "FROM bar_ingest_windows": [("AAPL", date(2024, 1, 2), date(2024, 1, 5))],
+            "SELECT min(session_date)": [(date(2024, 1, 2), date(2024, 1, 5))],
+        }
+    )
+    with conn.cursor() as cur:
+        out = ai.missing_coverage(cur, ["AAPL"], date(2024, 1, 2), date(2024, 1, 9), now=datetime(2024, 3, 1, tzinfo=timezone.utc))
+    assert out == {"AAPL": [(date(2024, 1, 6), date(2024, 1, 9))]}
+    with conn.cursor() as cur:  # only a weekend past the calendar: nothing to fetch
+        assert ai.missing_coverage(cur, ["AAPL"], date(2024, 1, 2), date(2024, 1, 7), now=datetime(2024, 3, 1, tzinfo=timezone.utc)) == {}

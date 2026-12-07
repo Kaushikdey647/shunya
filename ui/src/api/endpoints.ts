@@ -25,7 +25,9 @@ import type {
   DataDashboardResponse,
   DataSummaryRequest,
   DataSummaryResponse,
+  DownloadCreate,
   HealthResponse,
+  IngestJobOut,
   InstrumentOhlcvResponse,
   InstrumentSearchResponse,
   InstrumentTickerNewsResponse,
@@ -426,15 +428,12 @@ export async function getInstrumentNews(
 
 export async function getInstrumentOhlcv(
   symbol: string,
-  params: { interval: string; period: string; route?: string },
+  params: { interval: string; period: string },
 ): Promise<InstrumentOhlcvResponse> {
   const qs = new URLSearchParams({
     interval: params.interval,
     period: params.period,
   })
-  if (params.route) {
-    qs.set('route', params.route)
-  }
   return apiFetch<InstrumentOhlcvResponse>(
     `/instruments/${encodeURIComponent(symbol)}/ohlcv?${qs.toString()}`,
     { method: 'GET' },
@@ -511,4 +510,15 @@ export async function liveDeploy(
     body: JSON.stringify(body),
     headers: tradeDeskHeaders(tradeDeskToken),
   })
+}
+
+export async function startDownload(body: DownloadCreate): Promise<IngestJobOut> {
+  return apiFetch<IngestJobOut>('/downloads', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function listDownloads(limit = 50): Promise<IngestJobOut[]> {
+  return apiFetch<IngestJobOut[]>(`/downloads?limit=${limit}`, { method: 'GET' })
 }

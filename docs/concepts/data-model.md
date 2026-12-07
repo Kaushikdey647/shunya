@@ -46,7 +46,7 @@ A bar on date \(d\) is multiplied by the product of the factors of every action 
 |----------|-------|-------|
 | `TimescaleAlpacaProvider` | `alpaca_bars_daily`, `alpaca_corporate_actions`, `market_sessions`, `symbol_data_coverage` | Default for backtests. Daily only, `end` exclusive, `adjustment="all"` by default. Never calls an external API. |
 | `SecCompanyfactsFundamentalProvider` | `sec_facts` | Point-in-time `fun.*` panel indexed by visibility date. |
-| `AlpacaHistoricalMarketDataProvider` | Alpaca REST | Live fetch. Used by the live runner and as the instrument-page fallback. |
+| `AlpacaHistoricalMarketDataProvider` | Alpaca REST | Live fetch. Used by the live runner. |
 
 `TimescaleAlpacaProvider` builds an **outer join on the trading calendar**: a symbol without a bar on a session (halt, pre-listing, delisting, thin name) gets an all-NaN row instead of removing that date for the whole universe. Rows with partly non-finite OHLC or negative volume are blanked to gaps. Columns are `Open High Low Close Volume VWAP TradeCount`.
 
@@ -57,6 +57,6 @@ A bar on date \(d\) is multiplied by the product of the factors of every action 
 The HTTP API resolves a market route before loading bars (`shunya.data.market_data.resolve_market_route`):
 
 - **Backtests** with `market_data_provider` = `auto`, `timescale` or `best_effort` read stored bars only (`TimescaleAlpacaProvider`). `alpaca` reads Alpaca REST directly and needs API keys.
-- **`/instruments/{symbol}/ohlcv`** is read-only: stored bars first, then a live Alpaca fetch if coverage does not validate. Nothing is written back. Responses carry `read_path` (`timescale` | `live_fetch`) and `upstream_source_id` (`alpaca_sip`, `alpaca_iex`, `alpaca_delayed_sip`).
+- **`/instruments/{symbol}/ohlcv`** reads stored bars only (`read_path: "timescale"`). If the period has not been ingested, it returns `DATA_INCOMPLETE` and the UI offers a download (`POST /downloads`), so it never shows a partial series.
 
 `SHUNYA_TLS_VERIFY=0` disables certificate verification for Alpaca clients behind corporate TLS inspection. See [Configuration](../reference/configuration.md).

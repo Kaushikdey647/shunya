@@ -8,6 +8,9 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 
+from datetime import date
+
+from api.coverage import require_coverage
 from api.data_service import compute_data_summary
 from api.db_dashboard import compute_data_dashboard
 from api.schemas.models import (
@@ -86,8 +89,14 @@ async def get_data_dashboard(
 
 @router.post("", response_model=DataSummaryResponse)
 async def post_data_summary(body: DataSummaryRequest) -> DataSummaryResponse:
-    """Computes NaN and risk summary for the requested fin-ts window."""
+    """Computes NaN and risk summary for the requested fin-ts window (DATA_INCOMPLETE when not stored)."""
     try:
+        await asyncio.to_thread(
+            require_coverage,
+            body.ticker_list,
+            date.fromisoformat(body.start_date[:10]),
+            date.fromisoformat(body.end_date[:10]),
+        )
         return await asyncio.to_thread(compute_data_summary, body)
     except ShunyaError:
         raise

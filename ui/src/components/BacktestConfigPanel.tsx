@@ -28,6 +28,7 @@ import {
   type FinTsAdvancedState,
 } from '../finTs/advancedState'
 import ApiErrorAlert from './ApiErrorAlert'
+import DataIncompletePrompt from './DataIncompletePrompt'
 
 function initialAdvForIndexBacktest(): FinTsAdvancedState {
   const s = initialFinTsAdvancedState()
@@ -212,6 +213,7 @@ export default function BacktestConfigPanel({
   return (
     <>
       <ApiErrorAlert error={mutation.error} />
+      <DataIncompletePrompt error={mutation.error} />
 
       <form
         id={formId}

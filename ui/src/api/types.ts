@@ -786,3 +786,34 @@ export interface LiveDeployBody {
   weight?: number
   ramp_days?: number
 }
+
+export type IngestJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
+
+/** Download / ingest job (``GET /downloads``); dates are inclusive YYYY-MM-DD. */
+export interface IngestJobOut {
+  id: string
+  status: IngestJobStatus
+  tickers: string[]
+  start: string
+  end: string
+  feed: string
+  phase: string
+  total_symbols: number
+  done_symbols: number
+  bars_written: number
+  error_message?: string | null
+  created_at: string
+  started_at?: string | null
+  finished_at?: string | null
+}
+
+export interface DownloadCreate {
+  tickers: string[]
+  start: string
+  end: string
+}
+
+/** ``fields`` of a ``DATA_INCOMPLETE`` error: the download that fills every gap. */
+export interface DataIncompleteFields extends DownloadCreate {
+  missing: Record<string, [string, string][]>
+}

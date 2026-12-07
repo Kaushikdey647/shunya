@@ -69,6 +69,8 @@ uv run shunya-timescale ingest-bars --scope tradable --start 2016-01-01 --end 20
 | `--skip-corporate-actions` | bars and calendar only |
 | `--db-limit N`, `--db-offset N` | batch a `--scope` run |
 
+With `--symbols`, corporate actions are requested for those tickers only; with `--scope`, they are requested for all symbols. Every run records the attempted window per symbol in `bar_ingest_windows`. Coverage checks in the API use that table (see below).
+
 `ingest-corporate-actions --start --end [--feed]` re-pulls actions and recomputes factors on their own (run after bars).
 
 Benchmarks: backtests without `benchmark_ticker` use a cap-weighted benchmark of their own members, so no index or ETF bars are required. If you want an ETF benchmark such as `SPY`, ingest it like any other ticker.
@@ -85,6 +87,13 @@ uv run shunya-timescale ingest-companyfacts --zip-path ./companyfacts.zip --trad
 uv run shunya-timescale ingest-companyfacts --limit 50
 uv run shunya-timescale ingest-companyfacts --ciks "320193 789019"
 ```
+
+## Download from the UI
+
+When a chart, a backtest submit or `POST /data` asks for a period that has not been ingested, the API returns `DATA_INCOMPLETE`. The UI then asks whether to download the missing tickers and dates. On confirm it queues a job (`POST /downloads`) and opens **Downloads** (`/downloads`), where a progress bar follows each job through calendar, bars and corporate actions.
+
+- The API process needs `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` for this. Jobs run inside the API process, one at a time.
+- Use the CLI for bulk loads (`--scope tradable`), the first full backfill and the daily cron.
 
 ## Keep it current
 
