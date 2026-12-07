@@ -14,8 +14,9 @@ The React + Vite app in `ui/` is the front end for the FastAPI service. The brow
 |------|---------------|
 | **Dashboard** `/dashboard` | macro strip and watchlist (`POST /market/snapshot`), movers (`GET /market/movers`), headlines (`GET /market/headlines`), recent backtests, API health. The watchlist lives in browser `localStorage` (`shunya_watchlist_v1`) |
 | **Search** `/search` | ticker / name search over the symbol master (`GET /instruments/search`) |
-| **Instrument** `/instruments/:symbol` | daily chart (`GET /instruments/{symbol}/ohlcv`: stored Alpaca bars, falling back to a live Alpaca fetch) and Alpaca news. Equities can be added to a saved universe |
+| **Instrument** `/instruments/:symbol` | chart from stored Alpaca bars (`GET /instruments/{symbol}/ohlcv`; daily bars, weekly / monthly for 5Y and All) and Alpaca news. If the period is not ingested, it offers a download instead of a partial chart. Equities can be added to a saved universe |
 | **Data summary** `/data` | coverage of `alpaca_bars_daily` (`GET /data/dashboard`): KPIs, sector/industry pies, risk vs log total return from adjusted closes (`100 · ln(c_last / c_first)`, scatter winsorized at 1–99%), completeness histogram, and the ten tickers with the largest gaps. Coverage buckets: `auto`, `day`, `week`, `month` |
+| **Downloads** `/downloads` | download / ingest jobs (`GET /downloads`) with a progress bar per job, polled every 2 s while a job is queued or running. Jobs start from the "Download missing data?" prompt on the instrument chart and on backtest submit. See [Load market data](load-market-data.md#download-from-the-ui) |
 | **Settings** `/settings` | effective runtime tunables and their sources (`GET /settings/app`). Saving needs a database and, when `SHUNYA_API_TRADE_DESK_TOKEN` is set on the API, that token |
 
 ### Studio

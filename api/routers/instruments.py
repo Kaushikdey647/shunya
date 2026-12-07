@@ -23,23 +23,7 @@ _log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/instruments", tags=["instruments"])
 
-ALLOWED_INTERVALS = frozenset(
-    {
-        "1m",
-        "2m",
-        "5m",
-        "15m",
-        "30m",
-        "60m",
-        "90m",
-        "1h",
-        "1d",
-        "5d",
-        "1wk",
-        "1mo",
-        "3mo",
-    }
-)
+ALLOWED_INTERVALS = frozenset({"1d", "1wk", "1mo"})
 
 ALLOWED_PERIODS = frozenset(
     {
@@ -94,34 +78,16 @@ async def get_instrument_news(
 @router.get("/{symbol}/ohlcv", response_model=InstrumentOhlcvResponse)
 async def get_instrument_ohlcv(
     symbol: str,
-    interval: Literal[
-        "1m",
-        "2m",
-        "5m",
-        "15m",
-        "30m",
-        "60m",
-        "90m",
-        "1h",
-        "1d",
-        "5d",
-        "1wk",
-        "1mo",
-        "3mo",
-    ] = Query("1d"),
+    interval: Literal["1d", "1wk", "1mo"] = Query("1d", description="Daily bars, or weekly / monthly aggregates of them."),
     period: Literal["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"] = Query(
         "1y"
     ),
-    route: str = Query(
-        "auto",
-        description="Market route: auto, best_effort, or explicit upstream (alpaca_sip, alpaca_iex, …).",
-    ),
 ) -> InstrumentOhlcvResponse:
-    """Resolves OHLCV from stored Alpaca bars or a live Alpaca fetch."""
+    """Stored Alpaca daily bars only; DATA_INCOMPLETE (409) when the period is not fully ingested."""
     sym = _normalize_symbol(symbol)
     if interval not in ALLOWED_INTERVALS:
         raise HTTPException(status_code=400, detail="invalid interval")
     if period not in ALLOWED_PERIODS:
         raise HTTPException(status_code=400, detail="invalid period")
 
-    return await asyncio.to_thread(resolve_instrument_ohlcv_sync, sym, interval, period, route=route)
+    return await asyncio.to_thread(resolve_instrument_ohlcv_sync, sym, interval, period)

@@ -46,6 +46,7 @@ Request and response schemas are in the running server's OpenAPI: `/docs` (Swagg
 Behaviour of `POST /backtests`:
 
 - **Window:** the simulation window is fixed to `[2020-01-01, 2026-01-01)` on daily bars; client `start_date`, `end_date` and `bar_spec` are overwritten. `include_test_period_in_results=false` (default) drops the test slice from `2025-01-01` onward from stored metrics and series.
+- **Coverage:** before resolution, the members (index, universe or `ticker_list`) plus `benchmark_ticker` are checked against what has been ingested for the window (`bar_ingest_windows`). Gaps return `409 DATA_INCOMPLETE`, and the UI offers to download them (see [Downloads](#downloads-downloads)).
 - **Universe:** exactly one of `index_code` (members from `symbol_index_membership`), `universe_id` (members from `api_universe_members`), or an explicit `fin_ts.ticker_list`. Index and universe jobs force the Timescale provider and check that every member has daily bars in the window; `omit_index_members_missing_ohlcv` / `omit_universe_members_missing_ohlcv` drop uncovered members instead of failing.
 - **Benchmark:** with `benchmark_ticker` (e.g. `SPY`) the result's `benchmark` block uses that ticker's bars (`kind: "ticker"`). Without it, the benchmark is the **cap-weighted total return of the job's own members** (`kind: "cap_weighted_universe"`): previous-session weights from point-in-time SEC `Shares_Outstanding` × close, adjusted-close returns. The block carries `label`, `correlation`, `n_overlap`, `benchmark_total_return_pct`, `benchmark_equity_curve`, and for the synthetic benchmark a `coverage` object; on failure it carries `error`.
 - **Execution:** the default worker is an asyncio task inside the uvicorn process. It claims queued rows with `FOR UPDATE SKIP LOCKED`, runs `BacktraderBacktestEngine` (which calls `FinBT`), and stores `result_summary` and `result_payload`. A second uvicorn worker process does not share in-process state.
@@ -81,8 +82,9 @@ The response's `alignment` string records the window, counts and thresholds used
 
 | Route | Purpose |
 |-------|---------|
-| `POST /data` | Panel diagnostics for a `finTs` request (NaNs, volatility, Sharpe, Sortino). |
+| `POST /data` | Panel diagnostics for a `finTs` request (NaNs, volatility, Sharpe, Sortino). `409 DATA_INCOMPLETE` if stored bars do not cover the window. |
 | `GET /data/dashboard` | Database-wide coverage heatmap and risk metrics from `alpaca_bars_daily`. |
+| `GET /data/coverage?tickers=A,B&start=&end=` | `{complete, missing}`: per ticker, the inclusive date ranges ingest has not attempted yet. |
 
 `/data/dashboard` query parameters: `feed` (`sip`/`iex`, default `SHUNYA_STORED_BAR_FEED`), `bucket` (`auto`, `day`, `week`, `month`; `auto` keeps columns within `max_buckets`), `max_buckets` (8–500, default 200). The reference window is the feed's global first-to-last session; completeness is the fraction of buckets with at least one bar; return, volatility, Sharpe and Sortino use adjusted closes. `SHUNYA_DASHBOARD_MAX_TICKERS` caps the symbol count.
 
@@ -94,7 +96,21 @@ The response's `alignment` string records the window, counts and thresholds used
 | `GET /instruments/{symbol}/news` | Ticker news from the Alpaca News API. |
 | `GET /instruments/{symbol}/ohlcv` | Bars with `provenance`. |
 
-`/ohlcv` is read-only. For daily intervals it reads stored `alpaca_bars_daily` when the window is fully covered, otherwise it fetches from Alpaca; nothing is written back. Parameters: `interval` (default `1d`), `period` (default `1y`), `route` (`auto`, `best_effort`, or an explicit upstream `alpaca_sip`, `alpaca_iex`, `alpaca_delayed_sip`). `provenance` reports `read_path` (`timescale` or `live_fetch`), `upstream_source_id`, `route_rule_id` and `attempted_sources`.
+`/ohlcv` reads stored `alpaca_bars_daily` only and never calls Alpaca. Parameters: `interval` (`1d` default, or `1wk` / `1mo`, which are aggregated from daily bars) and `period` (default `1y`; `max` starts at 2016, the start of SIP history). If the period is not fully ingested, it returns `409 DATA_INCOMPLETE` instead of partial bars. `provenance` reports `read_path: "timescale"` and `upstream_source_id` (`alpaca_sip` or `alpaca_iex`).
+
+## Downloads: `/downloads`
+
+Downloads run the same ingest as `shunya-timescale ingest-bars --symbols …`: calendar, raw daily bars, then corporate actions for those tickers. They are started from the UI.
+
+| Route | Purpose |
+|-------|---------|
+| `POST /downloads` | `{tickers, start, end}` (inclusive dates). Queues a job (`201`). If a queued or running job already covers the request, that job is returned instead. |
+| `GET /downloads` | Recent jobs, newest first (`limit`, default 50). |
+| `GET /downloads/{job_id}` | One job; unknown ids return `404 INGEST_JOB_NOT_FOUND`. |
+
+Each job carries `status` (`queued`, `running`, `succeeded`, `failed`), `phase` (`queued`, `calendar`, `bars`, `corporate_actions`, `done`), `done_symbols` / `total_symbols`, `bars_written` and `error_message`. A second in-process worker runs one job at a time, separately from backtests. Jobs still running when the API restarts are marked failed. Cancelling is not supported.
+
+Coverage is tracked by what ingest **attempted**: every ingested window is recorded in `bar_ingest_windows` for each requested symbol, including symbols that returned no bars. A delisted or not-yet-listed symbol is therefore not offered for download again. Only closed sessions count, from 2016 onward.
 
 ## Market: `/market`
 
@@ -144,7 +160,7 @@ The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_
 
 ## Errors
 
-Domain errors return `{"detail": {"code": ..., "message": ..., "context": ...}}` with an `ErrorCode` string; see [HTTP settings and errors](python/http-settings-errors.md).
+Domain errors return `{"detail": {"code": ..., "message": ..., "fields": ...}}` with an `ErrorCode` string. `DATA_INCOMPLETE` (409) `fields` are `{tickers, start, end, missing}`: `tickers`, `start` and `end` form the `POST /downloads` body that fills every gap, and `missing` maps each ticker to its uncovered `[start, end]` ranges. See see [HTTP settings and errors](python/http-settings-errors.md).
 
 ## Source layout
 

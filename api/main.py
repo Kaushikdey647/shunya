@@ -1,7 +1,7 @@
 """FastAPI application factory and ASGI entrypoint for the Shunya HTTP API.
 
 ``create_app()`` wires routers, CORS, health routes, and a lifespan that starts the
-in-process async job worker loop (backtest queue). The module-level ``app`` is the default ASGI app for
+in-process async job worker loops (backtest and download queues). The module-level ``app`` is the default ASGI app for
 ``uvicorn api.main:app``. See ``api/README.md`` and the published docs under **Reference**
 for route semantics and environment variables.
 """
@@ -20,11 +20,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.exception_handlers import register_exception_handlers
 from api.health_checks import collect_health
 from api.repositories import backtests as jobs_repo
+from api.repositories import ingest_jobs as ingest_repo
 from api.routers import (
     alphas,
     app_settings,
     backtests,
     data,
+    downloads,
     indices,
     instruments,
     live_bridge,
@@ -46,23 +48,28 @@ def _parse_cors_allow_origins() -> list[str]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Reconcile stale jobs, then run the backtest worker task."""
+    """Reconcile stale jobs, then run the backtest and download worker tasks."""
     stop = asyncio.Event()
-    try:
-        jobs_repo.reconcile_stale_running_jobs()
-    except Exception as exc:  # noqa: BLE001
-        _log.warning("reconcile stale jobs skipped: %s", exc)
+    for repo in (jobs_repo, ingest_repo):
+        try:
+            repo.reconcile_stale_running_jobs()
+        except Exception as exc:  # noqa: BLE001
+            _log.warning("reconcile stale jobs skipped: %s", exc)
 
-    # Resolve at startup so tests can monkeypatch ``api.main.backtest_worker_loop``.
+    # Resolve at startup so tests can monkeypatch ``api.main.*_worker_loop``.
     _main = importlib.import_module("api.main")
-    task = asyncio.create_task(_main.backtest_worker_loop(stop))
+    tasks = [
+        asyncio.create_task(_main.backtest_worker_loop(stop)),
+        asyncio.create_task(_main.ingest_worker_loop(stop)),
+    ]
     yield
     stop.set()
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    for task in tasks:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 def create_app() -> FastAPI:
@@ -85,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(universes.router)
     app.include_router(backtests.router)
     app.include_router(data.router)
+    app.include_router(downloads.router)
     app.include_router(market.router)
     app.include_router(instruments.router)
     app.include_router(live_bridge.router)
@@ -107,6 +115,13 @@ def create_app() -> FastAPI:
 def backtest_worker_loop(stop: asyncio.Event):
     """Default async worker; tests may replace this name on ``api.main``."""
     from api.worker import backtest_worker_loop as _default_loop
+
+    return _default_loop(stop)
+
+
+def ingest_worker_loop(stop: asyncio.Event):
+    """Default download worker; tests may replace this name on ``api.main``."""
+    from api.ingest_worker import ingest_worker_loop as _default_loop
 
     return _default_loop(stop)
 

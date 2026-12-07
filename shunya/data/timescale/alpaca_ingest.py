@@ -61,6 +61,11 @@ ON CONFLICT (id) DO UPDATE SET
     payload = EXCLUDED.payload, ingested_at = now()
 """
 
+UPSERT_WINDOW_SQL = """
+INSERT INTO bar_ingest_windows (symbol_id, feed, start_date, end_date) VALUES (%s, %s, %s, %s)
+ON CONFLICT (symbol_id, feed, start_date, end_date) DO UPDATE SET ingested_at = now()
+"""
+
 _FACTOR_INPUT_SQL = """
 SELECT a.id, a.action_type, a.old_rate, a.new_rate, a.rate, p.close
 FROM alpaca_corporate_actions a
@@ -101,6 +106,29 @@ def bar_request_bounds(start: date, end: date, *, now: Optional[datetime] = None
     s = datetime(start.year, start.month, start.day, tzinfo=NY)
     e = datetime(end.year, end.month, end.day, 23, 59, 59, tzinfo=NY)
     return s, min(e, now - SIP_DELAY)
+
+
+def alpaca_clients() -> tuple[Any, Any, Any]:
+    """``(trading, historical data, corporate actions)`` clients from ``APCA_*`` env keys.
+
+    Market data is not served from the paper sandbox host, so the data client always uses live
+    data endpoints (paper keys work there).
+    """
+    from dataclasses import replace
+
+    from shunya.integration.alpaca_settings import (
+        build_corporate_actions_client,
+        build_stock_historical_data_client,
+        build_trading_client,
+        load_alpaca_settings_from_env,
+    )
+
+    st = load_alpaca_settings_from_env()
+    return (
+        build_trading_client(st),
+        build_stock_historical_data_client(replace(st, paper=False)),
+        build_corporate_actions_client(st),
+    )
 
 
 def _chunks(seq: Sequence[str], n: int) -> Iterable[Sequence[str]]:
@@ -255,18 +283,21 @@ def ingest_bars(
     now: Optional[datetime] = None,
     chunk: int = BAR_CHUNK,
     log: Callable[[str], None] = print,
+    on_progress: Optional[Callable[[int, int, int], None]] = None,
 ) -> dict[str, Any]:
     """Fetch and upsert raw bars (idempotent; late corrections overwrite), then refresh coverage.
 
     Needs ``market_sessions`` for the range (see :func:`sync_calendar`): bars of sessions not yet
-    closed past the SIP delay are dropped. Each chunk commits on its own. ``empty`` lists symbols
-    that returned no bars in the range.
+    closed past the SIP delay are dropped. Each chunk commits on its own, together with its
+    ``bar_ingest_windows`` rows (``start`` .. last closed session), and then calls
+    ``on_progress(done_symbols, total_symbols, bars)``. ``empty`` lists symbols that returned no bars.
     """
     with conn.cursor() as cur:
         closed = closed_session_dates(cur, start, end, now=now)
     tickers = sorted(symbol_ids)
     stats: dict[str, Any] = {"requested": len(tickers), "bars": 0, "empty": []}
     got: set[str] = set()
+    done = 0
     for part, rows in fetch_daily_bars(data_client, tickers, start, end, feed=feed, now=now, chunk=chunk):
         kept = [r for r in rows if r.session_date in closed]
         with conn.cursor() as cur:
@@ -277,10 +308,17 @@ def ingest_bars(
                     for r in kept
                 ],
             )
+            if closed:
+                cur.executemany(
+                    UPSERT_WINDOW_SQL, [(symbol_ids[t], feed, start, max(closed)) for t in part]
+                )
         conn.commit()
         got.update(r.ticker for r in kept)
+        done += len(part)
         stats["bars"] += len(kept)
         log(f"bars: {stats['bars']} ({len(got)}/{len(tickers)} symbols)")
+        if on_progress is not None:
+            on_progress(done, len(tickers), stats["bars"])
     stats["empty"] = [t for t in tickers if t not in got]
     with conn.cursor() as cur:
         cur.execute("SELECT refresh_symbol_data_coverage(%s, %s)", (feed, [symbol_ids[t] for t in sorted(got)]))
@@ -340,14 +378,17 @@ def flatten_actions(action_set: Any) -> List[tuple]:
     return out
 
 
-def fetch_corporate_actions(corp_client: Any, start: date, end: date) -> Iterable[List[tuple]]:
-    """Yield action rows per ``CA_WINDOW_DAYS`` window (all symbols, all types)."""
+def fetch_corporate_actions(
+    corp_client: Any, start: date, end: date, *, symbols: Optional[Sequence[str]] = None
+) -> Iterable[List[tuple]]:
+    """Yield action rows per ``CA_WINDOW_DAYS`` window (all types; all symbols unless ``symbols``)."""
     from alpaca.data.requests import CorporateActionsRequest
 
     lo = start
     while lo <= end:
         hi = min(lo + timedelta(days=CA_WINDOW_DAYS - 1), end)
-        yield flatten_actions(corp_client.get_corporate_actions(CorporateActionsRequest(start=lo, end=hi)))
+        req = CorporateActionsRequest(symbols=list(symbols) if symbols else None, start=lo, end=hi)
+        yield flatten_actions(corp_client.get_corporate_actions(req))
         lo = hi + timedelta(days=1)
 
 
@@ -374,11 +415,12 @@ def ingest_corporate_actions(
     end: date,
     *,
     feed: str = "sip",
+    symbols: Optional[Sequence[str]] = None,
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
     """Upsert actions for ``[start, end]`` (symbols linked by ticker), then recompute factors."""
     n = 0
-    for rows in fetch_corporate_actions(corp_client, start, end):
+    for rows in fetch_corporate_actions(corp_client, start, end, symbols=symbols):
         with conn.cursor() as cur:
             cur.executemany(UPSERT_ACTION_SQL, rows)
         conn.commit()
@@ -423,3 +465,134 @@ def update_daily(
     stats = ingest_bars(conn, data_client, symbol_ids, start, end, feed=feed, now=now, log=log)
     stats["corporate_actions"] = ingest_corporate_actions(conn, corp_client, start, end, feed=feed, log=log)
     return stats
+
+
+# --- backfill (CLI ingest-bars, API downloads) ------------------------------------------------
+
+
+def run_ingest(
+    conn: Any,
+    trading_client: Any,
+    data_client: Any,
+    corp_client: Any,
+    start: date,
+    end: date,
+    *,
+    tickers: Optional[Sequence[str]] = None,
+    scope: str = "tradable",
+    limit: Optional[int] = None,
+    offset: int = 0,
+    feed: str = "sip",
+    corporate_actions: bool = True,
+    now: Optional[datetime] = None,
+    log: Callable[[str], None] = print,
+    on_phase: Optional[Callable[[str], None]] = None,
+    on_progress: Optional[Callable[[int, int, int], None]] = None,
+) -> dict[str, Any]:
+    """Calendar, then bars for ``tickers`` (upserted into ``symbols``) or the DB ``scope``, then corporate actions.
+
+    Corporate actions are requested for ``tickers`` only when given, else for all symbols.
+    ``on_phase`` receives ``calendar``, ``bars``, ``corporate_actions``.
+    """
+    from .ingest_lib import ensure_symbols
+
+    phase = on_phase or (lambda _p: None)
+    phase("calendar")
+    with conn.cursor() as cur:
+        sync_calendar(cur, trading_client, start, end)
+        if tickers:
+            symbol_ids = ensure_symbols(cur, list(tickers))
+        else:
+            symbol_ids = symbols_to_ingest(cur, scope, limit=limit, offset=offset)
+    conn.commit()
+    phase("bars")
+    stats = ingest_bars(conn, data_client, symbol_ids, start, end, feed=feed, now=now, log=log, on_progress=on_progress)
+    if corporate_actions:
+        phase("corporate_actions")
+        stats["corporate_actions"] = ingest_corporate_actions(
+            conn, corp_client, start, end, feed=feed, symbols=tickers or None, log=log
+        )
+    return stats
+
+
+# --- coverage ---------------------------------------------------------------------------------
+
+
+def last_closed_date(now: Optional[datetime] = None) -> date:
+    """Latest calendar date whose regular session (16:00 ET) closed at least ``SIP_DELAY`` ago."""
+    ny = (now or datetime.now(timezone.utc)).astimezone(NY) - SIP_DELAY
+    return ny.date() if ny.hour >= 16 else ny.date() - timedelta(days=1)
+
+
+def _uncovered(windows: Sequence[tuple[date, date]], start: date, end: date) -> List[tuple[date, date]]:
+    """Sub-ranges of ``[start, end]`` not inside any window (inclusive dates)."""
+    gaps: List[tuple[date, date]] = []
+    cursor = start
+    for lo, hi in sorted(windows):
+        if lo > cursor:
+            gaps.append((cursor, min(lo - timedelta(days=1), end)))
+        cursor = max(cursor, hi + timedelta(days=1))
+        if cursor > end:
+            return gaps
+    if cursor <= end:
+        gaps.append((cursor, end))
+    return gaps
+
+
+def _gap_has_session(
+    gap: tuple[date, date], sessions: Sequence[date], cal: tuple[Optional[date], Optional[date]]
+) -> bool:
+    """A gap matters if it holds a known session, or a weekday outside the synced calendar."""
+    lo, hi = gap
+    if any(lo <= s <= hi for s in sessions):
+        return True
+    cal_lo, cal_hi = cal
+    d = lo
+    while d <= hi:
+        unknown = cal_lo is None or d < cal_lo or d > cal_hi
+        if unknown and d.weekday() < 5:
+            return True
+        d += timedelta(days=1)
+    return False
+
+
+def missing_coverage(
+    cur: Any,
+    tickers: Sequence[str],
+    start: date,
+    end: date,
+    *,
+    feed: str = "sip",
+    now: Optional[datetime] = None,
+) -> Dict[str, List[tuple[date, date]]]:
+    """``ticker -> uncovered ranges`` of ``[start, end]`` (clamped to SIP history and closed sessions).
+
+    Coverage is what ingest attempted (``bar_ingest_windows``), not which bars exist, so a symbol
+    that has no bars for an attempted range is complete. Tickers absent from the result are covered.
+    """
+    start = max(start, SIP_HISTORY_START)
+    end = min(end, last_closed_date(now))
+    tickers = list(dict.fromkeys(str(t) for t in tickers))
+    if not tickers or end < start:
+        return {}
+    cur.execute(
+        """
+        SELECT s.ticker, w.start_date, w.end_date
+        FROM bar_ingest_windows w JOIN symbols s ON s.id = w.symbol_id
+        WHERE w.feed = %s AND s.ticker = ANY (%s) AND w.end_date >= %s AND w.start_date <= %s
+        """,
+        (feed, tickers, start, end),
+    )
+    windows: Dict[str, List[tuple[date, date]]] = {}
+    for t, lo, hi in cur.fetchall():
+        windows.setdefault(str(t), []).append((lo, hi))
+    cur.execute("SELECT session_date FROM market_sessions WHERE session_date BETWEEN %s AND %s", (start, end))
+    sessions = [r[0] for r in cur.fetchall()]
+    cur.execute("SELECT min(session_date), max(session_date) FROM market_sessions")
+    cal = cur.fetchone() or (None, None)
+    out: Dict[str, List[tuple[date, date]]] = {}
+    for t in tickers:
+        gaps = [g for g in _uncovered(windows.get(t, []), start, end) if _gap_has_session(g, sessions, cal)]
+        if gaps:
+            out[t] = gaps
+    return out

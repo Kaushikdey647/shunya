@@ -11,6 +11,7 @@ import BacktestNewPage from './pages/BacktestNewPage'
 import BacktestsListPage from './pages/BacktestsListPage'
 import DashboardPage from './pages/DashboardPage'
 import DataSummaryPage from './pages/DataSummaryPage'
+import DownloadsPage from './pages/DownloadsPage'
 import InstrumentDetailPage from './pages/InstrumentDetailPage'
 import LandingPage from './pages/LandingPage'
 import LivePage from './pages/LivePage'
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="backtests/new" element={<BacktestNewPage />} />
         <Route path="backtests/:jobId" element={<BacktestDetailPage />} />
         <Route path="data" element={<DataSummaryPage />} />
+        <Route path="downloads" element={<DownloadsPage />} />
         <Route path="universe" element={<UniverseListPage />} />
         <Route path="universe/:id" element={<UniverseDetailPage />} />
         <Route path="settings" element={<SettingsPage />} />

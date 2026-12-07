@@ -8,6 +8,7 @@ export const PRIMARY_NAV_RESEARCH: PrimaryNavItem[] = [
   { to: '/dashboard', label: 'Dashboard', end: true },
   { to: '/search', label: 'Search', end: true },
   { to: '/data', label: 'Data summary', end: true },
+  { to: '/downloads', label: 'Downloads', end: true },
   { to: '/settings', label: 'Settings', end: true },
 ]
 

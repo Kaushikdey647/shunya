@@ -12,6 +12,10 @@ describe('findPrimaryNavIndex', () => {
     expect(findPrimaryNavIndex('/studio/alpha-uuid-here')).toBe(studioIdx)
   })
 
+  it('resolves downloads', () => {
+    expect(FLAT_PRIMARY_NAV[findPrimaryNavIndex('/downloads')]?.label).toBe('Downloads')
+  })
+
   it('falls back to 0 for unknown paths', () => {
     expect(findPrimaryNavIndex('/no-such-path')).toBe(0)
   })

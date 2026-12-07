@@ -38,6 +38,10 @@ class ErrorCode(StrEnum):
 
     # Data summary / dashboard
     DATA_DASHBOARD_FAILED = "DATA_DASHBOARD_FAILED"
+    DATA_INCOMPLETE = "DATA_INCOMPLETE"
+
+    # Downloads (UI-driven ingest)
+    INGEST_JOB_NOT_FOUND = "INGEST_JOB_NOT_FOUND"
 
     # Validation / generic
     VALIDATION_ERROR = "VALIDATION_ERROR"
