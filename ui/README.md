@@ -6,19 +6,15 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 
-**React + Vite** front-end for [Shunya](https://github.com/Kaushikdey647/shunya): Alpha Studio (Monaco), backtests, data and instrument views, and trade-oriented screens backed by the repo’s FastAPI service (no backtest execution in the browser).
-
-Research dashboard (Research → Dashboard at `/dashboard`; `/` is a static landing):
-
-![Shunya UI — research dashboard](docs/dashboard.png)
+**React + Vite** front-end for [Shunya](https://github.com/Kaushikdey647/shunya): Alpha Studio (Monaco), backtests, universes, data coverage, instrument views and the daily live runner, backed by the repo’s FastAPI service (no backtest execution in the browser).
 
 **Documentation** (setup paths, API, web app overview, env and proxy notes):
 
-**[kaushikdey647.github.io/shunya](https://kaushikdey647.github.io/shunya/)** — see [Web application](https://kaushikdey647.github.io/shunya/ui/overview/) and [Quickstart](https://kaushikdey647.github.io/shunya/quickstart/).
+**[kaushikdey647.github.io/shunya](https://kaushikdey647.github.io/shunya/)** — see [Use the web app](https://kaushikdey647.github.io/shunya/how-to/use-the-web-app/) and [Quickstart](https://kaushikdey647.github.io/shunya/get-started/quickstart/).
 
 ## Local development
 
-Start the API first (for example **`docker compose up --build`** from the repo root for the full stack UI at **http://localhost:8080**, **`./scripts/local-dev-all.sh`**, optionally **`./scripts/local-dev-all.sh --seed-alphas`**, or follow the [Quickstart](https://kaushikdey647.github.io/shunya/quickstart/) and [Bootstrap scripts](https://kaushikdey647.github.io/shunya/how-to/bootstrap-scripts/) guide). Then:
+Start the API first (for example **`docker compose up --build`** from the repo root for the full stack UI at **http://localhost:8080**, **`./scripts/local-dev-all.sh`**, optionally **`./scripts/local-dev-all.sh --seed-alphas`**, or follow the [Quickstart](https://kaushikdey647.github.io/shunya/get-started/quickstart/) and [Local development](https://kaushikdey647.github.io/shunya/how-to/local-dev/) guide). Then:
 
 ```bash
 cd ui

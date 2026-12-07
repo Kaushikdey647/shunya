@@ -1,29 +1,33 @@
 # Reference
 
-Generated pages use [mkdocstrings](https://mkdocstrings.github.io/) and Google-style docstrings. OpenAPI from a running server remains the catalog of every path, query, and body field.
+Lookup material. Generated Python pages use [mkdocstrings](https://mkdocstrings.github.io/) on the live docstrings; the HTTP schemas are in the running server's `/docs` and `/openapi.json`.
 
-## Python
-
-| Page | What it covers |
-|------|----------------|
-| [Package root](library.md) | `shunya.__all__` |
-| [Algorithms and backtesting](algorithm.md) | `FinStrat`, `FinBT`, portfolio construction, risk, operators |
-| [Data access](data.md) | `finTs`, providers, calendars, fundamentals |
-| [Market data contracts](market-data.md) | Route types and `resolve_market_route` |
-| [Execution](execution.md) | OMS, EMS, paper desk |
-| [Shared contracts](contracts.md) | Schemas, `ErrorCode`, market clock |
-| [Ports and adapters](ports-adapters.md) | Backtest and cross-section ports, Backtrader / NumPy / JAX adapters |
-
-Narrative for those types is under [Documentation](../documentation/system-overview.md) and [Concepts](../concepts/index.md).
-
-## HTTP
+## Operating Shunya
 
 | Page | What it covers |
 |------|----------------|
-| [Overview](http-api-package.md) | Route groups, health, auth, environment |
-| [`api.main`](api-library.md) | App factory and lifespan |
-| [Settings and errors](http-settings-errors.md) | `SHUNYA_API_*` settings object and error re-exports |
-| [Models](http-models.md) | Selected request and response models |
-| [Beyond OpenAPI](http-beyond-openapi.md) | Job readback, notification codes, WebSocket frames |
+| [CLI](cli.md) | Every `shunya-timescale` and `shunya-live` command and flag |
+| [Configuration](configuration.md) | Environment variables the code reads |
+| [Database schema](database.md) | Tables, view and function after all migrations |
+| [HTTP API](http-api.md) | Routes, auth headers, backtest and benchmark behaviour |
 
-Per-endpoint schemas: `/docs` or `/openapi.json` on a running API. Bootstrap and the full environment table: [`api/README.md`](https://github.com/Kaushikdey647/shunya/blob/main/api/README.md).
+## Python API
+
+| Page | What it covers |
+|------|----------------|
+| [Package (`shunya`)](python/library.md) | `shunya.__all__` |
+| [Algorithms and backtesting](python/algorithm.md) | `AlphaContext`, `FinStrat`, `FinBT`, operators, portfolio blending, risk vetting |
+| [Data access](python/data.md) | `finTs`, providers, calendars, fundamentals |
+| [Market data contracts](python/market-data.md) | Route types and `resolve_market_route` |
+| [Shared contracts](python/contracts.md) | Schemas, `ErrorCode`, market clock |
+| [Ports and adapters](python/ports-adapters.md) | Backtest and cross-section ports; Backtrader, NumPy, JAX adapters |
+| [HTTP app](python/http-app.md) | `api.main` app factory and lifespan |
+| [HTTP settings and errors](python/http-settings-errors.md) | `SHUNYA_API_*` settings and error re-exports |
+| [HTTP models](python/http-models.md) | Models re-exported by `api.schemas` |
+
+## Other
+
+- [UI keyboard shortcuts](ui-keyboard-shortcuts.md)
+- [UI design tokens](ui-design-tokens.md)
+- [ADR 001: layering](adr-001-architecture-layers.md)
+- [Glossary](glossary.md)
