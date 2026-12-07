@@ -1,0 +1,161 @@
+# HTTP API
+
+The `api` package is a [FastAPI](https://fastapi.tiangolo.com/) service shipped in the `shunya-py` wheel. Install the server extras with `pip install "shunya-py[api,timescale]"` (or `uv sync --extra api --extra timescale` from a clone).
+
+There are two ASGI apps:
+
+| App | Command | Purpose |
+|-----|---------|---------|
+| `api.main:app` | `uv run uvicorn api.main:app --reload` | Research API used by the web UI: alphas, backtests, universes, data, market, instruments, live bridge, settings. |
+| `api.live_main:app` | `uv run uvicorn api.live_main:app` | Hosted daily live runner control plane (`/live/*` only, token-protected). |
+
+Request and response schemas are in the running server's OpenAPI: `/docs` (Swagger UI), `/redoc`, `/openapi.json`. This page lists the routes and the behaviour a schema does not show. Environment variables are in [Configuration](configuration.md).
+
+## Health
+
+| Route | Behaviour |
+|-------|-----------|
+| `GET /healthz` | Liveness, always `{"status": "ok"}`. Use for load balancers and Railway probes. |
+| `GET /health` | Readiness: settings, Postgres `SELECT 1`, and Alpaca `get_account()` when `SHUNYA_API_ALPACA_ENABLED=true` (`skipped` otherwise). Alpaca failure → `degraded`; database or settings failure → `error`. |
+
+## Alphas: `/alphas`
+
+| Route | Purpose |
+|-------|---------|
+| `POST /alphas` | Create an alpha: inline `source_code` or an allow-listed module `import_ref`, plus stored `finstrat_config`. |
+| `GET /alphas` | List alphas. |
+| `GET /alphas/{alpha_id}` | One alpha. |
+| `PATCH /alphas/{alpha_id}` | Update fields. |
+| `DELETE /alphas/{alpha_id}` | Delete (fails while backtest jobs reference it). |
+| `POST /alphas/lint-body` | Static checks on an alpha body. |
+| `POST /alphas/assist-body` | Ollama-backed edit suggestions (needs `SHUNYA_API_OLLAMA_HOST`; empty markers otherwise). |
+| `POST /alphas/assist-backtest-review` | Ollama review of a finished backtest. |
+
+## Backtests: `/backtests`
+
+| Route | Purpose |
+|-------|---------|
+| `POST /backtests` | Queue a job (`201`). |
+| `GET /backtests` | List jobs (optional status filter). |
+| `GET /backtests/{job_id}` | Status, error fields, `result_summary`. |
+| `GET /backtests/{job_id}/logs` | Captured execution log lines. |
+| `GET /backtests/{job_id}/result` | Full serialized result after `succeeded`; other statuses return `BACKTEST_RESULT_NOT_READY`. |
+| `DELETE /backtests/{job_id}` | Delete one job. |
+| `POST /backtests/delete-batch` | Delete several jobs. |
+
+Behaviour of `POST /backtests`:
+
+- **Window:** the simulation window is fixed to `[2020-01-01, 2026-01-01)` on daily bars; client `start_date`, `end_date` and `bar_spec` are overwritten. `include_test_period_in_results=false` (default) drops the test slice from `2025-01-01` onward from stored metrics and series.
+- **Universe:** exactly one of `index_code` (members from `symbol_index_membership`), `universe_id` (members from `api_universe_members`), or an explicit `fin_ts.ticker_list`. Index and universe jobs force the Timescale provider and check that every member has daily bars in the window; `omit_index_members_missing_ohlcv` / `omit_universe_members_missing_ohlcv` drop uncovered members instead of failing.
+- **Benchmark:** with `benchmark_ticker` (e.g. `SPY`) the result's `benchmark` block uses that ticker's bars (`kind: "ticker"`). Without it, the benchmark is the **cap-weighted total return of the job's own members** (`kind: "cap_weighted_universe"`): previous-session weights from point-in-time SEC `Shares_Outstanding` × close, adjusted-close returns. The block carries `label`, `correlation`, `n_overlap`, `benchmark_total_return_pct`, `benchmark_equity_curve`, and for the synthetic benchmark a `coverage` object; on failure it carries `error`.
+- **Execution:** the default worker is an asyncio task inside the uvicorn process. It claims queued rows with `FOR UPDATE SKIP LOCKED`, runs `BacktraderBacktestEngine` (which calls `FinBT`), and stores `result_summary` and `result_payload`. A second uvicorn worker process does not share in-process state.
+
+## Universes: `/universes`
+
+| Route | Purpose |
+|-------|---------|
+| `POST /universes`, `GET /universes` | Create, list. |
+| `GET /universes/{id}`, `PATCH /universes/{id}`, `DELETE /universes/{id}` | Read, rename/describe, delete. |
+| `GET /universes/{id}/tickers` | Flat list of tradable member tickers. |
+| `GET /universes/{id}/members` | Members with metadata. |
+| `POST`, `PUT`, `DELETE /universes/{id}/members` | Add, replace, remove members. |
+| `GET /universes/{id}/summary` | Sector/industry breakdown (SEC SIC via `symbol_reference`), `median_market_cap` and `market_cap_coverage_count` (SEC shares outstanding × latest close). |
+| `GET /universes/{id}/return-analytics` | Correlations, cross-sectional volatility, PCA and cap-weight concentration from adjusted daily closes. |
+
+`return-analytics` query parameters:
+
+| Parameter | Default | Notes |
+|-----------|---------|-------|
+| `period` | `1y` | `1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y`, `2y`, `5y`, `10y`, `ytd`, `max`. |
+| `feed` | `SHUNYA_STORED_BAR_FEED` | `sip` or `iex`. |
+| `max_members` | `500` | 2–5000. |
+| `n_pca_components` | `5` | 1–15. |
+
+The response's `alignment` string records the window, counts and thresholds used for sparse panels. Concentration falls back to equal weight when market caps are missing.
+
+## Indices: `/indices`
+
+`GET /indices` lists every `equity_indexes` row with its member count. Memberships come from `shunya-timescale sync-index-memberships` (PyTickerSymbols, current constituents).
+
+## Data: `/data`
+
+| Route | Purpose |
+|-------|---------|
+| `POST /data` | Panel diagnostics for a `finTs` request (NaNs, volatility, Sharpe, Sortino). |
+| `GET /data/dashboard` | Database-wide coverage heatmap and risk metrics from `alpaca_bars_daily`. |
+
+`/data/dashboard` query parameters: `feed` (`sip`/`iex`, default `SHUNYA_STORED_BAR_FEED`), `bucket` (`auto`, `day`, `week`, `month`; `auto` keeps columns within `max_buckets`), `max_buckets` (8–500, default 200). The reference window is the feed's global first-to-last session; completeness is the fraction of buckets with at least one bar; return, volatility, Sharpe and Sortino use adjusted closes. `SHUNYA_DASHBOARD_MAX_TICKERS` caps the symbol count.
+
+## Instruments: `/instruments`
+
+| Route | Purpose |
+|-------|---------|
+| `GET /instruments/search?q=` | Search the `symbols` table (SEC tickers + Alpaca assets) by ticker or name. |
+| `GET /instruments/{symbol}/news` | Ticker news from the Alpaca News API. |
+| `GET /instruments/{symbol}/ohlcv` | Bars with `provenance`. |
+
+`/ohlcv` is read-only. For daily intervals it reads stored `alpaca_bars_daily` when the window is fully covered, otherwise it fetches from Alpaca; nothing is written back. Parameters: `interval` (default `1d`), `period` (default `1y`), `route` (`auto`, `best_effort`, or an explicit upstream `alpaca_sip`, `alpaca_iex`, `alpaca_delayed_sip`). `provenance` reports `read_path` (`timescale` or `live_fetch`), `upstream_source_id`, `route_rule_id` and `attempted_sources`.
+
+## Market: `/market`
+
+| Route | Purpose |
+|-------|---------|
+| `POST /market/snapshot` | Batched daily bars for a symbol list (last price, 1-day change, sparkline) from Alpaca. |
+| `GET /market/movers?kind=gainers|losers|active` | Alpaca screener. |
+| `GET /market/headlines` | Alpaca News headlines. |
+
+These need Alpaca keys; provider failures return `502`.
+
+## Settings: `/settings`
+
+| Route | Purpose |
+|-------|---------|
+| `GET /settings/app` | Non-secret environment flags, effective runtime tunables (environment merged with the `api_runtime_config` overlay) and per-field `sources`. |
+| `PATCH /settings/app` | Write tunables into the overlay. Requires `X-Shunya-Trade-Desk-Token` when `SHUNYA_API_TRADE_DESK_TOKEN` is set. |
+| `GET /settings/market-clock` | US and India listing-time lines and `us_listed_rth_open`. |
+
+## Live runner
+
+### Hosted runner (`api.live_main:app`)
+
+Every route needs header `X-Shunya-Live-Token` equal to `SHUNYA_LIVE_TOKEN` (`503` when the server has none, `401` on mismatch).
+
+| Route | Purpose |
+|-------|---------|
+| `GET /live/status` | Kill state, heartbeat, Alpaca clock/account/positions/orders, books, ledger drift. |
+| `POST /live/kill`, `POST /live/resume` | Engage (`halt`, `cancel`, `flatten`) or clear the kill switch. |
+| `GET /live/audit` | Audit log. |
+| `GET`, `POST /live/strategy-versions` | List, create frozen strategy versions. |
+| `GET`, `POST /live/books`; `PATCH /live/books/{book_id}` | Books. |
+| `POST /live/books/{book_id}/sleeves`; `PATCH /live/books/{book_id}/sleeves/{sleeve_id}` | Sleeves. |
+| `GET /live/runs`, `GET /live/runs/{run_id}` | Run history and detail. |
+
+### Local bridge (`api.main:app`)
+
+The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_LIVE_TOKEN`. Every route needs `X-Shunya-Trade-Desk-Token` equal to `SHUNYA_API_TRADE_DESK_TOKEN` (`503` when unset).
+
+| Route | Purpose |
+|-------|---------|
+| `GET /live/status` | Hosted status; when the runner is unreachable and `SHUNYA_API_ALPACA_ENABLED=true`, a read-only Alpaca view (account, positions, open orders, clock). |
+| `POST /live/kill`, `POST /live/resume` | Forwarded; with `SHUNYA_API_ALPACA_ENABLED`, kill falls back to cancelling/flattening at Alpaca directly with local keys when the runner is unreachable. |
+| `POST /live/deploy` | Validate an alpha for live use, freeze its source, FinStrat config and tradable tickers as a strategy version, optionally attach it as a sleeve. |
+| `GET`, `POST /live/books`; `PATCH /live/books/{book_id}`; `PATCH /live/books/{book_id}/sleeves/{sleeve_id}` | Books and sleeves. |
+| `GET /live/strategy-versions`, `GET /live/runs`, `GET /live/runs/{run_id}`, `GET /live/audit` | Read-through. |
+
+## Errors
+
+Domain errors return `{"detail": {"code": ..., "message": ..., "context": ...}}` with an `ErrorCode` string; see [HTTP settings and errors](python/http-settings-errors.md).
+
+## Source layout
+
+| Path | Role |
+|------|------|
+| `api/main.py` | `create_app()`, CORS, routers, health, lifespan (backtest worker task). |
+| `api/live_main.py` | Hosted live-runner app. |
+| `api/routers/` | Route modules. |
+| `api/services/` | Market, instrument and universe analytics logic. |
+| `api/repositories/` | Postgres access (job queue, alphas, universes, runtime config). |
+| `api/schemas/` | Pydantic request/response models. |
+| `api/worker.py`, `api/worker_job.py`, `api/runner.py` | Backtest job loop and execution. |
+
+Related: [Backtest from the web UI](../how-to/backtest-from-ui.md), [Daily live trading](../concepts/live-trading.md), [Deploy the daily live runner](../how-to/deploy-live-runner.md).

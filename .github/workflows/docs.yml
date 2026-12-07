@@ -2,7 +2,7 @@
 #
 # If the live site shows a plain page with no left nav: GitHub repo
 # Settings → Pages → Build and deployment → Source must be **GitHub Actions**,
-# not "Deploy from a branch" (Jekyll on Markdown). See docs/how-to/documentation-site-github-pages.md.
+# not "Deploy from a branch" (Jekyll on Markdown). See docs/how-to/docs-site.md.
 name: Deploy documentation
 
 on:

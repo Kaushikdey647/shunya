@@ -7,7 +7,7 @@ This complements the Mantine theme in [`ui/src/mantine/theme.ts`](https://github
 The desk UI targets **equity and quantitative researchers** (long sessions with code, factors, and tables). Prefer:
 
 - **IDE + terminal** ergonomics: high-contrast cool neutrals, minimal decorative chrome, data-forward layouts.
-- **Research vs execution:** keep **large filled “trade” CTAs** off primary research surfaces (Studio, universes analytics, portfolio blender). Prefer **compact**, **subtle**, or **outline** actions for live/risk paths unless the screen is explicitly execution-focused.
+- **Research vs execution:** keep **large filled CTAs** off research surfaces (Studio, universe analytics, portfolio blender). Prefer **compact**, **subtle**, or **outline** actions for live/risk paths.
 
 ## Dark palette (IDE-standard cool neutral)
 
@@ -35,14 +35,14 @@ Mantine [`cssVariablesResolver`](https://github.com/Kaushikdey647/shunya/blob/ma
 
 - **Numeric columns:** `Table.Th` / `Table.Td` with numbers — **`ta="right"`**, **`ff="monospace"`**, **`style={{ fontVariantNumeric: 'tabular-nums' }}`** so decimals and magnitudes align when scanning matrices, backtests, and ledgers.
 - **Tickers, alpha ids, UUIDs:** monospace, typically **left**-aligned in the first column(s).
-- **Large financial magnitudes:** [`ui/src/lib/formatCompact.ts`](https://github.com/Kaushikdey647/shunya/blob/main/ui/src/lib/formatCompact.ts) — **`formatUsdCompact`**, **`formatShareCount`**, **`formatInstrumentFinancialValue`**, **`formatCompactNumber`**.
+- **Large financial magnitudes:** [`ui/src/lib/formatCompact.ts`](https://github.com/Kaushikdey647/shunya/blob/main/ui/src/lib/formatCompact.ts) — **`formatUsdCompact`** and related helpers.
 
 ## Charts (discrete vs continuous)
 
 **Default:** Time series that represent **discrete samples**, **bucketed OHLCV closes**, **fixed-interval metrics**, or **events** must not imply false continuity.
 
 - **Recharts:** prefer **`type="step"`**, **`stepBefore`**, **`stepAfter`**, or **Bar** / justified **Area** over **`monotone`** unless the underlying phenomenon is genuinely smooth (model curves, etc.). Document exceptions next to the chart.
-- **lightweight-charts:** use **`LineType.WithSteps`** for piecewise-constant series; histogram / bar for bucketed counts; area fills between **two explicit series** (e.g. bid vs ask) when the metric is bounded.
+- **lightweight-charts:** use **`LineType.WithSteps`** for piecewise-constant series; histogram / bar for bucketed counts.
 
 **Data-ink:** Prefer faint grid lines (`--chart-grid` or `rgba(255,255,255,0.06–0.1)`) on research charts so clusters and loadings remain the focus.
 
@@ -61,7 +61,7 @@ Landing layout CSS uses **`max-width: 62em`** for stacked columns (aligned with 
 
 ## Page layout
 
-Desk routes should use **`PageScaffold`** ([`ui/src/components/PageScaffold.tsx`](https://github.com/Kaushikdey647/shunya/blob/main/ui/src/components/PageScaffold.tsx)) — `Container` + vertical **`Stack`** with consistent horizontal padding — unless a full-bleed **`size="fluid"`** layout is intentional (e.g. some trade views).
+Desk routes should use **`PageScaffold`** ([`ui/src/components/PageScaffold.tsx`](https://github.com/Kaushikdey647/shunya/blob/main/ui/src/components/PageScaffold.tsx)) — `Container` + vertical **`Stack`** with consistent horizontal padding — unless a full-bleed **`size="fluid"`** layout is intentional.
 
 ## Errors in the shell
 
@@ -69,5 +69,5 @@ Desk routes should use **`PageScaffold`** ([`ui/src/components/PageScaffold.tsx`
 
 ## See also
 
-- [Research area (sidebar)](research.md)
-- [Keyboard shortcuts](keyboard-shortcuts.md)
+- [Use the web app](../how-to/use-the-web-app.md)
+- [Keyboard shortcuts](ui-keyboard-shortcuts.md)

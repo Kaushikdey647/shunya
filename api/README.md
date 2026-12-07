@@ -1,346 +1,42 @@
-# Shunya HTTP API (`api/` package)
+# Shunya HTTP API (`api/`)
 
-**`api`** is distributed inside the **`shunya-py`** wheel (same install as the **`shunya`** library). The **`[api]`** optional extra adds **FastAPI**, **uvicorn**, and related dependencies needed to **run** the HTTP process (`pip install "shunya-py[api,timescale]"` is typical). Clone-only workflows use **`uv sync --extra api --extra timescale`** from the repository root.
+FastAPI service for alphas, backtests (queued in Postgres and run by an in-process worker loop), universes, index catalog, data coverage, instruments, market widgets, settings and the daily live runner bridge. The React app in [`ui/`](../ui/README.md) talks to it under `/api`.
 
-- **`/alphas`** — CRUD on alpha definitions: optional **inline** `source_code` (Python saved in `api_alphas`, executed in the worker) or module **`import_ref`** (allow-list: `examples.alphas.<module>:alpha` when not using inline). At least one must be set. If `source_code` is non-empty, it takes precedence at backtest time. Run migration **`003_alpha_source_code.sql`** (via `shunya-timescale migrate`) for the `source_code` column. Stored `finstrat_config` JSON.
-- **`/indices`** — List equity indexes from Timescale (`equity_indexes` + membership counts).
-- **`/universes`** — CRUD on **`api_universes`**, membership under **`api_universe_members`**, **`GET /universes/{id}/tickers`** (flat member list), **`GET /universes/{id}/summary`** (sector/industry breakdown excluding unknown/other buckets; **`median_market_cap`** and **`market_cap_coverage_count`** from latest SEC shares outstanding × latest close), **`GET /universes/{id}/return-analytics`** (optional **`feed`** `sip`|`iex`; aligned adjusted daily closes from **`alpaca_bars_daily`**: simple and log return correlations, cross-sectional volatility, PCA on standardized returns, HHI/CR5/CR10 from SEC shares × latest close). Migration **`014_api_universes.sql`** adds tables and optional **`api_alphas.default_universe_id`**.
-- **`/backtests`** — Enqueue async jobs (`POST`), list/get status, fetch JSON results when `succeeded` (same shape as `FinBT.results(show=False)` plus optional `benchmark`). **`POST` body** always uses the fixed simulation window **`[2020-01-01, 2026-01-01)`** (end exclusive) and **daily** bars; client-supplied `fin_ts.start_date`, `end_date`, and `bar_spec` are overwritten. **`include_test_period_in_results`** (default `false`): when `false`, stored metrics and time series exclude the **test** slice from **2025-01-01** onward (tune-only view). **`POST` with `index_code`**: resolves constituents from `symbol_index_membership` and forces **`market_data_provider=timescale`**. Without **`benchmark_ticker`**, the result `benchmark` is the **cap-weighted total return of the members** (stored Alpaca bars × point-in-time SEC shares, split-consistent; `kind: cap_weighted_universe`); an explicit ticker such as `SPY` is used as-is. **`POST` with `universe_id`** (mutually exclusive with `index_code`): resolves members from **`api_universe_members`**, optional **`benchmark_ticker`** (same default), Timescale-only panel, optional **`omit_universe_members_missing_ohlcv`** (mirror of the index omit flag). By default daily bars must exist for **every** constituent (plus an explicit `benchmark_ticker`); set **`omit_index_members_missing_ohlcv`: true** for index jobs (or the universe omit flag above) to drop members with no bars in the window.
-- **`POST /data`** — Panel NaN counts per ticker/column and per-ticker **`return_pct`**, **`log_return_pct`** (`100 * ln(c_last / c_first)` when endpoint closes are strictly positive), annualized vol, Sharpe, and Sortino from `finTs` (Timescale when `DATABASE_URL` is set and `market_data_provider` is `auto` or `timescale`).
-- **`GET /data/dashboard`** — Database-wide daily-bar analytics for a stored **`feed`** (`sip`|`iex`, default **`SHUNYA_STORED_BAR_FEED`**): reference window `[MIN(session_date), MAX(session_date)]` over `alpaca_bars_daily`, per-ticker completeness vs that window (coverage time buckets), **`return_pct`** / **`log_return_pct`** / vol / Sharpe / Sortino from adjusted closes, and completeness histogram bins. Bucket granularity defaults to **`auto`** (chooses day, week, or month so the column count stays within `max_buckets`, default **200**); adjacent periods may be merged (logical OR). Optional **`SHUNYA_DASHBOARD_MAX_TICKERS`** caps symbols (alphabetical order).
-- **`/instruments/...`** — Search, news, and OHLCV (Alpaca-first): **`GET .../ohlcv`** accepts **`route`** (`auto`, `best_effort`, `timescale`, or explicit upstream such as `alpaca_sip`); responses expose **`provenance`** (`read_path`, `upstream_source_id`, `route_rule_id`, …). Read-only: prefers stored **`alpaca_bars_daily`** (daily) when `DATABASE_URL` is set and coverage validates; otherwise live Alpaca fetch per route. Nothing is written back. Env: **`SHUNYA_ALPACA_BAR_FEED`** (`sip`|`iex`|`delayed_sip`). See **`docs/market_data_routing.md`**.
-- **`/market/...`** — Dashboard-oriented market data: **`POST /market/snapshot`** (batched daily OHLCV-derived quotes for macro strip / watchlists), **`GET /market/movers`**, **`GET /market/headlines`**. Implemented in `api/services/market_*.py` (Alpaca-era providers; search may return empty `news` / `nav_links`).
-- **`GET /settings/app`** — Read-only **environment** flags (no secrets) plus **effective runtime tunables** (env defaults merged with the optional DB overlay in `api_runtime_config`) and per-field **`sources`** (`database` vs `environment`). Does not require the trade-desk token.
-- **`PATCH /settings/app`** — Merge **non-secret operator tunables** into `api_runtime_config` (same keys as `SHUNYA_API_*` caps such as worker poll interval, serialization caps, Ollama model/timeout). Requires **`DATABASE_URL`** (or equivalent) and migration **`013_api_runtime_config.sql`**. **Auth:** same **`X-Shunya-Trade-Desk-Token`** as **`POST /trade/paper/cycle`** when **`SHUNYA_API_TRADE_DESK_TOKEN`** is set; if that token is unset, returns **503** (writes disabled). Secrets (DB URL, Alpaca keys, `SHUNYA_API_OLLAMA_HOST`, CORS, trade-desk token) are **never** stored in the overlay.
-
-## Install
-
-From the repo root:
+## Run locally
 
 ```bash
 uv sync --extra api --extra timescale
-```
-
-### Web UI (optional)
-
-The **`ui/`** React app uses **Node.js 20+** and **npm**, separate from the Python venv. From the repository root (with the API running on port **8000** for dev):
-
-```bash
-cd ui
-npm ci
-npm run dev
-```
-
-Vite prints a local URL (default **http://localhost:5173**); dev mode proxies **`/api`** to **`http://127.0.0.1:8000`**. See [`ui/README.md`](../ui/README.md) and the docs **[Quickstart](https://kaushikdey647.github.io/shunya/quickstart/)** / **[Local development: API, worker, and UI](https://kaushikdey647.github.io/shunya/how-to/local-dev-api-ui/)**.
-
-Set `DATABASE_URL` (or `SHUNYA_DATABASE_URL`) to your Postgres URL, apply migrations (including **`013_api_runtime_config.sql`** for `GET`/`PATCH /settings/app`), optionally seed data and alphas (see **[Bootstrap scripts (API + UI + DB)](https://kaushikdey647.github.io/shunya/how-to/bootstrap-scripts/)** or [`scripts/README.md`](../scripts/README.md)), then start the app:
-
-```bash
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/shunya
-shunya-timescale migrate
-shunya-timescale sync-index-memberships
-uv run python scripts/bootstrap_example_alphas.py
+uv run shunya-timescale migrate
 uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-For OHLCV ingest use **`shunya-timescale sync-reference`** then **`shunya-timescale ingest-bars --scope tradable --start … --end …`** (Alpaca). Compose bootstrap does this automatically.
+OpenAPI: <http://127.0.0.1:8000/docs>. Liveness: `GET /healthz`; readiness (Postgres + Alpaca): `GET /health`. The hosted live runner API is `api.live_main:app`.
 
-### TimescaleDB (local, optional)
+## Where things are documented
 
-For a **quick local Timescale / Postgres** stack (Docker-based), you can use Timescale’s installer:
+- Routes and behaviour beyond OpenAPI: [HTTP API reference](https://kaushikdey647.github.io/shunya/reference/http-api/)
+- Environment variables (`SHUNYA_API_*`, `DATABASE_URL`, Alpaca, Ollama): [Configuration](https://kaushikdey647.github.io/shunya/reference/configuration/)
+- Tables: [Database schema](https://kaushikdey647.github.io/shunya/reference/database/)
+- Backtest job flow and benchmark: [Strategy and backtest](https://kaushikdey647.github.io/shunya/concepts/strategy-and-backtest/)
+- Local stack (API + UI + Timescale): [Local development](https://kaushikdey647.github.io/shunya/how-to/local-dev/)
 
-```bash
-curl -sL https://tsdb.co/start-local | sh
-```
+## Layout
 
-Follow the script’s output for host, port, user, password, and database name, then point `DATABASE_URL` at that instance, for example:
-
-```bash
-export DATABASE_URL='postgresql://USER:PASSWORD@localhost:PORT/DATABASE'
-```
-
-If the installer creates only the default `postgres` database, either use that URL or create an app database (e.g. `createdb shunya`) and set `DATABASE_URL` accordingly. After `DATABASE_URL` is set, run **`shunya-timescale migrate`** once before starting the API.
-
-Without Timescale (or with the DB down), instrument OHLCV falls back to live **Alpaca** when keys are configured; see **Environment** for TLS (`SHUNYA_TLS_VERIFY`).
-
-Alternatively, use **Docker Compose** in this repo: **`docker compose up --build`** builds **`timescaledb`**, runs a one-shot **`bootstrap`** (migrate + optional Yahoo ingest when the DB is empty), then **`api`** and **`ui`** (see the root **`docker-compose.yml`** and **`docs/quickstart.md`** / **`docs/data_timescale.md`**).
-
-## Environment
-
-At process start the API loads a **repo-root `.env`** (if present) via `python-dotenv`, then **pydantic-settings** with prefix **`SHUNYA_API_`** (see [`api/settings.py`](settings.py)). Changing `.env` still requires an **API restart**; values that must update live without restart belong in the **`api_runtime_config`** overlay (via **`PATCH /settings/app`**), not in `.env` edits from clients.
-
-| Variable | Purpose |
-|----------|---------|
-| `DATABASE_URL` / `SHUNYA_DATABASE_URL` | Postgres for API tables + Timescale OHLCV reads |
-| `SHUNYA_CORS_ORIGINS` | Optional comma-separated browser origins for cross-origin frontends (e.g. `https://app.vercel.app`). Omit if the UI is same-origin or only server-side clients call the API. |
-| `SHUNYA_RUN_TIMESCALE_CONTAINER` | Set to `1` to run Timescale-backed tests via Docker testcontainers when `DATABASE_URL` is unset, and for an **isolated** DB for `test_alphas_crud_and_backtest_job` (ignores shared `DATABASE_URL` for that fixture). |
-| `SHUNYA_API_INTEGRATION_DATABASE_URL` | Optional **dedicated** Postgres URL for queue-based API integration tests (`test_alphas_crud_and_backtest_job`). Use when you cannot run Docker testcontainers but must not share the job queue with another process (e.g. a running `uvicorn` on the same `DATABASE_URL`). |
-| `SHUNYA_TRUST_SHARED_DATABASE_FOR_QUEUE_TESTS` | Set to `1` only with `DATABASE_URL` / `SHUNYA_DATABASE_URL` when **no** other API worker process uses that database; otherwise job-queue tests can flake or fail. Prefer testcontainers or `SHUNYA_API_INTEGRATION_DATABASE_URL`. |
-| `SHUNYA_DASHBOARD_MAX_TICKERS` | Optional cap for `GET /data/dashboard` symbol list (positive integer); omit for no cap |
-| `SHUNYA_API_ALPACA_ENABLED` | When `true` / `1`, the API builds shared Alpaca clients at startup (requires `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` or `SHUNYA_ALPACA_*` aliases). |
-| `SHUNYA_API_TRADE_DESK_TOKEN` | Shared secret for **`PATCH /settings/app`** and live bridge; required header `X-Shunya-Trade-Desk-Token` must match exactly. |
-| `SHUNYA_API_OLLAMA_HOST` | Base URL for Ollama (alpha assist); not stored in DB overlay. |
-| `SHUNYA_API_OLLAMA_MODEL` | Default Ollama model id; may be overridden by **`api_runtime_config`** when set via **`PATCH /settings/app`**. |
-| `SHUNYA_API_OLLAMA_TIMEOUT_SECONDS` | Default HTTP timeout for Ollama; may be overridden by the DB overlay. |
-| `SHUNYA_API_DATABASE_URL` | Optional override (via `pydantic-settings`) |
-| `SHUNYA_API_WORKER_POLL_INTERVAL_SECONDS` | Worker poll interval (default `1.0`) |
-| `SHUNYA_TLS_VERIFY` | **Unset** or `1` / `true` / `yes` / `on`: verify TLS certificates for **Alpaca** clients built via `shunya.integration.alpaca_settings`. `0` / `false` / `no` / `off`: disable verification (Alpaca REST `requests` session uses `verify=False`)—**dev / broken corporate inspection only**. |
-
-## High-level design (HLD)
-
-**Diagram rendering:** Mermaid blocks below render on GitHub and in editors with Mermaid preview. The published docs site enables **Mermaid** via [`mkdocs.yml`](../mkdocs.yml) (`mermaid2` + `pymdownx.superfences`); this file is **`api/README.md`** (not under `docs/` nav by default—browse it in the repo or on GitHub).
-
-### System context
-
-One **`uvicorn`** OS process runs **FastAPI** and an **asyncio** background task that polls Postgres for queued backtest jobs ([`api/main.py`](main.py) lifespan → `backtest_worker_loop`). HTTP handlers and the worker share the same **`DATABASE_URL`** and Python interpreter.
-
-```mermaid
-flowchart TB
-  subgraph clients [Clients]
-    UI[Web_UI]
-    CLI[API_clients]
-  end
-  subgraph uvicorn [Single_uvicorn_process]
-    HTTP[FastAPI_routers]
-    WL[backtest_worker_async_task]
-  end
-  PG[(Postgres_Timescale)]
-  AP[Alpaca_market_data]
-  ALP[Alpaca_optional]
-  OLL[Ollama_optional]
-
-  UI --> HTTP
-  CLI --> HTTP
-  HTTP --> PG
-  HTTP --> YF
-  HTTP --> ALP
-  HTTP --> OLL
-  WL --> PG
-  WL --> YF
-```
-
-### Logical components
-
-Routers validate requests and delegate to **repositories** (SQL) or **services** (Timescale analytics, market helpers). **`api/db.py`** opens short-lived **psycopg** connections. Backtest execution flows through **`api/worker.py`** → **`api/worker_job.py`** → **`api/runner.py`**, which builds **`finTs`** via **`api/fin_ts_factory.py`**: **`resolve_market_data_provider`** (in **`shunya.data.market_data.fints_bridge`**) aligns eligibility with **`resolve_market_route`**, then attaches **`TimescaleAlpacaProvider`** (stored `alpaca_bars_daily`) or **`AlpacaHistoricalMarketDataProvider`**. Simulation uses **`shunya`** (**FinStrat**, **FinBT** / `BacktraderBacktestEngine`).
-
-```mermaid
-flowchart TB
-  R[api_routers] --> Rep[api_repositories]
-  R --> Svc[api_services]
-  Rep --> DBL[api_db]
-  Svc --> DBL
-  DBL --> PG[(Postgres)]
-  WL[api_worker_loop] --> Rep
-  WL --> WJ[worker_job]
-  WJ --> Run[runner]
-  Run --> FTS[fin_ts_factory]
-  FTS --> TS[TimescaleAlpacaProvider]
-  TS --> PG
-  Run --> SH[shunya_FinStrat_FinBT]
-  FTS --> FinTs[finTs_alpaca_or_auto]
-```
-
-### Market data provider selection
-
-`FinTsRequest.market_data_provider` controls how **`build_fin_ts`** resolves OHLCV: **`timescale`**, **`alpaca`**, **`best_effort`**, or **`auto`**. Selection runs through **`shunya.data.market_data.fints_bridge.resolve_market_data_provider`**. See [`api/fin_ts_factory.py`](fin_ts_factory.py) and [`shunya/data/market_data/fints_bridge.py`](../shunya/data/market_data/fints_bridge.py).
-
-```mermaid
-flowchart LR
-  M[market_data_provider]
-  M --> T[timescale]
-  M --> A[alpaca]
-  M --> A[auto]
-  T --> TS[TimescaleAlpacaProvider]
-  A --> AH[AlpacaHistoricalMarketDataProvider]
-```
-
-### Component architecture
-
-Routers are grouped by URL prefix; **trade desk** and **alpha assist** touch optional external brokers and Ollama. The in-process **worker** only runs **backtest** jobs; it does not serve HTTP.
-
-```mermaid
-flowchart TB
-  subgraph http [HTTP_routers]
-    alphas[alphas]
-    backtests[backtests]
-    data[data]
-    market[market]
-    instruments[instruments]
-    universes[universes]
-    indices[indices]
-    app_settings[app_settings]
-    trade_desk[trade_desk]
-  end
-  subgraph orch [Job_orchestration]
-    worker_py[worker.py]
-    worker_job_py[worker_job.py]
-    runner_py[runner.py]
-  end
-  subgraph persistence [Persistence]
-    repos[repositories]
-    dbmod[db.py]
-  end
-  subgraph svc [Services]
-    services[api_services]
-  end
-  subgraph md [Market_data_in_finTs]
-    fts[fin_ts_factory]
-    tsmd[TimescaleAlpacaProvider]
-  end
-
-  http --> repos
-  http --> services
-  services --> dbmod
-  repos --> dbmod
-  dbmod --> PG[(Postgres)]
-  worker_py --> repos
-  worker_py --> worker_job_py
-  worker_job_py --> runner_py
-  runner_py --> fts
-  fts --> tsmd
-  tsmd --> PG
-  runner_py --> ExtAP[Alpaca]
-  trade_desk --> Alpaca[Alpaca_HTTP]
-  alphas --> Ollama[Ollama_HTTP]
-```
-
-## Low-level design (LLD)
-
-### Layers and modules
-
-| Layer | Path | Role |
-|-------|------|------|
-| **Routers** | [`api/routers/`](routers/) | HTTP boundary; query/body models from [`api/schemas/`](schemas/). |
-| **Repositories** | [`api/repositories/`](repositories/) | Parameterized SQL: alphas, `api_backtest_jobs` queue, universes, runtime config overlay. |
-| **Services** | [`api/services/`](services/) | Instrument OHLCV orchestration, market snapshot/movers/headlines, universe return analytics, dashboard-oriented Timescale queries used by routers. |
-| **Data / dashboard** | [`api/data_service.py`](data_service.py), [`api/db_dashboard.py`](db_dashboard.py) | `POST /data` summaries vs `GET /data/dashboard` DB-wide coverage. |
-| **Orchestration** | [`api/runner.py`](runner.py), [`api/worker_job.py`](worker_job.py), [`api/worker.py`](worker.py) | Serialize FinBT results; claim/execute jobs; async poll loop. |
-| **Resolution** | [`api/resolver.py`](resolver.py), [`api/index_universe.py`](index_universe.py), [`api/universe_resolve.py`](universe_resolve.py), [`api/backtest_resolve.py`](backtest_resolve.py) | Alpha import vs inline code; index/universe membership for job payloads. |
-
-Deeper package outline: [HTTP API package — Reference](../docs/reference/http-api-package.md).
-
-### Settings resolution
-
-Effective tunables merge **environment** (`SHUNYA_API_*` / `.env` loaded at startup) with the optional **`api_runtime_config`** JSON row (**`PATCH /settings/app`**). Secrets never go in the overlay; changing `.env` requires process restart. See the **Environment** table above and [`api/tunable_config.py`](tunable_config.py).
-
-### Sequence — async backtest job
-
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant API as FastAPI_routers_backtests
-  participant JR as repositories_backtests
-  participant PG as Postgres
-  participant WL as worker_loop
-  participant WJ as worker_job
-  participant RN as runner
-  participant FTS as fin_ts_factory
-
-  C->>API: POST /backtests
-  API->>JR: insert queued job
-  JR->>PG: INSERT api_backtest_jobs
-  loop Poll_until_stop
-    WL->>JR: claim_next_queued_job
-    JR->>PG: UPDATE SKIP_LOCKED
-  end
-  WL->>WJ: execute_claimed_backtest_job
-  WJ->>RN: run_backtest_from_payload
-  RN->>FTS: build_fin_ts
-  FTS->>PG: Timescale OHLCV optional
-  RN-->>WJ: serialized plus summary
-  WJ->>JR: mark_job_succeeded_or_failed
-  JR->>PG: UPDATE api_backtest_jobs
-```
-
-### Sequence — dashboard read path
-
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant R as routers_data
-  participant DD as db_dashboard
-  participant PG as Postgres
-
-  C->>R: GET /data/dashboard
-  R->>DD: compute_data_dashboard
-  DD->>PG: SQL on alpaca_bars_daily symbols
-  PG-->>DD: aggregates
-  DD-->>R: DataDashboardResponse
-  R-->>C: JSON
-```
-
-### Data model
-
-Schema is defined by SQL migrations under [`shunya/data/timescale/migrations/`](../shunya/data/timescale/migrations/). The diagram below shows **primary keys and foreign keys** only; the hypertable is **`alpaca_bars_daily`** (`session_date`). Full column lists live in **`001_init.sql`** through **`020_*.sql`** (020 drops the Yahoo-era tables).
-
-**API tables:** `api_alphas` (optional `default_universe_id` → `api_universes`), `api_backtest_jobs` (`alpha_id`, `request_payload`, `result_payload`, `status`, `execution_log`, `error_code`, …), `api_universe_members` (composite PK `universe_id` + `symbol_id`), `api_runtime_config` (singleton `id = 1`).
-
-**Market / research tables:** `symbols`, `alpaca_bars_daily`, `alpaca_corporate_actions`, `market_sessions`, `symbol_data_coverage`, `equity_indexes`, `symbol_index_membership`, SEC reference (`sec_companies`, `sic_codes`, view `symbol_reference`), SEC fundamentals `sec_facts`.
-
-```mermaid
-erDiagram
-  api_alphas ||--o{ api_backtest_jobs : alpha_id
-  api_universes ||--o{ api_universe_members : universe_id
-  api_alphas }o--o| api_universes : default_universe_id
-  symbols ||--o{ api_universe_members : symbol_id
-  symbols ||--o{ alpaca_bars_daily : symbol_id
-  symbols ||--o{ alpaca_corporate_actions : symbol_id
-  symbols ||--o{ symbol_data_coverage : symbol_id
-  sec_companies ||--o{ symbols : cik
-  sec_companies ||--o{ sec_facts : cik
-  equity_indexes ||--o{ symbol_index_membership : index_code
-  symbols ||--o{ symbol_index_membership : symbol_id
-
-  api_alphas {
-    uuid id PK
-    text name UK
-    text import_ref
-    text source_code
-    jsonb finstrat_config
-    uuid default_universe_id FK
-  }
-  api_backtest_jobs {
-    uuid id PK
-    uuid alpha_id FK
-    text status
-    jsonb request_payload
-    jsonb result_payload
-    jsonb execution_log
-    text error_code
-  }
-  api_universes {
-    uuid id PK
-    text name UK
-  }
-  api_universe_members {
-    uuid universe_id PK_FK
-    bigint symbol_id PK_FK
-  }
-  api_runtime_config {
-    int id PK
-    jsonb payload
-  }
-  symbols {
-    bigint id PK
-    text ticker UK
-  }
-  alpaca_bars_daily {
-    bigint symbol_id PK_FK
-    date session_date PK
-    text feed PK
-  }
-  equity_indexes {
-    text code PK
-    text display_name UK
-  }
-  symbol_index_membership {
-    bigint symbol_id PK_FK
-    text index_code PK_FK
-  }
-```
+| Path | Role |
+|------|------|
+| `main.py` | App factory, routers, CORS, startup worker loop |
+| `routers/` | HTTP endpoints (validate, delegate) |
+| `repositories/` | SQL for `api_*` tables |
+| `services/` | Instrument, market and universe analytics helpers |
+| `worker.py`, `worker_job.py`, `runner.py` | Backtest queue → `finTs` / `FinStrat` / `FinBT` → serialized result + benchmark |
+| `settings.py`, `tunable_config.py` | `SHUNYA_API_*` settings and the `api_runtime_config` overlay |
+| `live_main.py`, `routers/live*.py` | Daily live runner API and bridge |
 
 ## Tests
 
-- Unit: `pytest tests/test_api/ -m "not timescale"`
-- DB + HTTP integration: `pytest tests/test_api/ -m timescale` with `DATABASE_URL` set, or `SHUNYA_RUN_TIMESCALE_CONTAINER=1` and Docker (skips if Docker is unavailable).
-- **`test_alphas_crud_and_backtest_job`** enqueues `api_backtest_jobs` rows; any other process using the same database URL and running the API worker can **claim the same job** (`FOR UPDATE SKIP LOCKED`). That produces failures whose traceback points at `api/worker.py` even when pytest patches the in-process worker. Use **`SHUNYA_RUN_TIMESCALE_CONTAINER=1`** (isolated Timescale container for that test, even if `DATABASE_URL` is set) or **`SHUNYA_API_INTEGRATION_DATABASE_URL`** pointing at a database **no live API** is connected to. Only if you are sure nothing else is polling the queue: **`SHUNYA_TRUST_SHARED_DATABASE_FOR_QUEUE_TESTS=1`** with `DATABASE_URL`.
+```bash
+uv run pytest -q tests/test_api
+```
+
+Database-backed API tests need `DATABASE_URL` (or `SHUNYA_RUN_TIMESCALE_CONTAINER=1`); see [`tests/test_api/conftest.py`](../tests/test_api/conftest.py).

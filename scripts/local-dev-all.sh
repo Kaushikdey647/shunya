@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start local TimescaleDB (Docker), sync Python deps, migrate, then API + Vite UI.
-# Optional: --seed-alphas inserts example alpha rows (see docs/how-to/bootstrap-scripts.md).
+# Optional: --seed-alphas inserts example alpha rows (see docs/how-to/load-market-data.md).
 # Requires: Docker (with compose), uv, Node.js 20+, npm. Frees port 5432 for the compose service.
 set -euo pipefail
 
@@ -29,7 +29,7 @@ Options:
                   lists the bundled example alphas (idempotent skips existing names).
   -h, --help      Show this message
 
-Data ingest (OHLCV, index jobs) is not run automatically; see bootstrap-scripts
+Data ingest (OHLCV, index jobs) is not run automatically; see docs/how-to/load-market-data.md
 in the docs site (how-to) or scripts/README.md in the repo.
 EOF
       exit 0

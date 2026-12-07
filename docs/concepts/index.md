@@ -1,13 +1,75 @@
-# Concepts (quantitative finance)
+# Architecture
 
-These pages explain **ideas from asset management and systematic trading**, then relate them to **types and workflows in Shunya**. For API types, function signatures, and configuration knobs, see **[Documentation](../documentation/system-overview.md)**.
+Shunya is a daily systematic equity stack built on Alpaca. One pipeline serves research, backtests and live trading:
 
-| Topic | What you will learn |
-|-------|---------------------|
-| [Alphas, metrics, and evaluation](alphas-metrics-and-evaluation.md) | What an alpha is economically, how returns arise, common risk and performance metrics (with formulas). |
-| [Portfolios, construction, and PMS](portfolios-construction-and-pms.md) | Portfolios as weights, blending alphas, tracking performance, how a PMS sits in the stack. |
-| [Pipeline: alpha to execution](pipeline-alpha-to-execution.md) | End-to-end diagram: research through broker. |
-| [Alpha styles and Shunya patterns](alpha-styles-and-shunya-patterns.md) | Momentum, reversal, conditional, fundamental, technical — with Shunya-flavored examples. |
-| [Fundamentals for alphas](fundamentals-for-alphas.md) | Each `fun.*` field: meaning and usage. |
-| [Alpha design: rank, z-score, gates](alpha-design-rank-zscore-and-gates.md) | When to rank, z-score, use raw values, or gate with `trade_when`. |
-| [Risk management and avoiding losses](risk-management-and-avoiding-losses.md) | What Shunya actually enforces vs your own responsibility, pre-trade risk checks, kill-switches, and prudent-trading practice. |
+**stored data → `finTs` panel → alpha over `AlphaContext` → `FinStrat` targets → `FinBT` backtest or the daily live runner.**
+
+Alpaca is the only market data source and the only broker. Daily bars come from the SIP feed (IEX as fallback). Reference data and fundamentals come from SEC. Everything is loaded into Postgres/Timescale by CLI jobs, and research and backtests read from the database, never from an external API per run.
+
+## Components
+
+| Part | Role |
+|------|------|
+| **`shunya`** (PyPI `shunya-py`) | Library: data providers, `finTs`, `AlphaContext` operators, `FinStrat`, `FinBT`, risk vetting, live runner. |
+| **`shunya-timescale`** CLI | Loads SEC reference data, Alpaca daily bars and corporate actions, SEC companyfacts. Includes the `update-daily` cron job. |
+| **`shunya-live`** CLI | Daily live runner (`tick`), dry run (`plan`), kill switch (`halt` / `resume`), `status`. |
+| **`api/`** | FastAPI app: alphas, async backtest queue (worker runs in the API process), universes, indices, data dashboard, instruments, settings, live bridge. |
+| **`ui/`** | Vite + React app: Alpha Studio, backtests, universes, data dashboard, instrument pages, Live dashboard. |
+| **Postgres / Timescale** | Bars, corporate actions, symbol master, SEC facts, API state (alphas, jobs, universes), `live_*` tables. |
+
+## How the parts connect
+
+```mermaid
+flowchart LR
+    subgraph loaders [Loaders: CLI jobs]
+        SEC[SEC company_tickers / submissions / companyfacts]
+        ALP[Alpaca REST: assets, bars, corporate actions]
+    end
+    subgraph db [Postgres / Timescale]
+        REF[symbols, sec_companies, sic_codes]
+        BARS[alpaca_bars_daily + alpaca_corporate_actions]
+        FACTS[sec_facts]
+        APIDB[api_* tables]
+        LIVE[live_* tables]
+    end
+    subgraph lib [shunya library]
+        FTS[finTs panel]
+        FS[FinStrat]
+        BT[FinBT]
+        RUN[live runner]
+    end
+    SEC --> REF
+    SEC --> FACTS
+    ALP --> REF
+    ALP --> BARS
+    BARS --> FTS
+    FACTS --> FTS
+    REF --> FTS
+    FTS --> FS
+    FS --> BT
+    FS --> RUN
+    RUN -->|OPG orders| ALP
+    API[FastAPI + worker] --> APIDB
+    API --> BT
+    UI[React UI] --> API
+    RUN --> LIVE
+```
+
+- **Research and backtests** read the database through `TimescaleAlpacaProvider` (bars, adjusted at read time) and `SecCompanyfactsFundamentalProvider` (`fun.*`). See [Data model](data-model.md).
+- **The API** stores alphas and backtest jobs in Postgres. A worker task inside the API process claims queued jobs and runs them through `FinBT`. See [Strategy and backtest](strategy-and-backtest.md).
+- **The live runner** is a cron job (`shunya-live tick`). It replays each deployed alpha with `FinStrat` and sends market-on-open orders to Alpaca. See [Daily live trading](live-trading.md).
+
+## Daily timeframe only
+
+Algorithms run on daily bars. There is no streaming, intraday bar spec or order slicing. Alpaca is used over REST only. A signal on session T's full daily bar fills at session T+1's opening auction, both in `FinBT` and live. Close-mode execution (market-on-close on a pre-close bar) is on the [roadmap](../roadmap.md).
+
+## Layering
+
+Engines sit behind small ports (`BacktestEngine`, cross-section ops). API routers map domain errors to HTTP codes. See [ADR 001: layering](../reference/adr-001-architecture-layers.md) and [Ports and adapters](../reference/python/ports-adapters.md).
+
+## Where to read next
+
+- [Data model](data-model.md): what is stored and how it becomes a panel.
+- [Panels and operators](panels-and-operators.md): `finTs`, `AlphaContext`, `ts.*` / `cs.*`.
+- [Alpha design](alpha-design.md) and [Alpha evaluation](alpha-evaluation.md).
+- [Quickstart](../get-started/quickstart.md) to run it.

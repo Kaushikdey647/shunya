@@ -1,6 +1,6 @@
 # Ports and adapters
 
-Protocols stay importable without pulling a concrete engine. [ADR 001](../adr/001-architecture-layers.md) is the layering decision. The HTTP worker calls `BacktraderBacktestEngine`, which delegates to `FinBT`.
+Protocols stay importable without pulling a concrete engine. [ADR 001](../adr-001-architecture-layers.md) is the layering decision. The HTTP worker calls `BacktraderBacktestEngine`, which delegates to `FinBT`.
 
 ## Backtest port
 

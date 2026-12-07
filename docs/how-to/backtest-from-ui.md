@@ -1,47 +1,60 @@
-# Create and run a backtest from the web UI
+# Backtest from the web UI
 
-This walkthrough assumes [Local dev: API, worker, and UI](local-dev-api-ui.md) is already working (API on port 8000, UI on Vite’s port, database migrated if you use the job queue).
+Assumes [Local development](local-dev.md) works (API on :8000, UI running, database migrated) and the database has daily bars for your universe ([Load market and reference data](load-market-data.md)).
 
-## 1. Open Alpha Studio
+## 1. Pick an alpha
 
-In the sidebar under **Studio**, choose **Studio** (hub) or go to `/studio`. Open an existing alpha workspace (`/studio/:alphaId`) or create one via **New** (`/studio/new`).
+Open **Studio** (`/studio`) and an alpha workspace (`/studio/:alphaId`), or create one ([Write alphas in Alpha Studio](write-alphas-in-studio.md)). You can also start from **Backtests → New** (`/backtests/new`) and choose the alpha there.
 
-## 2. Edit the alpha
+## 2. Configure the run
 
-- **Inline Python** — stored `source_code` in the API database; executed in the **worker** at backtest time when present (takes precedence over `import_ref` when non-empty).
-- **`import_ref`** — allow-listed module path such as `examples.alphas.<module>:alpha` when not using inline code.
+The backtest panel (same form in the workspace and on `/backtests/new`):
 
-FinStrat JSON config is stored as **`finstrat_config`** on the alpha record.
+| Setting | Meaning |
+|---------|---------|
+| **Index universe** | members from `symbol_index_membership` (needs `sync-index-memberships`). Only indexes with members are offered |
+| **Saved universe** | members of a universe from **Universes** (`/universe`) |
+| **Benchmark ticker** | saved-universe runs only, optional. Empty = cap-weighted benchmark of the members |
+| **Skip members with no OHLCV** | drop members without bars in the window instead of failing the job |
+| **Include test period** | show results through the test slice (see below) |
+| **Finstrat override** | optional JSON merged over the alpha's stored `finstrat_config` |
+| **finbt.*** | `cash`, `commission`, `slippage_pct`, `sector_group_column`, `validate_finite_targets` |
 
-## 3. Enqueue a backtest
+What the server does with the request (`POST /backtests`):
 
-Use the Studio UI control to create a **backtest job** (POST to `/backtests`). The worker picks up jobs from the database queue.
+- **Fixed window:** daily bars over `[2020-01-01, 2026-01-01)`; any client dates or bar spec are overwritten.
+- **Tune vs test:** with *Include test period* off (default), stored metrics and series stop before **2025-01-01**, so the last year stays out-of-sample.
+- **Data source:** index and universe runs read stored bars only (`market_data_provider=timescale`) and fail up front if a member has no bars in the window, unless the skip option is on.
+- **Benchmark:** without `benchmark_ticker`, the result compares against the cap-weighted total return of the run's own members (previous-session weights from point-in-time SEC shares × close). An explicit ticker such as `SPY` needs its own bars in the database. Index runs always use the member benchmark in the UI.
+- **Fundamentals:** an alpha that references `fun.*` gets SEC fundamentals attached automatically.
 
-## 4. Follow progress
+## 3. Run and follow progress
 
-Under **Studio → Backtests** (`/backtests`), open the list and then a job detail page (`/backtests/:jobId`) for status, logs, and (when `succeeded`) charts and metrics. The status poll is `GET /backtests/{job_id}` (`result_summary`). Charts load `GET /backtests/{job_id}/result`.
+Submit with **Run backtest** (⌘/Ctrl+Enter in the workspace). The job is queued in Postgres and picked up by the worker loop inside the API process.
 
-When a job finishes successfully, the detail page shows a **metrics strip**, an **indexed performance** chart versus the run’s benchmark (when configured), and additional **tearsheets** (returns heatmap, turnover, sector exposure, return distribution, rolling Sharpe, target weights over time).
+- **Backtests** (`/backtests`) lists jobs and their status (`queued`, `running`, `succeeded`, `failed`).
+- The detail page (`/backtests/:jobId`) polls `GET /backtests/{job_id}` and loads `GET /backtests/{job_id}/result` on success. The Studio workspace also shows the job's execution log (`GET /backtests/{job_id}/logs`).
 
-![Backtest job — KPIs and performance chart](../backtest-1.png)
+## 4. Read the results
 
-![Backtest job — tearsheet panels](../backtest-2.png)
+A metrics strip, a performance chart indexed to 100 against the benchmark, and tearsheets: monthly returns heatmap, turnover, sector exposure, return distribution, rolling Sharpe, target weights.
 
-## HTTP semantics (what the UI relies on)
+![Backtest detail: KPIs and performance](../backtest-1.png)
 
-From the authoritative [api/README.md](https://github.com/Kaushikdey647/shunya/blob/main/api/README.md):
+![Backtest detail: tearsheets](../backtest-2.png)
 
-- **`POST /backtests`** uses a **fixed** simulation window **`[2020-01-01, 2026-01-01)`** (end exclusive) and **daily** bars. Client-supplied `fin_ts.start_date`, `end_date`, and `bar_spec` are **overwritten** by the server.
-- **`include_test_period_in_results`** (default `false`) — when `false`, stored metrics and time series **exclude** the **test** slice from **2025-01-01** onward (tune-only view in dashboards).
-- **`POST` with `index_code`** — resolves constituents from `symbol_index_membership`, forces **`market_data_provider=timescale`**. The benchmark is the cap-weighted total return of the members (SEC shares × close) unless you send **`benchmark_ticker`**. You can set **`omit_index_members_missing_ohlcv`: true** to drop members without bars.
-- **`POST` with `universe_id`** (mutually exclusive with **`index_code`**) — resolves members from **`api_universe_members`**; **`benchmark_ticker`** (e.g. `SPY`) is optional; omitted, the members' cap-weighted total return is used. Same Timescale-only panel rules; optional **`omit_universe_members_missing_ohlcv`** drops members without OHLCV in the window.
+In Studio, **AI review** can summarize the numbers when Ollama is configured. What the metrics mean: [Alpha evaluation](../concepts/alpha-evaluation.md).
 
 ## Troubleshooting
 
-- **Job stuck / failed** — confirm the **API process** (`uvicorn api.main:app`) is running with the same **`DATABASE_URL`** you use from the UI (the in-process worker loop runs inside that process; there is no separate worker binary to start by default). Check API logs for claim/run errors.
-- **Queue test flakes** — if you also run pytest against the same DB, see the “job queue” warnings in [api/README.md](https://github.com/Kaushikdey647/shunya/blob/main/api/README.md).
+| Symptom | Check |
+|---------|-------|
+| Job stays `queued` | the API process is running with the same `DATABASE_URL` as the UI's API; check its logs |
+| "No daily bars in range" | ingest the missing tickers (`ingest-bars --symbols ...`), or enable the skip option |
+| Index list empty | run `shunya-timescale sync-index-memberships` |
+| Benchmark shows an error | for the member benchmark, members need SEC shares (`ingest-companyfacts`); for a ticker, ingest its bars |
 
 ## See also
 
-- [Studio](../ui/studio.md) — UI features (Monaco, lint, results).
-- [HTTP API (overview)](../reference/http-api-package.md) — route outline.
+- [Strategy and backtest](../concepts/strategy-and-backtest.md)
+- [HTTP API](../reference/http-api.md)

@@ -16,13 +16,17 @@ flowchart LR
     finStratObj --> targetsMod
     finBtObj --> targetsMod
     portfolioSvc --> execAdapter[shunya.algorithm.execution.AlpacaExecutionAdapter]
+    finStratObj --> liveRunner[shunya.live.runner daily cron]
 ```
+
+Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`); the live runner trades once per day through Alpaca REST. See [Architecture](https://kaushikdey647.github.io/shunya/concepts/) for the full picture.
 
 ### Module responsibilities
 
 - `shunya/data/providers.py`
-  - External data access abstractions.
-  - Includes Alpaca OHLCV providers and Timescale-backed panels.
+  - `MarketDataProvider` contract and the live Alpaca bars provider.
+- `shunya/data/timescale/`
+  - Ingest CLI (`shunya-timescale`), SQL migrations, `TimescaleAlpacaProvider` (stored bars adjusted at read time), SEC reference sync and `sec_facts` fundamentals.
 - `shunya/data/fints.py`
   - Builds the canonical panel (`Ticker`, `Date`) dataframe.
   - Adds engineered features and classification columns.
@@ -39,6 +43,8 @@ flowchart LR
   - Broker-side guardrails, order submission, bounded status observation, and order cancellation hook.
 - `shunya/algorithm/targets.py`
   - Shared target/delta/cap helpers used in backtest and live-style paths (gross/net caps, turnover budgets, ADV caps).
+- `shunya/live/`
+  - Daily cron runner (`shunya-live`): books/sleeves, signals, OPG order submission, kill switch, Postgres ledger.
 - `shunya/utils/indicators.py`
   - Dataframe feature names and compatibility constants.
 
@@ -68,7 +74,7 @@ Use this sequence to avoid regressions:
    - Decide whether this is data-layer, signal-layer, target-layer, portfolio-layer, or execution-layer.
    - Add parameters with conservative defaults.
 2. Implement in shared modules first
-   - If both `FinBT` and portfolio/OMS paths need behavior, add helper(s) in `targets.py` or a shared module.
+   - If both `FinBT` and the live runner need behavior, add helper(s) in `targets.py` or a shared module.
 3. Wire into orchestrators
    - Add to `FinBT` and/or `PortfolioConstructionService` / your service-layer submit loop.
    - Surface decisions/warnings in reports.
@@ -76,7 +82,7 @@ Use this sequence to avoid regressions:
    - Unit tests for helper functions.
    - Behavioral tests for `FinBT` and execution adapters as appropriate.
 5. Update docs
-   - Add usage snippet and caveats in [`README.md`](README.md).
+   - Update the relevant page under `docs/` (and `mkdocs.yml` nav) in the same change.
 
 ## Common extension recipes
 
@@ -140,7 +146,7 @@ Use this sequence to avoid regressions:
 
 Guides live under **`docs/`** with navigation in **`mkdocs.yml`**. Before pushing doc changes, run **`uv run mkdocs build --strict`** from the repo root (with the **`docs`** dependency group installed via **`uv sync --group docs`**).
 
-The live site is built by **`.github/workflows/docs.yml`** and must be served from **GitHub Pages → Build and deployment → Source: GitHub Actions**. If Source is set to **Deploy from a branch**, GitHub runs **Jekyll** on the Markdown tree and the **Material sidebar disappears** (plain centered layout). See **`docs/how-to/documentation-site-github-pages.md`** for the fix and local preview commands.
+The live site is built by **`.github/workflows/docs.yml`** and must be served from **GitHub Pages → Build and deployment → Source: GitHub Actions**. If Source is set to **Deploy from a branch**, GitHub runs **Jekyll** on the Markdown tree and the **Material sidebar disappears** (plain centered layout). See **`docs/how-to/docs-site.md`** for the fix and local preview commands.
 
 ## Testing expectations
 
@@ -149,9 +155,10 @@ Run (same as [`README.md`](README.md); add `-q` for quieter output):
 ```bash
 uv sync --extra dev
 # optional: `--extra notebook` for `ipykernel`, or `uv sync --all-extras`
-uv run pytest
-# or: uv run pytest -q
+uv run pytest -q --ignore=tests/test_timescale_integration.py
 ```
+
+Tests that need Postgres are marked `timescale`; they run against `DATABASE_URL` or a testcontainer (`SHUNYA_RUN_TIMESCALE_CONTAINER=1`). There is no live Alpaca access in tests: use fakes that mirror alpaca-py response shapes.
 
 When changing critical paths, add tests in relevant files:
 
@@ -165,18 +172,20 @@ When changing critical paths, add tests in relevant files:
 - Portfolio: `tests/test_portfolio_manager.py`
 - Trading/execution: `tests/test_execution_adapter.py`
 - End-to-end adapter flow: `tests/test_integration_rebalance.py`
+- Timescale ingest / providers / SEC: `tests/test_timescale/`
+- Live runner: `tests/test_live/`
 
 ## PR checklist
 
 - [ ] Inputs validated and errors are actionable.
-- [ ] Shared logic reused across `FinBT` and portfolio/OMS call sites where applicable.
+- [ ] Shared logic reused across `FinBT` and the live runner where applicable.
 - [ ] Warnings/reporting updated for new risk/execution behavior.
 - [ ] Reconciliation behavior tested for residual and remediation paths when you change execution code.
 - [ ] Tests added/updated and passing.
-- [ ] [`README.md`](README.md) updated for user-facing changes.
 - [ ] User-facing **`docs/`** updates and **`mkdocs.yml` → `nav`** when navigation or behavior changes; **`uv run mkdocs build --strict`** passes.
 
 ## Notes on market data and fundamentals
 
-- Classification / SIC comes from SEC reference sync (`sync-reference`); treat as point-in-time carefully.
-- For production-grade attribution/constraints, consider a point-in-time vendor dataset and keep `Ticker` to stable security-id mapping externally.
+- Alpaca is the only market data source; daily history uses the SIP feed (IEX only as a fallback).
+- Classification / SIC comes from SEC reference sync (`sync-reference`); fundamentals from SEC companyfacts (`sec_facts`), visible from the session after the filing date.
+- Never filter historical data by current tradability (`is_alpaca_tradable`): that introduces survivorship bias.

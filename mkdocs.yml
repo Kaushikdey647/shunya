@@ -79,54 +79,44 @@ plugins:
 
 nav:
   - Home: index.md
-  - Glossary: glossary.md
-  - Install: install.md
-  - Quickstart: quickstart.md
+  - Get started:
+      - Install: get-started/install.md
+      - Quickstart: get-started/quickstart.md
   - Concepts:
-      - Introduction: concepts/index.md
-      - "Alphas, metrics, and evaluation": concepts/alphas-metrics-and-evaluation.md
-      - "Portfolios, construction, and PMS": concepts/portfolios-construction-and-pms.md
-      - "Pipeline: alpha to execution": concepts/pipeline-alpha-to-execution.md
-      - "Alpha styles and Shunya patterns": concepts/alpha-styles-and-shunya-patterns.md
-      - "Fundamentals for alphas": concepts/fundamentals-for-alphas.md
-      - "Alpha design: rank, z-score, gates": concepts/alpha-design-rank-zscore-and-gates.md
-      - "Risk management and avoiding losses": concepts/risk-management-and-avoiding-losses.md
-  - Documentation:
-      - "System overview": documentation/system-overview.md
-      - "Asynchronous backtest sequence": documentation/backtest-sequence.md
-      - "Data layer: finTs and providers": documentation/fints-providers.md
-      - "Signals: FinStrat and FinBT": documentation/finstrat-finbt.md
-      - Portfolio construction and risk: documentation/portfolio-risk.md
-      - "Daily live trading": documentation/live-trading.md
-      - Operators and cross-section: documentation/operators.md
+      - "Architecture": concepts/index.md
+      - "Data model": concepts/data-model.md
+      - "Panels and operators": concepts/panels-and-operators.md
+      - "Fundamentals (fun.*)": concepts/fundamentals.md
+      - "Alpha design": concepts/alpha-design.md
+      - "Alpha evaluation": concepts/alpha-evaluation.md
+      - "Strategy and backtest": concepts/strategy-and-backtest.md
+      - "Daily live trading": concepts/live-trading.md
   - How-to guides:
-      - "Local dev: API, worker, and UI": how-to/local-dev-api-ui.md
-      - "Documentation site & GitHub Pages": how-to/documentation-site-github-pages.md
-      - "Bootstrap scripts (API + UI + DB)": how-to/bootstrap-scripts.md
-      - Timescale first-run checklist: how-to/timescale-checklist.md
-      - Backtest from the web UI: how-to/backtest-from-ui.md
-      - "Alpha Studio: AI assist and DSL": how-to/alpha-studio-ai-dsl.md
-  - Web application:
-      - Overview: ui/overview.md
-      - Research: ui/research.md
-      - "Design tokens": ui/design-tokens.md
-      - Studio: ui/studio.md
-      - Configuration: ui/configuration.md
-      - "Keyboard shortcuts": ui/keyboard-shortcuts.md
-  - Data & integrations:
-      - Local Timescale: data_timescale.md
-      - "Market data routing": market_data_routing.md
-      - "ADR 001: layering": adr/001-architecture-layers.md
+      - "Local development": how-to/local-dev.md
+      - "Load market and reference data": how-to/load-market-data.md
+      - "Write alphas in Alpha Studio": how-to/write-alphas-in-studio.md
+      - "Backtest from the web UI": how-to/backtest-from-ui.md
+      - "Use the web app": how-to/use-the-web-app.md
+      - "Deploy the daily live runner": how-to/deploy-live-runner.md
+      - "Documentation site": how-to/docs-site.md
   - Reference:
       - reference/index.md
-      - "Python package (shunya)": reference/library.md
-      - "Algorithms and backtesting": reference/algorithm.md
-      - "Data access": reference/data.md
-      - "Market data contracts": reference/market-data.md
-      - "Shared contracts": reference/contracts.md
-      - "Ports and adapters": reference/ports-adapters.md
-      - "HTTP API (overview)": reference/http-api-package.md
-      - "HTTP API (api.main)": reference/api-library.md
-      - "HTTP settings and errors": reference/http-settings-errors.md
-      - "HTTP models": reference/http-models.md
-      - "HTTP behavior beyond OpenAPI": reference/http-beyond-openapi.md
+      - "CLI": reference/cli.md
+      - "Configuration (env vars)": reference/configuration.md
+      - "Database schema": reference/database.md
+      - "HTTP API": reference/http-api.md
+      - Python API:
+          - "Package (shunya)": reference/python/library.md
+          - "Algorithms and backtesting": reference/python/algorithm.md
+          - "Data access": reference/python/data.md
+          - "Market data contracts": reference/python/market-data.md
+          - "Shared contracts": reference/python/contracts.md
+          - "Ports and adapters": reference/python/ports-adapters.md
+          - "HTTP app (api.main)": reference/python/http-app.md
+          - "HTTP settings and errors": reference/python/http-settings-errors.md
+          - "HTTP models": reference/python/http-models.md
+      - "UI keyboard shortcuts": reference/ui-keyboard-shortcuts.md
+      - "UI design tokens": reference/ui-design-tokens.md
+      - "ADR 001: layering": reference/adr-001-architecture-layers.md
+      - Glossary: reference/glossary.md
+  - Roadmap: roadmap.md
