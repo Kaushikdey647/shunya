@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 import os
-import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -25,8 +24,7 @@ from shunya.schemas.transforms import merge_finstrat_runtime_dict
 # Sector / industry neutralization needs Timescale classifications the hosted runner lacks.
 LIVE_NEUTRALIZATIONS = ("none", "market")
 
-_VOLUME_USE = re.compile(r"\b(?:adj_)?volume\b", re.IGNORECASE)
-# Hosted runner reads Alpaca IEX bars: IEX prints are a few percent of consolidated volume.
+# Halted / suspended names can lack a bar on the signal date; tolerate a few before halting.
 MAX_MISSING_FRACTION = 0.05
 
 
@@ -36,17 +34,6 @@ class StaleDataError(RuntimeError):
 
 class UnsupportedForLive(ValueError):
     """Alpha or config uses a feature the hosted runner cannot provide."""
-
-
-def live_strategy_warnings(alpha_source: str) -> List[str]:
-    """Non-fatal caveats shown at deploy time."""
-    out: List[str] = []
-    if _VOLUME_USE.search(alpha_source or ""):
-        out.append(
-            "alpha reads volume: live bars come from the Alpaca IEX feed, whose volume is a small, "
-            "venue-specific slice of consolidated volume; backtest on the same feed before trusting it"
-        )
-    return out
 
 
 def validate_live_strategy(alpha_source: str, finstrat_config: Mapping[str, Any]) -> Dict[str, Any]:
@@ -69,8 +56,7 @@ def load_daily_fin_ts(
 ) -> finTs:
     """Daily bars ``[signal_date - lookback_days, signal_date]`` (Alpaca, split/dividend adjusted, by default).
 
-    IEX has days without prints for thinly traded names, so missing symbols (up to
-    :data:`MAX_MISSING_FRACTION`) and NaN bars are tolerated; FinStrat skips non-finite names per date.
+    Missing symbols (up to :data:`MAX_MISSING_FRACTION`) and NaN bars are tolerated; FinStrat skips non-finite names per date.
     More missing than that raises :class:`StaleDataError` (the runner auto-halts).
     """
     if market_data is None:

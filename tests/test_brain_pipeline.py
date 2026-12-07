@@ -51,11 +51,10 @@ def test_winsorize_all_nan_returns_zeros():
     assert float(jnp.sum(jnp.abs(y))) == 0.0
 
 
-def test_rank_sorts_non_finite_last():
+def test_rank_maps_non_finite_to_midpoint():
     x = jnp.array([3.0, float("nan"), 1.0], dtype=jnp.float32)
     r = rank(x)
-    assert float(r[1]) == 1.0
-    assert float(r[2]) < float(r[1])
+    assert (float(r[0]), float(r[1]), float(r[2])) == (1.0, 0.5, 0.0)
 
 
 def test_linear_decay_matches_brain_weights():

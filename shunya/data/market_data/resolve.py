@@ -26,13 +26,13 @@ def env_demo_relaxed() -> bool:
 
 
 def env_alpaca_bar_upstream_id() -> str:
-    """Resolve ``SHUNYA_ALPACA_BAR_FEED`` to ``alpaca_iex`` (default), ``alpaca_sip``, or delayed SIP."""
-    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "iex").strip().lower()
-    if raw == "sip":
-        return "alpaca_sip"
+    """Resolve ``SHUNYA_ALPACA_BAR_FEED`` to ``alpaca_sip`` (default), ``alpaca_iex``, or delayed SIP."""
+    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "sip").strip().lower()
+    if raw == "iex":
+        return "alpaca_iex"
     if raw in ("delayed_sip", "delayed-sip"):
         return "alpaca_delayed_sip"
-    return "alpaca_iex"
+    return "alpaca_sip"
 
 
 def alpaca_market_keys_available() -> bool:

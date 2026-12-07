@@ -116,7 +116,9 @@ class AlphaContext:
     high: AlphaSeries
     low: AlphaSeries
     close: AlphaSeries
-    adj_volume: AlphaSeries
+    volume: AlphaSeries
+    vwap: AlphaSeries
+    trade_count: AlphaSeries
     ts: TimeSeriesOps
     cs: CrossSectionOps
     fun: FunNamespace

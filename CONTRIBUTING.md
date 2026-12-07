@@ -33,7 +33,7 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - `shunya/algorithm/finstrat.py`
   - Alpha pipeline: builds `AlphaContext`, computes raw scores, then optional decay, truncation, neutralization, and scaling.
 - `shunya/algorithm/alpha_context.py`
-  - Alpha authoring interface (`ctx.open/high/low/close/adj_volume`, `ctx.ts.*`, `ctx.cs.*`).
+  - Alpha authoring interface (`ctx.open/high/low/close/vwap/volume/trade_count`, `ctx.ts.*`, `ctx.cs.*`).
 - `shunya/algorithm/finbt.py`
   - Backtrader wrapper for paper/research simulation.
 - `shunya/algorithm/portfolio_manager.py`

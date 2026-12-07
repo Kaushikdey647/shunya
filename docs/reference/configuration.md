@@ -20,7 +20,7 @@ Every variable below is read by current code. The API loads a repo-root `.env` (
 | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | — | ingest CLI, live runner, API market/news/instrument routes | Alpaca credentials. |
 | `SHUNYA_ALPACA_API_KEY_ID`, `SHUNYA_ALPACA_API_SECRET_KEY` | — | same | Used when the `APCA_*` names are unset. |
 | `SHUNYA_ALPACA_PAPER` | `true` | all Alpaca clients | Paper trading endpoint. |
-| `SHUNYA_ALPACA_BAR_FEED` | `iex` | `AlpacaHistoricalMarketDataProvider`, market routing | Feed for live bar fetches: `iex`, `sip`, `delayed_sip`. |
+| `SHUNYA_ALPACA_BAR_FEED` | `sip` | `AlpacaHistoricalMarketDataProvider`, market routing | Feed for live bar fetches: `iex`, `sip`, `delayed_sip`. |
 | `SHUNYA_ALPACA_BAR_ADJUSTMENT` | `all` | `AlpacaHistoricalMarketDataProvider` | `all`, `split`, `dividend`, `raw` for live fetches (Alpaca's own default is `raw`). |
 | `SHUNYA_STORED_BAR_FEED` | `sip` | `TimescaleAlpacaProvider`, dashboard, universe analytics | Which `alpaca_bars_daily.feed` to read: `sip` or `iex`. |
 | `SHUNYA_MARKET_DATA_DEMO_RELAXED` | off | market routing | Truthy relaxes route eligibility for demos. |

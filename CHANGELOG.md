@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Alpha context fields (#6), breaking:** `ctx.adj_volume` is renamed to **`ctx.volume`** (SIP consolidated volume, split-adjusted). Saved alphas that use `ctx.adj_volume` must be edited. New **`ctx.vwap`** (adjusted daily VWAP) and **`ctx.trade_count`** (raw trades per session) come from the tensor bundle; they are NaN where the provider does not report them.
+- **`cs.rank` NaN contract (#6):** ranks are computed over finite values only, and NaN inputs map to `0.5`. Previously NaN names got the top rank, and all-NaN warm-up bars received arbitrary ranks.
+- **Live feed (#6):** `SHUNYA_ALPACA_BAR_FEED` now defaults to **`sip`**, matching stored backtest bars. The IEX volume deploy warning (`live_strategy_warnings`) and the `warnings` field of deploy responses are removed.
+
 ### Added
 
 - **SEC companyfacts → `fun.*` (#17):** Timescale **`sec_facts`** (migration `019`), **`shunya-timescale ingest-companyfacts`** (bulk zip / per-CIK), and **`SecCompanyfactsFundamentalProvider`** with filed-date / next-session visibility, `period_start` uniqueness, YTD cash-flow differencing, and first-known vs restatement semantics. Live strategies may use **`fun.*`** when `DATABASE_URL` is set.

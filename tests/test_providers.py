@@ -178,7 +178,7 @@ def _one_bar() -> list:
     return [_Bar(100.0, 101.0, 99.0, 100.5, 1_000, pd.Timestamp("2024-01-02 05:00:00+00:00"))]
 
 
-def test_alpaca_provider_defaults_to_iex_and_adjusted_bars(monkeypatch):
+def test_alpaca_provider_defaults_to_sip_and_adjusted_bars(monkeypatch):
     from alpaca.data.enums import Adjustment, DataFeed
 
     monkeypatch.delenv("SHUNYA_ALPACA_BAR_FEED", raising=False)
@@ -187,7 +187,7 @@ def test_alpaca_provider_defaults_to_iex_and_adjusted_bars(monkeypatch):
     monkeypatch.setattr("shunya.data.providers.build_stock_historical_data_client", lambda _s: client)
     AlpacaHistoricalMarketDataProvider(api_key="k", secret_key="s").download(["AAPL"], "2024-01-01", "2024-01-10")
     req = client.requests[0]
-    assert req.feed == DataFeed.IEX
+    assert req.feed == DataFeed.SIP
     assert req.adjustment == Adjustment.ALL
 
     monkeypatch.setenv("SHUNYA_ALPACA_BAR_ADJUSTMENT", "nope")

@@ -27,7 +27,8 @@ An alpha is a function `alpha(ctx) -> scores` that returns one score per ticker 
 
 | Surface | Contents |
 |---------|----------|
-| `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.adj_volume` | `AlphaSeries` (time × tickers) up to the current bar. |
+| `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.vwap` | Adjusted prices, `AlphaSeries` (time × tickers) up to the current bar. |
+| `ctx.volume`, `ctx.trade_count` | Consolidated SIP volume (split-adjusted) and raw trade count. Gap sessions are NaN in every field; see the NaN rules in `api/alpha_dsl_reference.md`. |
 | `ctx.ts.*` | Time-series operators per ticker. |
 | `ctx.cs.*` | Cross-sectional operators on the latest row. |
 | `ctx.fun.<Name>` / `ctx.feature(name)` | Attached fundamentals and other extra columns. |

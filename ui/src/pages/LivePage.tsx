@@ -216,7 +216,7 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
         <Title order={4}>Deploy alpha as sleeve</Title>
         <Text size="xs" c="dimmed">
           Freezes the alpha source, FinStrat config and universe tickers and pushes them to the hosted runner. Live v1
-          supports neutralization none/market and no fundamentals. Live bars come from the Alpaca IEX feed (split/dividend adjusted).
+          supports neutralization none/market and no fundamentals. Live bars come from the Alpaca SIP feed (split/dividend adjusted), the same feed backtests read.
         </Text>
         <SimpleGrid cols={{ base: 1, md: 4 }}>
           <Select
@@ -246,11 +246,6 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
             </Text>
           )}
         </Group>
-        {(deploy.data?.warnings ?? []).map((w) => (
-          <Alert key={w} color="yellow">
-            {w}
-          </Alert>
-        ))}
         <ApiErrorAlert error={deploy.error} />
       </Stack>
     </Paper>

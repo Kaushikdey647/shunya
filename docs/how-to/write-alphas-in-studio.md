@@ -24,7 +24,7 @@ Studio wraps your body in `def alpha(ctx):` and injects these roots:
 
 | Root | Meaning |
 |------|---------|
-| `ctx.*` | panel: `open`, `high`, `low`, `close`, `adj_volume`, `n_tickers`, `feature_names`, `ctx.feature("Name")` |
+| `ctx.*` | panel: `open`, `high`, `low`, `close`, `vwap`, `volume`, `trade_count`, `n_tickers`, `feature_names`, `ctx.feature("Name")` |
 | `ts.*` | time series on `(time, n_tickers)`: `delay`, `delta`, `sum`, `mean`, `std`, `zscore`, `rank`, `regression`, `humpdecay` |
 | `cs.*` | cross-section on the latest bar: `rank`, `zscore`, `scale`, `sign`, `winsorize`, `neutralize_market`, `neutralize_groups` |
 | `fun.*` | SEC fundamentals, e.g. `fun.Revenue`, `fun.Return_On_Equity`, `fun.Shares_Outstanding` (aliases like `fun.net_income` resolve too) |

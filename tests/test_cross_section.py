@@ -66,3 +66,32 @@ def test_sign_maps_to_minus_one_zero_plus_one():
     x = jnp.array([-2.0, 0.0, 3.0, jnp.nan], dtype=jnp.float32)
     y = cross_section.sign(x)
     assert np.allclose(np.asarray(y), np.array([-1.0, 0.0, 1.0, 0.0], dtype=float))
+
+
+# --- NaN contract: gaps / warm-up never become a signal ---------------------------------------
+
+
+def test_rank_ignores_non_finite_and_maps_them_to_midpoint():
+    x = jnp.array([30.0, jnp.nan, 10.0, jnp.inf, 20.0], dtype=jnp.float32)
+    r = np.asarray(cross_section.rank(x))
+    assert np.allclose(r, [1.0, 0.5, 0.0, 0.5, 0.5])
+
+
+def test_rank_all_nan_warmup_is_flat():
+    r = np.asarray(cross_section.rank(jnp.full((4,), jnp.nan, dtype=jnp.float32)))
+    assert np.allclose(r, 0.5)
+    # Flat ranks carry no exposure once market-neutralized.
+    assert np.allclose(np.asarray(cross_section.neutralize_market(jnp.asarray(r))), 0.0)
+
+
+def test_rank_single_finite_value_is_midpoint():
+    r = np.asarray(cross_section.rank(jnp.array([jnp.nan, 3.0], dtype=jnp.float32)))
+    assert np.allclose(r, 0.5)
+
+
+def test_zscore_and_neutralize_zero_out_non_finite():
+    x = jnp.array([1.0, jnp.nan, 3.0], dtype=jnp.float32)
+    z = np.asarray(cross_section.zscore(x))
+    assert z[1] == 0.0 and z[0] == pytest.approx(-1.0, abs=1e-4) and z[2] == pytest.approx(1.0, abs=1e-4)
+    n = np.asarray(cross_section.neutralize_market(x))
+    assert np.allclose(n, [-1.0, 0.0, 1.0])
