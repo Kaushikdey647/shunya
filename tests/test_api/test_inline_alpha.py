@@ -16,7 +16,7 @@ def test_resolve_from_wrapped_canonical() -> None:
     t = 5
     zero = jnp.zeros((t, n), dtype=jnp.float32)
     ctx = AlphaContext(
-        open=zero, high=zero, low=zero, close=zero, adj_volume=zero, features=None
+        open=zero, high=zero, low=zero, close=zero, volume=zero, features=None
     )
     out = fn(ctx)
     assert out.shape == (n,)
@@ -31,7 +31,7 @@ def alpha(ctx):
     t = 5
     zero = jnp.zeros((t, n), dtype=jnp.float32)
     ctx = AlphaContext(
-        open=zero, high=zero, low=zero, close=zero, adj_volume=zero, features=None
+        open=zero, high=zero, low=zero, close=zero, volume=zero, features=None
     )
     out = fn(ctx)
     assert out.shape == (n,)
@@ -61,7 +61,7 @@ def alpha(ctx):
     fn = resolve_alpha_for_backtest("examples.alphas.sma_ratio_20:alpha", src)
     z = jnp.zeros((3, 2), dtype=jnp.float32)
     ctx = AlphaContext(
-        open=z, high=z, low=z, close=z, adj_volume=z, features=None
+        open=z, high=z, low=z, close=z, volume=z, features=None
     )
     out = fn(ctx)
     assert out.shape == (2,)

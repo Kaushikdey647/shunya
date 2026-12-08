@@ -73,3 +73,22 @@ def test_invalid_window_lag_raise():
         ts.tssum(np.array([1.0, 2.0]), 0)
     with pytest.raises(ValueError):
         ts.tsdelay(np.array([1.0, 2.0]), -1)
+
+
+def test_window_ops_are_nan_while_a_gap_is_in_the_window():
+    # One gap session NaNs every window that contains it, then the op recovers.
+    x = np.array([1.0, 2.0, np.nan, 4.0, 5.0, 6.0], dtype=float)
+    gap_or_warmup = [True, False, True, True, False, False]
+    m = np.asarray(ts.tsmean(x, 2), dtype=float)
+    assert list(np.isnan(m)) == gap_or_warmup
+    assert np.allclose(m[[1, 4, 5]], [1.5, 4.5, 5.5])
+    sd = np.asarray(ts.tsstddev(x, 2), dtype=float)
+    assert list(np.isnan(sd)) == gap_or_warmup
+    z = np.asarray(ts.tszscore(x, 2), dtype=float)
+    assert list(np.isnan(z)) == gap_or_warmup
+
+
+def test_tsdelay_counts_gap_sessions_as_bars():
+    x = np.array([1.0, np.nan, 3.0], dtype=float)
+    d = np.asarray(ts.tsdelay(x, 1), dtype=float)
+    assert np.isnan(d[0]) and np.isnan(d[2])  # the value one session back is the gap

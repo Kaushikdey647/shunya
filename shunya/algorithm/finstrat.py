@@ -387,21 +387,18 @@ class FinStrat:
         except KeyError as exc:
             raise KeyError(f"ticker missing from panel tensor columns: {exc!s}") from exc
 
-        o = bundle.open[sl][:, cols]
-        hi = bundle.high[sl][:, cols]
-        lo = bundle.low[sl][:, cols]
-        cl = bundle.close[sl][:, cols]
-        vo = bundle.volume[sl][:, cols]
-        extra_out: dict[str, jnp.ndarray] = {}
-        for name, arr in bundle.extras.items():
-            extra_out[name] = jnp.asarray(arr[sl][:, cols], dtype=jnp.float32)
+        def _take(arr: np.ndarray) -> jnp.ndarray:
+            return jnp.asarray(arr[sl][:, cols], dtype=jnp.float32)
+
         return AlphaContext(
-            open=jnp.asarray(o, dtype=jnp.float32),
-            high=jnp.asarray(hi, dtype=jnp.float32),
-            low=jnp.asarray(lo, dtype=jnp.float32),
-            close=jnp.asarray(cl, dtype=jnp.float32),
-            adj_volume=jnp.asarray(vo, dtype=jnp.float32),
-            features=extra_out,
+            open=_take(bundle.open),
+            high=_take(bundle.high),
+            low=_take(bundle.low),
+            close=_take(bundle.close),
+            volume=_take(bundle.volume),
+            vwap=_take(bundle.vwap),
+            trade_count=_take(bundle.trade_count),
+            features={name: _take(arr) for name, arr in bundle.extras.items()},
         )
 
     def context_at(
@@ -439,11 +436,14 @@ class FinStrat:
             "high": "High",
             "low": "Low",
             "close": "Close",
-            "adj_volume": "Volume",
+            "volume": "Volume",
+            "vwap": "VWAP",
+            "trade_count": "TradeCount",
         }
+        optional = ("VWAP", "TradeCount")  # NaN when the provider does not report them
         extra_cols = list(getattr(self._ts, "fundamental_feature_columns", tuple()))
         for col in spec.values():
-            if col not in df.columns:
+            if col not in df.columns and col not in optional:
                 raise KeyError(f"Dataframe missing required column {col!r}")
         for col in extra_cols:
             if col not in df.columns:
@@ -459,6 +459,8 @@ class FinStrat:
             for key, col in spec.items():
                 tensors[key].append(
                     pd.to_numeric(block[col], errors="coerce").to_numpy(dtype=float)
+                    if col in block.columns
+                    else np.full(len(hist), np.nan)
                 )
             for col in extra_cols:
                 extra_tensors[col].append(
@@ -478,7 +480,9 @@ class FinStrat:
             high=out["high"],
             low=out["low"],
             close=out["close"],
-            adj_volume=out["adj_volume"],
+            volume=out["volume"],
+            vwap=out["vwap"],
+            trade_count=out["trade_count"],
             features=extra_out,
         )
 

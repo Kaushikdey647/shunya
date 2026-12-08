@@ -1,6 +1,27 @@
 # Alpha DSL (body editor)
 
-Inside `alpha(ctx)` the saved module injects `ts = ctx.ts`, `cs = ctx.cs`, `fun = ctx.fun`. Use **OHLCV** via `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.adj_volume`. Named features: `ctx.feature("Name")`.
+Inside `alpha(ctx)` the saved module injects `ts = ctx.ts`, `cs = ctx.cs`, `fun = ctx.fun`. Named features: `ctx.feature("Name")`.
+
+## Bar fields
+
+All fields are `AlphaSeries` shaped `(time, n_tickers)` from Alpaca SIP daily bars, up to the current bar.
+
+| Field | Meaning |
+|-------|---------|
+| `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close` | Prices adjusted for splits and dividends |
+| `ctx.vwap` | Daily volume-weighted average price, adjusted like the prices |
+| `ctx.volume` | Consolidated volume (all exchanges), adjusted for splits |
+| `ctx.trade_count` | Number of trades in the session (not adjusted) |
+
+## Missing data (NaN)
+
+A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in every field. Tickers without a finite OHLCV bar on the current date are left out of the cross-section.
+
+- `ts.*` rolling ops return NaN until the window is full and while any gap is inside the window. `ts.delay` / `ts.delta` count gap sessions as bars.
+- `cs.rank` ranks the finite values only. NaN inputs map to `0.5`, the midpoint.
+- `cs.zscore`, `cs.scale`, `cs.sign`, `cs.winsorize` and `cs.neutralize_*` map NaN to `0`.
+- As a result, warm-up bars (e.g. the first 19 of `cs.rank(ts.mean(ctx.close, 20))`) produce flat scores and no positions after market neutralization.
+- A NaN left in the final score fails the bar under `nan_policy="strict"` (default) or becomes 0 under `zero_fill`.
 
 ## Time series (`ts`)
 
@@ -13,7 +34,7 @@ Inside `alpha(ctx)` the saved module injects `ts = ctx.ts`, `cs = ctx.cs`, `fun 
 | `ts.std(x, window)` | Rolling stdev |
 | `ts.zscore(x, window)` | Rolling z-score |
 | `ts.rank(x, window)` | Rolling rank over time |
-| `ts.regression(y, x, window, lag, retval)` | TS regression; `retval` in `b\|a\|r\|t` |
+| `ts.regression(y, x, window, lag, retval)` | TS regression; `retval` in `b\|a\|estimate\|error` |
 | `ts.humpdecay(x, hump)` | Hump decay |
 
 `x` is `AlphaSeries` or JAX array shaped `(time, n_tickers)`.
@@ -24,7 +45,7 @@ Operates on **latest bar** snapshot.
 
 | Call | Meaning |
 |------|---------|
-| `cs.rank(x)` | Cross-section rank |
+| `cs.rank(x)` | Cross-section rank in `[0, 1]` (NaN → 0.5) |
 | `cs.zscore(x)` | CS z-score |
 | `cs.scale(x, target=1.0)` | Rescale gross |
 | `cs.sign(x)` | Sign |

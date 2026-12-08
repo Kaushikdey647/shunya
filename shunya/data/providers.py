@@ -50,13 +50,17 @@ def data_feed_for_alpaca_upstream(upstream_id: str) -> DataFeed | None:
 
 
 def default_alpaca_data_feed_from_env() -> DataFeed:
-    """Alpaca stock bar feed from ``SHUNYA_ALPACA_BAR_FEED`` (``iex`` default | ``sip`` | ``delayed_sip``)."""
-    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "iex").strip().lower()
-    if raw == "sip":
-        return DataFeed.SIP
+    """Alpaca stock bar feed from ``SHUNYA_ALPACA_BAR_FEED`` (``sip`` default | ``iex`` | ``delayed_sip``).
+
+    SIP matches the stored bars backtests read. Daily bars are fetched after the close, past the
+    free plan's 15-minute SIP delay.
+    """
+    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "sip").strip().lower()
+    if raw == "iex":
+        return DataFeed.IEX
     if raw in ("delayed_sip", "delayed-sip"):
         return DataFeed.DELAYED_SIP
-    return DataFeed.IEX
+    return DataFeed.SIP
 
 
 def default_alpaca_adjustment_from_env() -> Adjustment:

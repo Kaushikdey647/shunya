@@ -26,7 +26,6 @@ from shunya.live.runner import (
 from shunya.live.signals import (
     StaleDataError,
     UnsupportedForLive,
-    live_strategy_warnings,
     sleeve_weights,
     validate_live_strategy,
 )
@@ -255,11 +254,6 @@ def test_sleeve_weights_rejects_stale_panel() -> None:
     fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
     with pytest.raises(StaleDataError):
         sleeve_weights(fs, date(2026, 11, 3), universe=TICKERS)
-
-
-def test_live_strategy_warns_on_volume() -> None:
-    assert live_strategy_warnings(ALPHA) == []
-    assert "IEX" in live_strategy_warnings(ALPHA.replace("ctx.close.latest", "ctx.adj_volume.latest"))[0]
 
 
 def test_validate_live_strategy_rejects_unsupported() -> None:

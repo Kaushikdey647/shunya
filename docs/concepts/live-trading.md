@@ -35,11 +35,11 @@ All times come from Alpaca's calendar, so holidays, half-days and DST need no sp
 
 ## Market data
 
-The runner fetches daily bars from Alpaca REST (`AlpacaHistoricalMarketDataProvider`), by default from the **IEX** feed (`SHUNYA_ALPACA_BAR_FEED`, default `iex`) and split- and dividend-adjusted (`SHUNYA_ALPACA_BAR_ADJUSTMENT`, default `all`).
+The runner fetches daily bars from Alpaca REST (`AlpacaHistoricalMarketDataProvider`). By default they come from the **SIP** feed (`SHUNYA_ALPACA_BAR_FEED`, default `sip`) and are split- and dividend-adjusted (`SHUNYA_ALPACA_BAR_ADJUSTMENT`, default `all`). The submit window opens hours after the close, past the free plan's 15-minute SIP delay.
 
-- **IEX is one venue.** Its closes can differ slightly from the official close and its volume is a few percent of the consolidated tape. Deploying an alpha that reads volume shows a warning.
-- **Gaps:** thin names can have days without IEX prints. Up to 5% of a universe may be missing; names without a bar on the signal date are skipped. Beyond that the run fails and auto-halts.
-- **Backtest parity:** backtest on the same feed the runner trades on: ingest `--feed iex` and set `SHUNYA_STORED_BAR_FEED=iex`, or set `SHUNYA_ALPACA_BAR_FEED=sip` on the runner (the submit window opens hours after the close, past the free plan's 15-minute SIP delay) and keep backtests on stored SIP bars.
+- **Backtest parity:** backtests read stored SIP bars, so live and backtest see the same official closes, consolidated volume, VWAP and trade count.
+- **Gaps:** halted or suspended names can lack a bar on the signal date. Up to 5% of a universe may be missing, and names without a bar are skipped. Beyond that the run fails and auto-halts.
+- `iex` remains available as a fallback, but match it in backtests (`ingest-bars --feed iex`, `SHUNYA_STORED_BAR_FEED=iex`).
 - **Fundamentals:** when `DATABASE_URL` is set, the runner attaches SEC `fun.*` from `sec_facts`, the same store backtests use.
 
 ## Books and sleeves

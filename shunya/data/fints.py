@@ -123,11 +123,16 @@ class PanelQADiagnostics:
         }
 
 
+# Panel columns exposed on AlphaContext (``VWAP`` / ``TradeCount`` are NaN when absent).
+_CONTEXT_COLUMNS = ("Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount")
+
+
 @dataclass
 class ContextOhlcvTensorBundle:
     """
-    Dense OHLCV (and optional fundamental columns) shaped ``(n_bars, n_tickers)``,
-    aligned to :meth:`finTs.get_trading_calendar` with ``mode='observed'``.
+    Dense OHLCV, ``VWAP``, ``TradeCount`` (and optional fundamental columns) shaped
+    ``(n_bars, n_tickers)``, aligned to :meth:`finTs.get_trading_calendar` with ``mode='observed'``.
+    Gap rows (no bar for a ticker on a session) are NaN in every array.
 
     Built once and reused by :meth:`~shunya.algorithm.finstrat.FinStrat.context_at`
     to avoid per-bar ``DataFrame.xs`` / ``reindex`` work.
@@ -140,6 +145,8 @@ class ContextOhlcvTensorBundle:
     low: np.ndarray
     close: np.ndarray
     volume: np.ndarray
+    vwap: np.ndarray
+    trade_count: np.ndarray
     extras: Dict[str, np.ndarray]
 
     def position_of(self, panel_dt: pd.Timestamp) -> int:
@@ -578,7 +585,8 @@ class finTs:
 
     def get_or_build_context_ohlcv_tensor_bundle(self) -> Optional[ContextOhlcvTensorBundle]:
         """
-        Lazily materialize a dense (time × ticker) tensor view of OHLCV (+ fundamental columns).
+        Lazily materialize a dense (time × ticker) tensor view of OHLCV, VWAP, TradeCount
+        (+ fundamental columns). ``TradeCount`` is NaN when the provider does not report it.
 
         Returns ``None`` when the panel is not a ``(Ticker, Date)`` MultiIndex. Callers
         fall back to row-wise pandas indexing. The cache is cleared when :meth:`align_universe`
@@ -601,11 +609,7 @@ class finTs:
         if n_t == 0:
             return None
         t_len = len(cal)
-        o = np.full((t_len, n_t), np.nan, dtype=np.float32)
-        h = np.full((t_len, n_t), np.nan, dtype=np.float32)
-        l = np.full((t_len, n_t), np.nan, dtype=np.float32)
-        c = np.full((t_len, n_t), np.nan, dtype=np.float32)
-        v = np.full((t_len, n_t), np.nan, dtype=np.float32)
+        base = {col: np.full((t_len, n_t), np.nan, dtype=np.float32) for col in _CONTEXT_COLUMNS}
         extras_names = tuple(self.fundamental_feature_columns)
         extras: Dict[str, np.ndarray] = {name: np.full((t_len, n_t), np.nan, dtype=np.float32) for name in extras_names}
         if extras_names:
@@ -616,17 +620,15 @@ class finTs:
         miss_ohlcv = [x for x in need if x not in df.columns]
         if miss_ohlcv:
             raise KeyError(f"Dataframe missing required OHLCV columns: {miss_ohlcv}")
+        present = [col for col in _CONTEXT_COLUMNS if col in df.columns]
         level_tickers = set(df.index.get_level_values(0).unique())
         for j, t in enumerate(ticker_order):
             if t not in level_tickers:
                 continue
             sub = df.xs(t, level="Ticker").sort_index()
             aligned = sub.reindex(cal)
-            o[:, j] = pd.to_numeric(aligned["Open"], errors="coerce").to_numpy(dtype=np.float32, copy=False)
-            h[:, j] = pd.to_numeric(aligned["High"], errors="coerce").to_numpy(dtype=np.float32, copy=False)
-            l[:, j] = pd.to_numeric(aligned["Low"], errors="coerce").to_numpy(dtype=np.float32, copy=False)
-            c[:, j] = pd.to_numeric(aligned["Close"], errors="coerce").to_numpy(dtype=np.float32, copy=False)
-            v[:, j] = pd.to_numeric(aligned["Volume"], errors="coerce").to_numpy(dtype=np.float32, copy=False)
+            for col in present:
+                base[col][:, j] = pd.to_numeric(aligned[col], errors="coerce").to_numpy(dtype=np.float32, copy=False)
             for name in extras_names:
                 extras[name][:, j] = pd.to_numeric(aligned[name], errors="coerce").to_numpy(
                     dtype=np.float32, copy=False
@@ -634,11 +636,13 @@ class finTs:
         bundle = ContextOhlcvTensorBundle(
             calendar=cal,
             ticker_order=ticker_order,
-            open=o,
-            high=h,
-            low=l,
-            close=c,
-            volume=v,
+            open=base["Open"],
+            high=base["High"],
+            low=base["Low"],
+            close=base["Close"],
+            volume=base["Volume"],
+            vwap=base["VWAP"],
+            trade_count=base["TradeCount"],
             extras=extras,
         )
         self._context_ohlcv_tensor_cache = bundle

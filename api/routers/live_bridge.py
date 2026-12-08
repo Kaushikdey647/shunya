@@ -229,7 +229,6 @@ def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
     out: Dict[str, Any] = {
         "version_id": version["id"],
         "n_tickers": len(tickers),
-        "warnings": version.get("warnings", []),
     }
     if body.book_id and body.weight is not None:
         out["sleeve_id"] = _proxy(

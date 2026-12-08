@@ -13,7 +13,7 @@ def alpha(ctx) -> jnp.ndarray:
 
 Where `ctx` provides:
 
-- `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.adj_volume`
+- `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.vwap`, `ctx.volume`, `ctx.trade_count`
 - `ctx.features["Some_Field"]` or `ctx.feature("Some_Field")` for attached fundamentals
 - `ctx.ts.*` time-series operators
 - `ctx.cs.*` cross-sectional operators

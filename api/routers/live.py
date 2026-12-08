@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from shunya.live.control import engage_kill, resume
-from shunya.live.signals import UnsupportedForLive, live_strategy_warnings, validate_live_strategy
+from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 from shunya.live.status import build_status
 
 LIVE_TOKEN_HEADER = "X-Shunya-Live-Token"
@@ -152,7 +152,7 @@ def create_version(body: StrategyVersionIn, request: Request) -> Dict[str, Any]:
         tickers=sorted({t.strip().upper() for t in body.tickers if t.strip()}),
         lookback_days=body.lookback_days,
     )
-    return {"id": vid, "warnings": live_strategy_warnings(body.alpha_source)}
+    return {"id": vid}
 
 
 @router.get("/books")

@@ -163,16 +163,20 @@ def rank(x: jnp.ndarray) -> jnp.ndarray:
     you swap ``rank(raw)`` for ``rank(-raw)``; if results look identical, re-run the
     cell or confirm you are comparing ``scores`` / ``pass_`` after the change.
 
-    Non-finite values sort last (largest rank index); all non-finite map to ``1.0``
-    when ``n > 1``.
+    Ranks are taken over the **finite** values only. Non-finite inputs (gaps, warm-up)
+    map to ``0.5``, the cross-sectional midpoint, so they carry no signal after market
+    neutralization, like :func:`zscore` mapping them to 0. With fewer than two finite
+    values every output is ``0.5``.
 
     JIT-compiled.
     """
     x = jnp.asarray(x, dtype=jnp.float32)
     n = x.shape[0]
-    safe = jnp.where(jnp.isfinite(x), x, jnp.inf)
-    order = jnp.argsort(safe)
+    finite = jnp.isfinite(x)
+    n_finite = jnp.sum(finite)
+    # Non-finite sort last, so finite values take ranks 0 .. n_finite - 1.
+    order = jnp.argsort(jnp.where(finite, x, jnp.inf))
     ranks = jnp.empty_like(order, dtype=jnp.float32)
     ranks = ranks.at[order].set(jnp.arange(n, dtype=jnp.float32))
-    denom = jnp.maximum(n - 1, 1)
-    return (ranks / denom).astype(jnp.float32)
+    scaled = ranks / jnp.maximum(n_finite - 1, 1).astype(jnp.float32)
+    return jnp.where(finite & (n_finite > 1), scaled, 0.5).astype(jnp.float32)

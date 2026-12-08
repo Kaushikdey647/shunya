@@ -248,12 +248,21 @@ def _install_fun_namespace_properties() -> None:
         setattr(FunNamespace, fname, _make_getter(fname))
 
 
+_RESERVED_NAMES = frozenset(
+    {"open", "high", "low", "close", "volume", "vwap", "trade_count", "ts", "cs", "fun"}
+)
+
+
 class AlphaContext:
     """
     User-facing alpha context.
 
     Exposes base fields as ``AlphaSeries`` and operator namespaces as ``ctx.ts`` and
     ``ctx.cs`` so alphas can stay declarative and JAX internals remain hidden.
+
+    Base fields come from Alpaca SIP daily bars: ``open``/``high``/``low``/``close``/``vwap``
+    are split- and dividend-adjusted prices, ``volume`` is consolidated volume adjusted for
+    splits, ``trade_count`` is the raw number of trades. Sessions without a bar are NaN.
 
     Extra tensors from fundamentals (and similar) live in ``ctx.feature(name)`` and as
     attributes on ``ctx.fun`` (e.g. ``ctx.fun.Revenue``) for editor-friendly access.
@@ -266,18 +275,22 @@ class AlphaContext:
         high: jnp.ndarray,
         low: jnp.ndarray,
         close: jnp.ndarray,
-        adj_volume: jnp.ndarray,
+        volume: jnp.ndarray,
+        vwap: jnp.ndarray | None = None,
+        trade_count: jnp.ndarray | None = None,
         features: Mapping[str, Any] | None = None,
     ) -> None:
         self.open = AlphaSeries(open)
         self.high = AlphaSeries(high)
         self.low = AlphaSeries(low)
         self.close = AlphaSeries(close)
-        self.adj_volume = AlphaSeries(adj_volume)
+        self.volume = AlphaSeries(volume)
+        # Not every caller has VWAP / TradeCount (e.g. hand-built contexts): all-NaN, never a proxy.
+        missing = jnp.full(self.close.shape, jnp.nan, dtype=jnp.float32)
+        self.vwap = AlphaSeries(missing if vwap is None else vwap)
+        self.trade_count = AlphaSeries(missing if trade_count is None else trade_count)
         raw_features = dict(features or {})
-        overlap = sorted(
-            set(raw_features).intersection({"open", "high", "low", "close", "adj_volume", "ts", "cs", "fun"})
-        )
+        overlap = sorted(set(raw_features).intersection(_RESERVED_NAMES))
         if overlap:
             raise ValueError(f"feature names collide with built-in AlphaContext fields: {overlap}")
         self.features = {str(name): AlphaSeries(value) for name, value in raw_features.items()}

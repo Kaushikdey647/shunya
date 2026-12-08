@@ -504,8 +504,8 @@ export async function patchLiveSleeve(
 export async function liveDeploy(
   tradeDeskToken: string,
   body: LiveDeployBody,
-): Promise<{ version_id: string; sleeve_id?: string; n_tickers: number; warnings: string[] }> {
-  return apiFetch<{ version_id: string; sleeve_id?: string; n_tickers: number; warnings: string[] }>('/live/deploy', {
+): Promise<{ version_id: string; sleeve_id?: string; n_tickers: number }> {
+  return apiFetch<{ version_id: string; sleeve_id?: string; n_tickers: number }>('/live/deploy', {
     method: 'POST',
     body: JSON.stringify(body),
     headers: tradeDeskHeaders(tradeDeskToken),
