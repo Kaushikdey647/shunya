@@ -92,3 +92,130 @@ def test_tsdelay_counts_gap_sessions_as_bars():
     x = np.array([1.0, np.nan, 3.0], dtype=float)
     d = np.asarray(ts.tsdelay(x, 1), dtype=float)
     assert np.isnan(d[0]) and np.isnan(d[2])  # the value one session back is the gap
+
+
+# --- Reference oracle: the pre-JAX numpy loops, kept to pin the jitted kernels' semantics. ---
+
+
+def _ref_windows(arr: np.ndarray, window: int):
+    n, m = arr.shape
+    for j in range(m):
+        for t in range(window - 1, n):
+            yield t, j, arr[t - window + 1 : t + 1, j]
+
+
+def _ref_sum(arr, w):
+    out = np.full_like(arr, np.nan)
+    for t, j, v in _ref_windows(arr, w):
+        if np.isfinite(v).all():
+            out[t, j] = v.sum()
+    return out
+
+
+def _ref_std(arr, w, eps=1e-12):
+    out = np.full_like(arr, np.nan)
+    for t, j, v in _ref_windows(arr, w):
+        if np.isfinite(v).all():
+            sd = float(np.std(v))
+            out[t, j] = sd if sd > eps else 0.0
+    return out
+
+
+def _ref_zscore(arr, w, eps=1e-12):
+    mean = _ref_sum(arr, w) / w
+    std = _ref_std(arr, w, eps)
+    out = np.full_like(arr, np.nan)
+    valid = np.isfinite(arr) & np.isfinite(mean) & np.isfinite(std)
+    nz = std > eps
+    out[valid & nz] = (arr - mean)[valid & nz] / std[valid & nz]
+    out[valid & ~nz] = 0.0
+    return out
+
+
+def _ref_rank(arr, w):
+    out = np.full_like(arr, np.nan)
+    for t, j, v in _ref_windows(arr, w):
+        last = v[-1]
+        if not np.isfinite(last):
+            continue
+        f = v[np.isfinite(v)]
+        if f.size <= 1:
+            out[t, j] = 0.0
+        else:
+            out[t, j] = (np.sum(f < last) + 0.5 * (np.sum(f == last) - 1.0)) / (f.size - 1)
+    return out
+
+
+def _ref_regression(y, x, w, lag, retval, eps=1e-12):
+    xl = np.full_like(x, np.nan)
+    xl[lag:] = x[: len(x) - lag] if lag else x
+    out = np.full_like(y, np.nan)
+    for t, j, wy in _ref_windows(y, w):
+        wx = xl[t - w + 1 : t + 1, j]
+        mk = np.isfinite(wy) & np.isfinite(wx)
+        if mk.sum() < 2:
+            continue
+        xv, yv = wx[mk], wy[mk]
+        varx = np.mean((xv - xv.mean()) ** 2)
+        if varx <= eps:
+            continue
+        b = np.mean((xv - xv.mean()) * (yv - yv.mean())) / varx
+        a = yv.mean() - b * xv.mean()
+        est = a + b * xl[t, j]
+        out[t, j] = {"a": a, "b": b, "estimate": est, "error": y[t, j] - est}[retval]
+    return out
+
+
+def _ref_hump(arr, hump):
+    out = arr.copy()
+    for t in range(1, len(arr)):
+        both = np.isfinite(arr[t]) & np.isfinite(arr[t - 1])
+        keep = both & (np.abs(arr[t] - arr[t - 1]) <= hump)
+        out[t] = np.where(keep, arr[t - 1], arr[t])
+    return out
+
+
+def _panel(seed: int = 0, shape=(80, 6), loc: float = 100.0, scale: float = 3.0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    x = loc + scale * rng.standard_normal(shape)
+    x[rng.random(shape) < 0.05] = np.nan
+    x[10:14, 2] = 42.0  # constant window: std must be exactly 0
+    x[:, 5] = np.round(x[:, 5])  # ties for tsrank
+    return x.astype(np.float32).astype(float)
+
+
+def _close(got, want, rtol=1e-4, atol=1e-4):
+    got = np.asarray(got, dtype=float)
+    assert np.array_equal(np.isnan(got), np.isnan(want))
+    np.testing.assert_allclose(got[~np.isnan(got)], want[~np.isnan(want)], rtol=rtol, atol=atol)
+
+
+@pytest.mark.parametrize("w", [1, 3, 10])
+def test_jax_window_ops_match_reference(w: int) -> None:
+    x = _panel()
+    _close(ts.tssum(x, w), _ref_sum(x, w), rtol=1e-5)
+    _close(ts.tsmean(x, w), _ref_sum(x, w) / w, rtol=1e-5)
+    _close(ts.tsstddev(x, w), _ref_std(x, w), atol=2e-3)
+    _close(ts.tszscore(x, w), _ref_zscore(x, w), atol=2e-3)
+    _close(ts.tsrank(x, w), _ref_rank(x, w))
+    assert float(np.asarray(ts.tsstddev(x, 4))[13, 2]) == 0.0
+
+
+@pytest.mark.parametrize("retval", ["a", "b", "estimate", "error"])
+@pytest.mark.parametrize("lag", [0, 2])
+def test_jax_regression_matches_reference(retval: str, lag: int) -> None:
+    rng = np.random.default_rng(1)
+    x = _panel(seed=2, loc=0.0, scale=0.02)
+    y = 0.5 + 1.5 * np.nan_to_num(x) + 0.01 * rng.standard_normal(x.shape)
+    y[rng.random(x.shape) < 0.05] = np.nan
+    y = y.astype(np.float32).astype(float)
+    _close(ts.tsregression(y, x, 12, lag=lag, retval=retval), _ref_regression(y, x, 12, lag, retval), rtol=2e-3, atol=2e-3)
+
+
+def test_jax_humpdecay_and_delay_match_reference() -> None:
+    x = _panel()
+    _close(ts.humpdecay(x, 2.0), _ref_hump(x, 2.0), rtol=0, atol=0)
+    d = np.full_like(x, np.nan)
+    d[3:] = x[:-3]
+    _close(ts.tsdelay(x, 3), d, rtol=0, atol=0)
+    assert np.isnan(np.asarray(ts.tsdelay(x, 500))).all()

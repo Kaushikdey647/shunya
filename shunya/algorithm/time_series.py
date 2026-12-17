@@ -3,13 +3,20 @@ Time-series operator helpers for alpha research.
 
 Functions accept 1D ``(time,)`` or 2D ``(time, n_series)`` arrays and return
 ``float32`` JAX arrays. Rolling operators emit ``nan`` until enough lookback
-history is available.
+history is available. Every operator is causal (row ``t`` reads rows ``<= t`` only)
+and jitted with the window / lag as a static argument.
+
+Windowed kernels loop over the ``window`` lags with :func:`jax.lax.fori_loop`, so memory
+stays ``O(time * n_series)``. Moments are taken around a per-window reference value,
+which keeps float32 exact for constant windows.
 """
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Literal
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -17,8 +24,8 @@ _EPS = 1e-12
 _TsRegRetval = Literal["error", "a", "b", "estimate"]
 
 
-def _as_2d(x: jnp.ndarray | np.ndarray) -> tuple[np.ndarray, bool]:
-    arr = np.asarray(x, dtype=float)
+def _as_2d(x: jnp.ndarray | np.ndarray) -> tuple[jnp.ndarray, bool]:
+    arr = jnp.asarray(x, dtype=jnp.float32)
     if arr.ndim == 1:
         return arr[:, None], True
     if arr.ndim == 2:
@@ -26,9 +33,8 @@ def _as_2d(x: jnp.ndarray | np.ndarray) -> tuple[np.ndarray, bool]:
     raise ValueError(f"Expected 1D or 2D array, got shape {arr.shape}")
 
 
-def _restore(arr: np.ndarray, squeeze: bool) -> jnp.ndarray:
-    out = arr[:, 0] if squeeze else arr
-    return jnp.asarray(out, dtype=jnp.float32)
+def _restore(arr: jnp.ndarray, squeeze: bool) -> jnp.ndarray:
+    return arr[:, 0] if squeeze else arr
 
 
 def _validate_window(window: int) -> None:
@@ -41,38 +47,162 @@ def _validate_lag(lag: int) -> None:
         raise ValueError(f"lag must be a non-negative integer, got {lag!r}")
 
 
+def _shift(x: jnp.ndarray, k: jnp.ndarray | int) -> jnp.ndarray:
+    """``x`` delayed by ``k`` rows; the first ``k`` rows are ``nan``. ``k`` may be traced."""
+    rows = jnp.arange(x.shape[0])[:, None]
+    return jnp.where(rows >= k, jnp.roll(x, k, axis=0), jnp.nan)
+
+
+def _warm(x: jnp.ndarray, window: int) -> jnp.ndarray:
+    """True on rows that have a full ``window`` of lookback."""
+    return (jnp.arange(x.shape[0]) >= window - 1)[:, None]
+
+
+@partial(jax.jit, static_argnums=1)
+def _tsdelay(x: jnp.ndarray, lag: int) -> jnp.ndarray:
+    return _shift(x, lag)
+
+
+@partial(jax.jit, static_argnums=1)
+def _window_moments(x: jnp.ndarray, window: int) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+    """Finite count, mean and population variance of each full window, around ``x[t]``."""
+    ref = x
+
+    def body(k, acc):
+        cnt, s1, s2 = acc
+        v = _shift(x, k)
+        ok = jnp.isfinite(v)
+        d = jnp.where(ok, v - ref, 0.0)
+        return cnt + ok, s1 + d, s2 + d * d
+
+    zeros = jnp.zeros_like(x)
+    cnt, s1, s2 = jax.lax.fori_loop(0, window, body, (zeros, zeros, zeros))
+    full = cnt == window
+    mean_d = s1 / window
+    var = jnp.maximum(s2 / window - mean_d * mean_d, 0.0)
+    nan = jnp.full_like(x, jnp.nan)
+    return cnt, jnp.where(full, ref + mean_d, nan), jnp.where(full, var, nan)
+
+
+@partial(jax.jit, static_argnums=1)
+def _tssum(x: jnp.ndarray, window: int) -> jnp.ndarray:
+    def body(k, acc):
+        cnt, s = acc
+        v = _shift(x, k)
+        ok = jnp.isfinite(v)
+        return cnt + ok, s + jnp.where(ok, v, 0.0)
+
+    zeros = jnp.zeros_like(x)
+    cnt, s = jax.lax.fori_loop(0, window, body, (zeros, zeros))
+    return jnp.where(cnt == window, s, jnp.nan)
+
+
+@partial(jax.jit, static_argnums=1)
+def _tsstddev(x: jnp.ndarray, window: int, eps: float) -> jnp.ndarray:
+    _, _, var = _window_moments(x, window)
+    std = jnp.sqrt(var)
+    return jnp.where(std > eps, std, jnp.where(jnp.isfinite(std), 0.0, jnp.nan))
+
+
+@partial(jax.jit, static_argnums=1)
+def _tszscore(x: jnp.ndarray, window: int, eps: float) -> jnp.ndarray:
+    _, mean, var = _window_moments(x, window)
+    std = jnp.sqrt(var)
+    valid = jnp.isfinite(x) & jnp.isfinite(mean) & jnp.isfinite(std)
+    nonzero = std > eps
+    z = (x - mean) / jnp.where(nonzero, std, 1.0)
+    return jnp.where(valid & nonzero, z, jnp.where(valid, 0.0, jnp.nan))
+
+
+@partial(jax.jit, static_argnums=1)
+def _tsrank(x: jnp.ndarray, window: int) -> jnp.ndarray:
+    last = x
+
+    def body(k, acc):
+        cnt, less, equal = acc
+        v = _shift(x, k)
+        ok = jnp.isfinite(v)
+        return cnt + ok, less + (ok & (v < last)), equal + (ok & (v == last))
+
+    zeros = jnp.zeros_like(x)
+    cnt, less, equal = jax.lax.fori_loop(0, window, body, (zeros, zeros, zeros))
+    rank = (less + 0.5 * (equal - 1.0)) / jnp.maximum(cnt - 1.0, 1.0)
+    rank = jnp.where(cnt <= 1, 0.0, rank)
+    return jnp.where(_warm(x, window) & jnp.isfinite(last), rank, jnp.nan)
+
+
+@partial(jax.jit, static_argnums=(2, 3, 4))
+def _tsregression(
+    y: jnp.ndarray, x: jnp.ndarray, window: int, lag: int, retval: str, eps: float
+) -> jnp.ndarray:
+    xl = _shift(x, lag)
+
+    def ref_body(k, ref):
+        # Newest jointly finite pair in the window anchors the moments.
+        vy, vx = _shift(y, k), _shift(xl, k)
+        ok = jnp.isfinite(vy) & jnp.isfinite(vx)
+        take = ok & jnp.isnan(ref[0])
+        return jnp.where(take, vx, ref[0]), jnp.where(take, vy, ref[1])
+
+    nan = jnp.full_like(y, jnp.nan)
+    rx, ry = jax.lax.fori_loop(0, window, ref_body, (nan, nan))
+
+    def mean_body(k, acc):
+        cnt, sx, sy = acc
+        vy, vx = _shift(y, k), _shift(xl, k)
+        ok = jnp.isfinite(vy) & jnp.isfinite(vx)
+        return cnt + ok, sx + jnp.where(ok, vx - rx, 0.0), sy + jnp.where(ok, vy - ry, 0.0)
+
+    zeros = jnp.zeros_like(y)
+    cnt, sx, sy = jax.lax.fori_loop(0, window, mean_body, (zeros, zeros, zeros))
+    safe_cnt = jnp.maximum(cnt, 1.0)
+    mx, my = sx / safe_cnt, sy / safe_cnt
+
+    def var_body(k, acc):
+        vxx, vxy = acc
+        vy, vx = _shift(y, k), _shift(xl, k)
+        ok = jnp.isfinite(vy) & jnp.isfinite(vx)
+        dx = jnp.where(ok, vx - rx - mx, 0.0)
+        dy = jnp.where(ok, vy - ry - my, 0.0)
+        return vxx + dx * dx, vxy + dx * dy
+
+    sxx, sxy = jax.lax.fori_loop(0, window, var_body, (zeros, zeros))
+    varx = sxx / safe_cnt
+    ok = _warm(y, window) & (cnt >= 2) & (varx > eps)
+    b = sxy / jnp.where(ok, sxx, 1.0)
+    a = (my + ry) - b * (mx + rx)
+    est = a + b * xl
+    err = y - est
+    out = {"a": a, "b": b, "estimate": est, "error": err}[retval]
+    return jnp.where(ok, out, jnp.nan)
+
+
+@jax.jit
+def _humpdecay(x: jnp.ndarray, hump: float) -> jnp.ndarray:
+    prev = _shift(x, 1)
+    both = jnp.isfinite(x) & jnp.isfinite(prev)
+    return jnp.where(both & (jnp.abs(x - prev) <= hump), prev, x)
+
+
 def tsdelay(x: jnp.ndarray | np.ndarray, lag: int) -> jnp.ndarray:
     """Shift series forward by ``lag`` bars (leading rows are ``nan``)."""
     _validate_lag(lag)
     arr, squeeze = _as_2d(x)
-    out = np.full_like(arr, np.nan, dtype=float)
-    if lag == 0:
-        out = arr.copy()
-    elif lag < arr.shape[0]:
-        out[lag:, :] = arr[:-lag, :]
-    return _restore(out, squeeze)
+    return _restore(_tsdelay(arr, int(lag)), squeeze)
 
 
 def tsdelta(x: jnp.ndarray | np.ndarray, lag: int) -> jnp.ndarray:
     """``x - tsdelay(x, lag)``."""
+    _validate_lag(lag)
     arr, squeeze = _as_2d(x)
-    out = arr - np.asarray(tsdelay(arr, lag), dtype=float).reshape(arr.shape)
-    return _restore(out, squeeze)
+    return _restore(arr - _tsdelay(arr, int(lag)), squeeze)
 
 
 def tssum(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
     """Rolling sum over ``window`` bars (requires full finite window)."""
     _validate_window(window)
     arr, squeeze = _as_2d(x)
-    out = np.full_like(arr, np.nan, dtype=float)
-    n, m = arr.shape
-    for j in range(m):
-        col = arr[:, j]
-        for t in range(window - 1, n):
-            vals = col[t - window + 1 : t + 1]
-            if np.isfinite(vals).all():
-                out[t, j] = float(np.sum(vals))
-    return _restore(out, squeeze)
+    return _restore(_tssum(arr, int(window)), squeeze)
 
 
 def tsmean(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
@@ -86,57 +216,23 @@ def tsstddev(
     """Rolling population std; emits 0 when std ≤ ``eps``."""
     _validate_window(window)
     arr, squeeze = _as_2d(x)
-    out = np.full_like(arr, np.nan, dtype=float)
-    n, m = arr.shape
-    for j in range(m):
-        col = arr[:, j]
-        for t in range(window - 1, n):
-            vals = col[t - window + 1 : t + 1]
-            if np.isfinite(vals).all():
-                std = float(np.std(vals))
-                out[t, j] = std if std > eps else 0.0
-    return _restore(out, squeeze)
+    return _restore(_tsstddev(arr, int(window), float(eps)), squeeze)
 
 
 def tszscore(
     x: jnp.ndarray | np.ndarray, window: int, *, eps: float = _EPS
 ) -> jnp.ndarray:
-    """Rolling z-score from ``tsmean`` and ``tsstddev``."""
+    """Rolling z-score of the current bar against its window mean and std."""
+    _validate_window(window)
     arr, squeeze = _as_2d(x)
-    mean = np.asarray(tsmean(arr, window), dtype=float).reshape(arr.shape)
-    std = np.asarray(tsstddev(arr, window, eps=eps), dtype=float).reshape(arr.shape)
-    out = np.full_like(arr, np.nan, dtype=float)
-    valid = np.isfinite(arr) & np.isfinite(mean) & np.isfinite(std)
-    nonzero = std > eps
-    use = valid & nonzero
-    out[use] = (arr[use] - mean[use]) / std[use]
-    out[valid & ~nonzero] = 0.0
-    return _restore(out, squeeze)
+    return _restore(_tszscore(arr, int(window), float(eps)), squeeze)
 
 
 def tsrank(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
     """Rolling percentile rank of the current bar within the window."""
     _validate_window(window)
     arr, squeeze = _as_2d(x)
-    out = np.full_like(arr, np.nan, dtype=float)
-    n, m = arr.shape
-    for j in range(m):
-        col = arr[:, j]
-        for t in range(window - 1, n):
-            vals = col[t - window + 1 : t + 1]
-            last = vals[-1]
-            if not np.isfinite(last):
-                continue
-            finite = vals[np.isfinite(vals)]
-            if finite.size == 0:
-                continue
-            less = float(np.sum(finite < last))
-            equal = float(np.sum(finite == last))
-            if finite.size <= 1:
-                out[t, j] = 0.0
-            else:
-                out[t, j] = (less + 0.5 * (equal - 1.0)) / float(finite.size - 1)
-    return _restore(out, squeeze)
+    return _restore(_tsrank(arr, int(window)), squeeze)
 
 
 def tsregression(
@@ -157,39 +253,7 @@ def tsregression(
     x2, squeeze_x = _as_2d(x)
     if squeeze != squeeze_x or y2.shape != x2.shape:
         raise ValueError(f"y and x must have matching shapes, got {y2.shape} and {x2.shape}")
-    x_lag = np.asarray(tsdelay(x2, lag), dtype=float).reshape(x2.shape)
-    out = np.full_like(y2, np.nan, dtype=float)
-    n, m = y2.shape
-    for j in range(m):
-        yc = y2[:, j]
-        xc = x_lag[:, j]
-        for t in range(window - 1, n):
-            wy = yc[t - window + 1 : t + 1]
-            wx = xc[t - window + 1 : t + 1]
-            mask = np.isfinite(wy) & np.isfinite(wx)
-            if int(mask.sum()) < 2:
-                continue
-            yv = wy[mask]
-            xv = wx[mask]
-            x_mu = float(np.mean(xv))
-            y_mu = float(np.mean(yv))
-            varx = float(np.mean((xv - x_mu) ** 2))
-            if varx <= eps:
-                continue
-            cov = float(np.mean((xv - x_mu) * (yv - y_mu)))
-            b = cov / varx
-            a = y_mu - b * x_mu
-            est = a + b * xc[t] if np.isfinite(xc[t]) else np.nan
-            err = yc[t] - est if np.isfinite(est) and np.isfinite(yc[t]) else np.nan
-            if retval == "a":
-                out[t, j] = a
-            elif retval == "b":
-                out[t, j] = b
-            elif retval == "estimate":
-                out[t, j] = est
-            else:
-                out[t, j] = err
-    return _restore(out, squeeze)
+    return _restore(_tsregression(y2, x2, int(window), int(lag), retval, float(eps)), squeeze)
 
 
 def humpdecay(x: jnp.ndarray | np.ndarray, hump: float) -> jnp.ndarray:
@@ -197,19 +261,4 @@ def humpdecay(x: jnp.ndarray | np.ndarray, hump: float) -> jnp.ndarray:
     if hump < 0:
         raise ValueError(f"hump must be non-negative, got {hump}")
     arr, squeeze = _as_2d(x)
-    out = np.full_like(arr, np.nan, dtype=float)
-    if arr.shape[0] == 0:
-        return _restore(out, squeeze)
-    out[0, :] = arr[0, :]
-    n, m = arr.shape
-    for j in range(m):
-        col = arr[:, j]
-        for t in range(1, n):
-            today = col[t]
-            yesterday = col[t - 1]
-            if not np.isfinite(today) or not np.isfinite(yesterday):
-                out[t, j] = today
-                continue
-            out[t, j] = today if abs(today - yesterday) > hump else yesterday
-    return _restore(out, squeeze)
-
+    return _restore(_humpdecay(arr, float(hump)), squeeze)

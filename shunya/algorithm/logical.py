@@ -4,6 +4,7 @@ Logical operators for alpha construction.
 
 from __future__ import annotations
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -78,14 +79,23 @@ def trade_when(
     else:
         raise ValueError(f"Expected 1D or 2D inputs for stateful trade_when, got {cond.shape}")
 
-    n, m = cond.shape
-    out = np.empty((n, m), dtype=float)
-    active = np.zeros(m, dtype=bool)
-    for t in range(n):
-        active = np.where(ex[t], False, active)
-        active = np.where(cond[t], True, active)
-        out[t] = np.where(active, a[t], oth_full[t])
-    if squeeze:
-        out = out[:, 0]
-    return jnp.asarray(out, dtype=jnp.float32)
+    out = _trade_when_scan(
+        jnp.asarray(cond), jnp.asarray(ex), jnp.asarray(a, dtype=jnp.float32),
+        jnp.asarray(oth_full, dtype=jnp.float32),
+    )
+    return out[:, 0] if squeeze else out
+
+
+@jax.jit
+def _trade_when_scan(
+    cond: jnp.ndarray, ex: jnp.ndarray, a: jnp.ndarray, oth: jnp.ndarray
+) -> jnp.ndarray:
+    def step(active, row):
+        c, e, av, ov = row
+        active = jnp.where(c, True, jnp.where(e, False, active))
+        return active, jnp.where(active, av, ov)
+
+    init = jnp.zeros(cond.shape[1], dtype=bool)
+    _, out = jax.lax.scan(step, init, (cond, ex, a, oth))
+    return out
 

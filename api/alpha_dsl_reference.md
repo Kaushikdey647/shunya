@@ -17,7 +17,7 @@ All fields are `AlphaSeries` shaped `(time, n_tickers)` from Alpaca SIP daily ba
 
 A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in every field. Tickers without a finite OHLCV bar on the current date are left out of the cross-section.
 
-- `ts.*` rolling ops return NaN until the window is full and while any gap is inside the window. `ts.delay` / `ts.delta` count gap sessions as bars.
+- `ts.*` rolling ops return NaN until the window is full. `ts.sum` / `ts.mean` / `ts.std` / `ts.zscore` also return NaN while any gap is inside the window; `ts.rank` needs only the current bar finite and ranks over the finite values in the window; `ts.regression` uses the jointly finite pairs (at least 2). `ts.delay` / `ts.delta` count gap sessions as bars.
 - `cs.rank` ranks the finite values only. NaN inputs map to `0.5`, the midpoint.
 - `cs.zscore`, `cs.scale`, `cs.sign`, `cs.winsorize` and `cs.neutralize_*` map NaN to `0`.
 - As a result, warm-up bars (e.g. the first 19 of `cs.rank(ts.mean(ctx.close, 20))`) produce flat scores and no positions after market neutralization.
