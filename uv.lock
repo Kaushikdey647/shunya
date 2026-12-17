@@ -116,14 +116,6 @@ wheels = [
 ]
 
 [[package]]
-name = "backtrader"
-version = "1.9.78.123"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/ef/328c6ec332435f63b3e18febd263686b8ba07e990676a862cc8522ba38f5/backtrader-1.9.78.123-py2.py3-none-any.whl", hash = "sha256:9a07a516b0de9155539a35c56e9404d8711dd7020b3d37b30495e83e1b9d5dfd", size = 419517, upload-time = "2023-04-19T14:13:18.842Z" },
-]
-
-[[package]]
 name = "beautifulsoup4"
 version = "4.14.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2596,7 +2588,6 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "alpaca-py" },
-    { name = "backtrader" },
     { name = "finta" },
     { name = "jax" },
     { name = "jaxlib" },
@@ -2660,7 +2651,6 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "alpaca-py", specifier = ">=0.43.2" },
-    { name = "backtrader", specifier = ">=1.9.78.123" },
     { name = "cvxpy", marker = "extra == 'risk'", specifier = ">=1.4.0" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115.0" },
     { name = "finta", specifier = ">=1.3" },

@@ -32,9 +32,6 @@ def test_serialize_minimal() -> None:
         "metrics": {"total_return_pct": 0.0, "sharpe_ratio": None, "bar_unit": "DAYS", "bar_step": 1},
         "equity_curve": eq,
         "turnover_history": pd.DataFrame(),
-        "returns_analysis": {},
-        "drawdown_analysis": {},
-        "sharpe_analysis": {},
         "target_history": [],
         "group_exposure_history": [],
     }
@@ -64,9 +61,6 @@ def test_serialize_group_exposure_history_caps() -> None:
         "metrics": {"total_return_pct": 0.0, "sharpe_ratio": None, "bar_unit": "DAYS", "bar_step": 1},
         "equity_curve": eq,
         "turnover_history": pd.DataFrame(),
-        "returns_analysis": {},
-        "drawdown_analysis": {},
-        "sharpe_analysis": {},
         "target_history": [],
         "group_exposure_history": hist,
     }

@@ -1,4 +1,4 @@
-"""Run backtests through the Backtrader engine and serialize results."""
+"""Run backtests through the FinBT engine and serialize results."""
 from __future__ import annotations
 
 import re
@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from pydantic import ValidationError
 
-from shunya.adapters.backtrader_engine import BacktraderBacktestEngine
+from shunya.adapters.finbt_engine import FinBTBacktestEngine
 from shunya.algorithm.finstrat import FinStrat
 from shunya.ports.backtest_engine import BacktestEngine
 
@@ -26,7 +26,7 @@ from shunya.schemas import merge_finstrat_runtime_dict
 
 _FUN_IN_ALPHA_SOURCE = re.compile(r"\b(?:ctx\.)?fun\.")
 
-_default_backtest_engine: BacktestEngine = BacktraderBacktestEngine()
+_default_backtest_engine: BacktestEngine = FinBTBacktestEngine()
 
 
 def _backtest_fin_ts_auto_fundamentals(body: BacktestCreate, source_code: str | None) -> BacktestCreate:

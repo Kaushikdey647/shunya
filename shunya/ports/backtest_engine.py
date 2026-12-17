@@ -1,4 +1,4 @@
-"""Backtest execution port — swap Backtrader for another simulator behind this API."""
+"""Backtest execution port — swap the simulator behind this API."""
 
 from __future__ import annotations
 

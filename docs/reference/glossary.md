@@ -13,7 +13,7 @@
 | **`DecisionContext`** | Pins the signal time and data provenance of a decision. |
 | **Feed** | Alpaca bar feed: `sip` (all exchanges, default for stored history) or `iex` (fallback). |
 | **`finTs`** | Multi-ticker panel builder: OHLCV, features, optional fundamentals and classifications, trading calendar. |
-| **`FinBT`** | Backtrader-based simulator that runs a FinStrat over a `finTs` panel with costs and rebalancing. |
+| **`FinBT`** | JAX simulator that runs a FinStrat's whole-panel weights over its `finTs` panel with costs, constraints and daily rebalancing. |
 | **`FinStrat`** | Binds a panel to `alpha(ctx) -> weights` with neutralization, decay, truncation and temporal modes. |
 | **`fun.*`** | Point-in-time SEC XBRL fundamentals exposed to alphas; visible from the session after the filing date. |
 | **`has_alpaca_data`** | Symbol flag: Alpaca serves bars for it. Entities without data are skipped outside ticker info. |

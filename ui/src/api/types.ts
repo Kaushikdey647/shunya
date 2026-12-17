@@ -349,9 +349,6 @@ export interface BacktestResultPayload {
   turnover_history: Record<string, unknown>[]
   turnover_pct_history?: Record<string, unknown>[]
   benchmark?: BacktestBenchmarkPayload | null
-  returns_analysis?: unknown
-  drawdown_analysis?: unknown
-  sharpe_analysis?: unknown
   target_history?: BacktestTargetHistoryRow[] | unknown[]
   group_exposure_history?: BacktestGroupExposureRow[]
   exposure_history?: Record<string, unknown>[]

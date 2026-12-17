@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import jax.numpy as jnp
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -26,7 +27,7 @@ def test_finbt_runs_and_returns_metrics():
         _close_algo,
         neutralization="market",
     )
-    bt = FinBT(fs, fts, cash=50_000.0)
+    bt = FinBT(fs, cash=50_000.0)
     with pytest.raises(RuntimeError):
         bt.results
     res = bt.run()
@@ -60,7 +61,7 @@ def test_finbt_sector_neutralization_uses_sector_column():
         _close_algo,
         neutralization="sector",
     )
-    out = FinBT(fs, fts, cash=50_000.0).run().to_dict()
+    out = FinBT(fs, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
     assert "max_group_gross_share_pct" in out["metrics"]
 
@@ -76,7 +77,7 @@ def test_finbt_results_trim_pre_execution_by_default() -> None:
         neutralization="none",
         signal_delay=2,
     )
-    res = FinBT(fs, fts, cash=50_000.0).run()
+    res = FinBT(fs, cash=50_000.0).run()
     out_trim = res.to_dict()
     out_full = res.to_dict(include_pre_execution=True)
 
@@ -105,7 +106,7 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
         return ctx.cs.rank(ctx.close - ctx.vwap) * ctx.trade_count
 
     fs = FinStrat(fts, alpha, neutralization="market")
-    out = FinBT(fs, fts, cash=50_000.0).run().to_dict()
+    out = FinBT(fs, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
     vwap, trades = seen[-1]
     assert [float(v) for v in vwap] == [99.0, 100.0, 101.0]
@@ -134,3 +135,30 @@ def test_context_without_trade_count_column_is_nan() -> None:
     ctx = fs.context_at("2020-01-03", tickers=["AAA", "BBB"])
     assert bool(jnp.all(jnp.isnan(ctx.trade_count.data)))
     assert bool(jnp.all(jnp.isnan(ctx.vwap.data)))  # the stub panel has no VWAP column either
+
+
+def test_simulator_fills_next_open_with_capped_slippage_and_commission() -> None:
+    from shunya.algorithm.simulator import Constraints, simulate
+
+    o = np.array([[10.0, 10.0], [11.0, 20.0], [12.0, 20.0]])
+    c = np.array([[10.0, 10.0], [11.0, 20.0], [12.0, 20.0]])
+    h = np.array([[10.5, 10.5], [11.05, 21.0], [12.5, 21.0]])
+    lo = np.array([[9.5, 9.5], [10.5, 19.0], [11.0, 19.9]])
+    out = simulate(
+        open_=o, high=h, low=lo, close=c, volume=np.full((3, 2), 1e6),
+        weights=np.full((3, 2), 0.5), active=np.ones((3, 2), bool), rebalance=np.ones(3, bool),
+        codes=np.zeros((3, 2), np.int32), num_groups=1,
+        cash=1000.0, commission=0.001, slippage=0.01, constraints=Constraints(),
+    )
+    # Bar 0 sizes 500 USD per name on the close; nothing fills until bar 1's open.
+    np.testing.assert_allclose(out["fill_size"][0], [0.0, 0.0])
+    np.testing.assert_allclose(out["fill_size"][1], [50.0, 50.0])
+    # Buys pay open * 1.01, capped at the bar's high (11.05 < 11.11).
+    np.testing.assert_allclose(out["fill_price"][1], [11.05, 20.2], rtol=1e-6)
+    cash1 = 1000.0 - (50 * 11.05 + 50 * 20.2) * 1.001
+    np.testing.assert_allclose(out["equity"][1], cash1 + 50 * 11.0 + 50 * 20.0, rtol=1e-6)
+    # Bar 1 rebalances to half the (lower) equity each: both names sell at bar 2's open,
+    # receiving open * 0.99 floored at the low (19.8 -> 19.9).
+    assert (out["fill_size"][2] < 0).all()
+    np.testing.assert_allclose(out["fill_price"][2], [11.88, 19.9], rtol=1e-6)
+    np.testing.assert_allclose(out["targets"][1], [out["equity"][1] / 2] * 2, rtol=1e-6)

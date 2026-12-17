@@ -35,7 +35,7 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - `shunya/algorithm/alpha_context.py`
   - Alpha authoring interface (`ctx.open/high/low/close/vwap/volume/trade_count`, `ctx.ts.*`, `ctx.cs.*`).
 - `shunya/algorithm/finbt.py`
-  - Backtrader wrapper for paper/research simulation.
+  - Daily backtest: whole-panel `FinStrat.weights()` fed to the jitted simulator in `shunya/algorithm/simulator.py`.
 - `shunya/algorithm/portfolio_manager.py`
   - **`PortfolioConstructionService`**: canonical target vs alpha blend construction and `PortfolioConstructionResult` diagnostics; legacy `PortfolioManager` / `AlphaBlendPortfolioManager` facades.
   - Rolling Sharpe bookkeeping from caller-supplied returns (optional `StrategyReturnFeed`).

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -16,17 +16,13 @@ from .backtest_analytics import (
 )
 from .equity_metrics import cagr_pct_from_equity_df, win_rate_pct_from_equity_returns
 
-if TYPE_CHECKING:
-    from .finbt import _FinBTStrategy
-
 
 class FinBTResults:
     """
     Output of one :meth:`~shunya.algorithm.finbt.FinBT.run`.
 
-    Holds the raw per-bar records captured by the backtrader strategy (equity, targets,
-    turnover, exposures, fills, analyzer dicts) and derives metrics from them on demand.
-    Pass this object around instead of the backtrader run; it does not reference cerebro.
+    Holds the raw per-bar records of the simulation (equity, targets, turnover, exposures,
+    fills) and derives metrics from them on demand.
 
     By default every view is trimmed to start at the first rebalance bar (bars before it
     only carry warm-up cash). Pass ``include_pre_execution=True`` to keep them.
@@ -42,9 +38,6 @@ class FinBTResults:
         group_exposure_history: List[Tuple[pd.Timestamp, Dict[str, Dict[str, float]]]],
         exposure_history: List[Tuple[pd.Timestamp, float, float, float]],
         trade_events: List[Dict[str, Any]],
-        returns_analysis: Dict[str, Any],
-        drawdown_analysis: Dict[str, Any],
-        sharpe_analysis: Dict[str, Any],
         bar_spec: BarSpec,
         cash: float,
     ) -> None:
@@ -54,30 +47,10 @@ class FinBTResults:
         self.raw_group_exposure_history = list(group_exposure_history)
         self.raw_exposure_history = list(exposure_history)
         self.raw_trade_events = list(trade_events)
-        self.returns_analysis = returns_analysis
-        self.drawdown_analysis = drawdown_analysis
-        self.sharpe_analysis = sharpe_analysis
         self.bar_spec = bar_spec
         self.cash = float(cash)
         # FF factor fetch is not free; the views are immutable once built.
         self._cache: Dict[bool, Dict[str, Any]] = {}
-
-    @classmethod
-    def from_strategy(cls, strat: _FinBTStrategy, *, bar_spec: BarSpec, cash: float) -> FinBTResults:
-        """Snapshot a finished :class:`_FinBTStrategy` and its analyzers."""
-        return cls(
-            equity_curve=strat.equity_curve,
-            target_history=strat.target_history,
-            turnover_history=strat.turnover_history,
-            group_exposure_history=strat.group_exposure_history,
-            exposure_history=strat.exposure_history,
-            trade_events=strat.trade_events,
-            returns_analysis=dict(strat.analyzers.returns.get_analysis()),
-            drawdown_analysis=dict(strat.analyzers.drawdown.get_analysis()),
-            sharpe_analysis=dict(strat.analyzers.sharpe.get_analysis()),
-            bar_spec=bar_spec,
-            cash=cash,
-        )
 
     @property
     def execution_start(self) -> Optional[pd.Timestamp]:
@@ -97,7 +70,7 @@ class FinBTResults:
     def to_dict(self, *, include_pre_execution: bool = False) -> Dict[str, Any]:
         """
         All derived views as a dict: ``metrics``, ``equity_curve``, ``equity_curve_full``,
-        analyzer dicts, ``turnover_history``, ``turnover_pct_history``, ``target_history``,
+        ``turnover_history``, ``turnover_pct_history``, ``target_history``,
         ``group_exposure_history``, ``exposure_history``, ``trade_events``,
         ``return_quantiles``, ``tearsheet_summary`` and ``ff_single_factor``.
 
@@ -182,10 +155,6 @@ class FinBTResults:
         def _kept(dt: Any) -> bool:
             return not trim or pd.Timestamp(dt) >= execution_start
 
-        ret_a = self.returns_analysis
-        dd_a = self.drawdown_analysis
-        sh_a = self.sharpe_analysis
-
         bar = self.bar_spec
         eq_ret = equity["Equity"].pct_change().dropna()
         start_val = float(equity["Equity"].iloc[0]) if len(equity) else self.cash
@@ -224,10 +193,6 @@ class FinBTResults:
             "trimmed_pre_execution": trim,
             "bar_unit": str(bar.unit),
             "bar_step": int(bar.step),
-            "analyzer_total_return_pct": (ret_a.get("rtot", 0.0) or 0.0) * 100.0,
-            "analyzer_avg_return_pct": (ret_a.get("ravg", 0.0) or 0.0) * 100.0,
-            "analyzer_max_drawdown_pct": (dd_a.get("max", {}).get("drawdown", None) or 0.0),
-            "analyzer_sharpe_ratio": sh_a.get("sharperatio", None),
         }
 
         turnover_df = pd.DataFrame(
@@ -301,9 +266,6 @@ class FinBTResults:
             "metrics": metrics,
             "equity_curve": equity,
             "equity_curve_full": equity_full,
-            "returns_analysis": ret_a,
-            "drawdown_analysis": dd_a,
-            "sharpe_analysis": sh_a,
             "turnover_history": turnover_df,
             "turnover_pct_history": build_turnover_pct_history(turnover_df, equity),
             "target_history": target_history,

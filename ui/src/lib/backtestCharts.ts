@@ -486,39 +486,3 @@ export function targetHistoryConcentration(rows: unknown[]): { t: number; hhi: n
   out.sort((a, b) => a.t - b.t)
   return out
 }
-
-function isRecord(x: unknown): x is Record<string, unknown> {
-  return x != null && typeof x === 'object' && !Array.isArray(x)
-}
-
-/** Defensive read of backtrader DrawDown analyzer JSON. */
-export function summarizeDrawdownAnalysis(dd: unknown): {
-  maxLen?: number | null
-  maxDrawdownFrac?: number | null
-  maxMoneyDown?: number | null
-} {
-  if (!isRecord(dd)) return {}
-  const max = dd.max
-  if (!isRecord(max)) return {}
-  return {
-    maxLen: num(max.len) != null ? Math.round(num(max.len)!) : null,
-    maxDrawdownFrac: num(max.drawdown),
-    maxMoneyDown: num(max.moneydown),
-  }
-}
-
-export function summarizeReturnsAnalysis(ret: unknown): {
-  rtot?: number | null
-  ravg?: number | null
-} {
-  if (!isRecord(ret)) return {}
-  return {
-    rtot: num(ret.rtot),
-    ravg: num(ret.ravg),
-  }
-}
-
-export function summarizeSharpeAnalysis(sh: unknown): { sharperatio?: number | null } {
-  if (!isRecord(sh)) return {}
-  return { sharperatio: num(sh.sharperatio) }
-}

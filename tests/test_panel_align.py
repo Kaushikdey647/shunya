@@ -137,4 +137,4 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
         neutralization="market",
     )
     with pytest.raises(ValueError, match="missing OHLCV"):
-        FinBT(fs, stub, cash=10_000.0).run()
+        FinBT(fs, cash=10_000.0).run()

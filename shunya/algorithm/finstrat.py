@@ -247,6 +247,11 @@ class FinStrat:
         self._cs_ops: CrossSectionOps = cross_section_ops or JaxCrossSectionOps()
 
     @property
+    def fin_ts(self) -> finTs:
+        """Panel the strategy reads (and :class:`~shunya.algorithm.finbt.FinBT` simulates on)."""
+        return self._ts
+
+    @property
     def decay(self) -> float:
         """EMA or linear decay strength (0 disables temporal smoothing)."""
         return self._decay
@@ -809,20 +814,36 @@ class FinStrat:
             features=dict(bundle.extras),
         )
 
-    def _group_codes(
-        self, calendar: pd.DatetimeIndex, tickers: Sequence[str], column: str
-    ) -> Tuple[np.ndarray, np.ndarray, int]:
-        """Dense int labels ``(T, n)`` of ``column`` on the panel calendar, plus a known-label mask."""
+    def group_codes(self, column: str) -> Tuple[np.ndarray, np.ndarray, Tuple[str, ...]]:
+        """
+        Labels of ``column`` per execution bar, as read on each bar's signal bar (``signal_delay``
+        rows earlier), shaped like :meth:`weights`: ``(codes, known, labels)`` where ``codes``
+        are dense ints into ``labels`` and ``known`` is False where the label is missing.
+        """
         df = self._ts.df
         if column not in df.columns:
             raise KeyError(
                 f"Column {column!r} not in fin_ts dataframe. "
                 f"Common classification columns: {STANDARD_GROUP_COLUMNS!r}"
             )
-        wide = df[column].unstack("Ticker").reindex(index=calendar, columns=list(tickers))
+        bundle = self._ts.get_or_build_context_ohlcv_tensor_bundle()
+        if bundle is None:
+            raise ValueError("finTs panel must be a non-empty (Ticker, Date) MultiIndex frame")
+        wide = df[column].unstack("Ticker").reindex(index=bundle.calendar, columns=list(bundle.ticker_order))
         known = wide.notna().to_numpy()
         uniq, inv = np.unique(wide.where(wide.notna(), "").astype(str).to_numpy(), return_inverse=True)
-        return inv.reshape(known.shape).astype(np.int32), known, max(len(uniq), 1)
+        codes = inv.reshape(known.shape).astype(np.int32)
+        src, has_src = self._signal_rows(len(bundle.calendar))
+        return codes[src], known[src] & has_src[:, None], tuple(str(u) for u in uniq)
+
+    def _signal_rows(self, t_len: int) -> Tuple[np.ndarray, np.ndarray]:
+        """Signal-bar row for each execution row (``t - signal_delay``) and whether it exists."""
+        d = self._signal_delay
+        if d > 0 and self._ts.trading_axis_mode != "observed":
+            raise ValueError("signal_delay requires the observed trading axis")
+        rows = np.arange(t_len) - d
+        has_src = rows >= 0
+        return np.where(has_src, rows, 0), has_src
 
     def weights(self, *, group_column: Optional[str] = None) -> SignalPanel:
         """
@@ -843,13 +864,8 @@ class FinStrat:
             [np.isfinite(a) for a in (bundle.open, bundle.high, bundle.low, bundle.close, bundle.volume)]
         )
 
-        d = self._signal_delay
-        if d > 0 and self._ts.trading_axis_mode != "observed":
-            raise ValueError("signal_delay requires the observed trading axis")
         t_len, n = finite.shape
-        rows = np.arange(t_len) - d
-        has_src = rows >= 0
-        src = np.where(has_src, rows, 0)
+        src, has_src = self._signal_rows(t_len)
         raw_exec = np.where(has_src[:, None], np.asarray(raw)[src], np.nan).astype(np.float32)
         tradable = finite[src] & has_src[:, None]
 
@@ -859,9 +875,9 @@ class FinStrat:
             col = {"sector": "Sector", "industry": "Industry"}.get(self._neutralization, group_column)
             if not col:
                 raise ValueError("group_column is required when neutralization='group'")
-            panel_codes, known, num_groups = self._group_codes(cal, tickers, col)
-            codes = panel_codes[src]
-            missing = tradable & ~known[src]
+            codes, known, labels = self.group_codes(col)
+            num_groups = max(len(labels), 1)
+            missing = tradable & ~known
             if missing.any():
                 t, j = map(int, np.argwhere(missing)[0])
                 raise ValueError(f"Missing group label for {tickers[j]!r} at {cal[src[t]]}")

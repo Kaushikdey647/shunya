@@ -44,9 +44,6 @@ import {
   periodsPerYearFromMetrics,
   returnHistogramBins,
   rollingSharpeFromEquity,
-  summarizeDrawdownAnalysis,
-  summarizeReturnsAnalysis,
-  summarizeSharpeAnalysis,
   targetHistoryConcentration,
 } from '../lib/backtestCharts'
 import { tickDate } from '../lib/chartTimeTicks'
@@ -199,87 +196,6 @@ function GroupExposureLatestTable({
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
-    </Paper>
-  )
-}
-
-function AnalyzerSummaryCard({
-  metrics,
-  drawdownAnalysis,
-  returnsAnalysis,
-  sharpeAnalysis,
-}: {
-  metrics: Record<string, unknown>
-  drawdownAnalysis: unknown
-  returnsAnalysis: unknown
-  sharpeAnalysis: unknown
-}) {
-  const dd = summarizeDrawdownAnalysis(drawdownAnalysis)
-  const ra = summarizeReturnsAnalysis(returnsAnalysis)
-  const sa = summarizeSharpeAnalysis(sharpeAnalysis)
-  return (
-    <Paper withBorder p="md" radius="md">
-      <Title order={4} size="h5" mb="sm">
-        Backtrader analyzers
-      </Title>
-      <Text size="xs" c="dimmed" mb="md">
-        Trimmed portfolio metrics (cards above) may differ from raw analyzer outputs on the same
-        window.
-      </Text>
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-        <Stack gap={4}>
-          <Text size="xs" c="dimmed" tt="uppercase">
-            DrawDown (analyzer)
-          </Text>
-          <Text size="sm">
-            Max DD (frac):{' '}
-            <Text span ff="monospace">
-              {dd.maxDrawdownFrac != null ? formatMetricNumber(dd.maxDrawdownFrac * 100, 2) + '%' : '—'}
-            </Text>
-          </Text>
-          <Text size="sm">
-            Max length (bars):{' '}
-            <Text span ff="monospace">
-              {dd.maxLen != null ? String(dd.maxLen) : '—'}
-            </Text>
-          </Text>
-          <Text size="sm">
-            Max money down:{' '}
-            <Text span ff="monospace">
-              {dd.maxMoneyDown != null ? formatMetricNumber(dd.maxMoneyDown, 0) : '—'}
-            </Text>
-          </Text>
-        </Stack>
-        <Stack gap={4}>
-          <Text size="xs" c="dimmed" tt="uppercase">
-            Returns / Sharpe (analyzer)
-          </Text>
-          <Text size="sm">
-            rtot:{' '}
-            <Text span ff="monospace">
-              {ra.rtot != null ? pctLabel(ra.rtot * 100, 2) : '—'}
-            </Text>
-          </Text>
-          <Text size="sm">
-            ravg (per bar):{' '}
-            <Text span ff="monospace">
-              {ra.ravg != null ? formatMetricNumber(ra.ravg * 100, 4) + '%' : '—'}
-            </Text>
-          </Text>
-          <Text size="sm">
-            sharperatio:{' '}
-            <Text span ff="monospace">
-              {formatMetricNumber(sa.sharperatio, 4)}
-            </Text>
-          </Text>
-          <Text size="sm">
-            vs trimmed Sharpe:{' '}
-            <Text span ff="monospace">
-              {formatMetricNumber(metrics.sharpe_ratio, 4)}
-            </Text>
-          </Text>
-        </Stack>
-      </SimpleGrid>
     </Paper>
   )
 }
@@ -463,10 +379,6 @@ export default function BacktestResultCharts({
         ? benchObj.ticker
         : null
   const showBenchTurnover = hasBenchmark || turnoverPts.length > 0
-  const hasAnalyzerPayload =
-    data.drawdown_analysis != null ||
-    data.returns_analysis != null ||
-    data.sharpe_analysis != null
 
   const metricTile = (key: string, label: string, value: ReactNode) => (
     <Paper key={key} withBorder p="sm" radius="md" miw={metricsStrip ? 120 : undefined}>
@@ -1109,17 +1021,6 @@ export default function BacktestResultCharts({
               )}
             </Accordion>
           </Paper>
-        </Box>
-      )}
-
-      {hasAnalyzerPayload && (
-        <Box miw={0} style={chartBreak}>
-          <AnalyzerSummaryCard
-            metrics={m}
-            drawdownAnalysis={data.drawdown_analysis}
-            returnsAnalysis={data.returns_analysis}
-            sharpeAnalysis={data.sharpe_analysis}
-          />
         </Box>
       )}
 

@@ -5,10 +5,12 @@ from __future__ import annotations
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
+import pytest
 
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finstrat import FinStrat
 from shunya.algorithm.targets import (
+    apply_group_gross_cap,
     apply_group_net_cap,
     cap_deltas_by_adv,
     enforce_turnover_budget,
@@ -74,7 +76,6 @@ def test_finbt_accepts_full_constraint_parameters():
     )
     bt = FinBT(
         fs,
-        fts,
         sector_gross_cap_fraction=0.5,
         group_net_cap_fraction=0.3,
         turnover_budget_fraction=0.8,
@@ -83,3 +84,52 @@ def test_finbt_accepts_full_constraint_parameters():
     ).run()
     out = bt.to_dict()
     assert out["metrics"]["end_value"] > 0.0
+
+
+# --- Vectorized simulator kernels mirror the dict helpers --------------------------------------
+
+
+def _vec_case(seed: int):
+    rng = np.random.default_rng(seed)
+    n = 9
+    t = rng.standard_normal(n) * 1000.0
+    prev = rng.standard_normal(n) * 1000.0
+    codes = rng.integers(0, 3, n)
+    active = rng.random(n) > 0.2
+    t = np.where(active, t, 0.0)
+    names = [f"S{i}" for i in range(n)]
+    return jnp, t, prev, codes, active, names
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_vector_group_caps_match_dict_helpers(seed: int) -> None:
+    from shunya.algorithm import simulator
+
+    jnp, t, _prev, codes, active, names = _vec_case(seed)
+    act_names = [s for s, a in zip(names, active) if a]
+    tmap = {s: float(v) for s, v, a in zip(names, t, active) if a}
+    gmap = {s: f"G{c}" for s, c in zip(names, codes)}
+    want, _ = apply_group_gross_cap(tmap, gmap, max_group_gross_fraction=0.4)
+    got, _ = simulator.group_gross_cap(jnp.asarray(t, jnp.float32), jnp.asarray(codes), jnp.float32(0.4), 3)
+    np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [want[s] for s in act_names], rtol=1e-5)
+    want, _ = apply_group_net_cap(tmap, gmap, max_group_net_fraction=0.2)
+    got, _ = simulator.group_net_cap(jnp.asarray(t, jnp.float32), jnp.asarray(codes), jnp.float32(0.2), 3)
+    np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [want[s] for s in act_names], rtol=1e-5, atol=1e-3)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_vector_turnover_and_adv_match_dict_helpers(seed: int) -> None:
+    from shunya.algorithm import simulator
+
+    jnp, t, prev, _codes, active, names = _vec_case(seed)
+    act_names = [s for s, a in zip(names, active) if a]
+    tmap = {s: float(v) for s, v, a in zip(names, t, active) if a}
+    cur = dict(zip(names, prev.tolist()))
+    want, _, _ = enforce_turnover_budget(tmap, cur, max_turnover_fraction=0.5)
+    got, _ = simulator.turnover_budget(jnp.asarray(t, jnp.float32), jnp.asarray(prev, jnp.float32), jnp.asarray(active), jnp.float32(0.5))
+    np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [want[s] for s in act_names], rtol=1e-5, atol=1e-3)
+    adv = np.abs(np.random.default_rng(seed + 9).standard_normal(len(names))) * 2000.0
+    deltas = {s: tmap[s] - cur[s] for s in act_names}
+    capped, _ = cap_deltas_by_adv(deltas, dict(zip(names, adv.tolist())), max_adv_fraction=0.3)
+    got, _ = simulator.adv_cap(jnp.asarray(t, jnp.float32), jnp.asarray(prev, jnp.float32), jnp.asarray(active), jnp.asarray(adv, jnp.float32), jnp.float32(0.3))
+    np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [cur[s] + capped[s] for s in act_names], rtol=1e-5, atol=1e-3)

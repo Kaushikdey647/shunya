@@ -27,7 +27,7 @@ def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
 fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
-res = FinBT(fs, fts, cash=100_000.0, commission=0.0005, slippage_pct=0.0005).run()
+res = FinBT(fs, cash=100_000.0, commission=0.0005, slippage_pct=0.0005).run()
 print(res.metrics)
 ```
 

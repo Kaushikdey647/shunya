@@ -1,4 +1,4 @@
-"""Unit tests for backtest runner wiring (no live FinTs / backtrader)."""
+"""Unit tests for backtest runner wiring (no live FinTs / simulator)."""
 
 from __future__ import annotations
 
@@ -27,9 +27,6 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
         },
         "equity_curve": pd.DataFrame({"Equity": [100000.0, 100250.0, 100500.0, 100750.0, 101000.0]}, index=idx),
         "turnover_history": pd.DataFrame(),
-        "returns_analysis": None,
-        "drawdown_analysis": None,
-        "sharpe_analysis": None,
         "target_history": [],
         "group_exposure_history": [],
     }

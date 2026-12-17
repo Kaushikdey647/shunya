@@ -48,14 +48,10 @@ def test_apply_tune_only_trims_rows_before_test_start() -> None:
         "target_history": [],
         "group_exposure_history": [],
         "metrics": {"bar_unit": "DAYS", "bar_step": 1, "start_value": 100_000.0},
-        "returns_analysis": {},
-        "drawdown_analysis": {},
-        "sharpe_analysis": {},
     }
     out = apply_tune_only_to_finbt_results(raw, include_test=False)
     assert len(out["equity_curve"]) < len(eq)
     assert out["equity_curve"].index.max() < pd.Timestamp(BACKTEST_TEST_START)
-    assert out["returns_analysis"] is None
 
 
 def test_apply_tune_only_noop_when_include_test() -> None:
@@ -67,10 +63,6 @@ def test_apply_tune_only_noop_when_include_test() -> None:
         "target_history": [],
         "group_exposure_history": [],
         "metrics": {"bar_unit": "DAYS", "bar_step": 1},
-        "returns_analysis": {"x": 1},
-        "drawdown_analysis": {},
-        "sharpe_analysis": {},
     }
     out = apply_tune_only_to_finbt_results(raw, include_test=True)
     assert len(out["equity_curve"]) == len(eq)
-    assert out["returns_analysis"] == {"x": 1}

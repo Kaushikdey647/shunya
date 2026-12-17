@@ -107,10 +107,6 @@ def _recompute_metrics(
         "trimmed_pre_execution": trimmed_pre,
         "bar_unit": bar_unit,
         "bar_step": int(bar_step),
-        "analyzer_total_return_pct": None,
-        "analyzer_avg_return_pct": None,
-        "analyzer_max_drawdown_pct": None,
-        "analyzer_sharpe_ratio": None,
     }
 
     if not turnover_df.empty and not eq.empty:
@@ -155,7 +151,7 @@ def _recompute_metrics(
 def apply_tune_only_to_finbt_results(raw: dict[str, Any], *, include_test: bool) -> dict[str, Any]:
     """
     When ``include_test`` is False, drop rows at or after ``BACKTEST_TEST_START`` from
-    equity / turnover / histories and recompute headline metrics; clear Cerebro analyzer dicts.
+    equity / turnover / histories and recompute headline metrics.
     """
     if include_test:
         return raw
@@ -254,7 +250,4 @@ def apply_tune_only_to_finbt_results(raw: dict[str, Any], *, include_test: bool)
         }
         out["ff_single_factor"] = {"factors": {}, "error": "empty_equity"}
 
-    out["returns_analysis"] = None
-    out["drawdown_analysis"] = None
-    out["sharpe_analysis"] = None
     return out

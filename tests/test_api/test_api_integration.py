@@ -42,9 +42,6 @@ def _fake_backtest_result(
         },
         "equity_curve": [],
         "turnover_history": [],
-        "returns_analysis": None,
-        "drawdown_analysis": None,
-        "sharpe_analysis": None,
         "target_history": [],
     }
     summary = {

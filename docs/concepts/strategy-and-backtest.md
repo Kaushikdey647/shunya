@@ -1,6 +1,6 @@
 # Strategy and backtest
 
-`FinStrat` turns alpha scores into dollar targets each bar. `FinBT` runs the same `FinStrat` on the same `finTs` inside backtrader. The live runner reuses `FinStrat` unchanged, so a deployed alpha behaves like its backtest.
+`FinStrat` turns alpha scores into dollar targets each bar. `FinBT` simulates the same `FinStrat` on its `finTs` with a jitted JAX scan. The live runner reuses `FinStrat` unchanged, so a deployed alpha behaves like its backtest.
 
 ## `FinStrat`: scores to targets
 
@@ -22,11 +22,12 @@ The result is a USD target per ticker for the given capital.
 ## `FinBT`: simulation
 
 ```python
-FinBT(fin_strat, fin_ts, cash=100_000, commission=0.0005, slippage_pct=0.0005).run()
+FinBT(fin_strat, cash=100_000, commission=0.0005, slippage_pct=0.0005).run()
 ```
 
-- Rebalances to `pass_` targets every bar. Orders placed on bar T fill at bar T+1's open, the same timing as the live runner's market-on-open orders.
-- `commission` is the broker rate; `slippage_pct` is an adverse percentage (backtrader `set_slippage_perc`).
+- Computes `fin_strat.weights()` once, then runs one jitted `lax.scan` over bars (`shunya/algorithm/simulator.py`). Each rebalance bar sizes dollar targets as `weight × equity` at bar T's close; orders fill at bar T+1's open, the same timing as the live runner's market-on-open orders. Fills are **fractional shares** and there is no cash/margin rejection; orders placed on the last bar never fill.
+- `commission` is a fraction of traded value; `slippage_pct` moves the open fill adversely (buys `open × (1 + s)`, sells `open × (1 − s)`), capped at the bar's high / low.
+- Every ticker needs finite OHLCV on the simulation calendar (the aligned calendar, or the dates all tickers share); otherwise `run()` raises and asks for `finTs.align_universe(...)`.
 - Optional post-pass constraints: `sector_gross_cap_fraction` (`sector_cap_mode`), `group_net_cap_fraction`, `turnover_budget_fraction`, `adv_participation_fraction`, combined by `constraints_mode` (`rescale` or `raise`). These are backtest-only; the live runner does not apply them.
 - `run()` returns a `FinBTResults` (also kept on `FinBT.results`). `.metrics` and `.equity_curve` give the headline numbers, `.to_dict()` gives every view (metrics such as Sharpe, Sortino, max drawdown, CAGR and win rate, plus the equity curve, targets, exposures, turnover and trade events), and `.plot()` draws equity and drawdown. Views start at the first rebalance unless you pass `include_pre_execution=True`.
 
@@ -40,7 +41,7 @@ def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
 fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
-results = FinBT(fs, fts, cash=100_000.0, commission=0.0005).run()  # FinBTResults
+results = FinBT(fs, cash=100_000.0, commission=0.0005).run()  # FinBTResults
 ```
 
 ## Backtests through the API
@@ -64,7 +65,7 @@ sequenceDiagram
     API-->>UI: job id
     W->>DB: claim_next_queued_job (FOR UPDATE SKIP LOCKED)
     W->>R: execute_claimed_backtest_job
-    R->>R: build_fin_ts → FinStrat → BacktraderBacktestEngine (FinBT)
+    R->>R: build_fin_ts → FinStrat → FinBTBacktestEngine (FinBT)
     R->>R: tune/test filter, serialize, benchmark
     R->>DB: mark_job_succeeded (result_payload, result_summary)
     UI->>API: GET /backtests/{id}, GET /backtests/{id}/result

@@ -20,7 +20,7 @@ Lookup material. Generated Python pages use [mkdocstrings](https://mkdocstrings.
 | [Data access](python/data.md) | `finTs`, providers, calendars, fundamentals |
 | [Market data contracts](python/market-data.md) | Route types and `resolve_market_route` |
 | [Shared contracts](python/contracts.md) | Schemas, `ErrorCode`, market clock |
-| [Ports and adapters](python/ports-adapters.md) | Backtest and cross-section ports; Backtrader, NumPy, JAX adapters |
+| [Ports and adapters](python/ports-adapters.md) | Backtest and cross-section ports; FinBT, NumPy, JAX adapters |
 | [HTTP app](python/http-app.md) | `api.main` app factory and lifespan |
 | [HTTP settings and errors](python/http-settings-errors.md) | `SHUNYA_API_*` settings and error re-exports |
 | [HTTP models](python/http-models.md) | Models re-exported by `api.schemas` |

@@ -5,7 +5,7 @@
 **Shunya** is a Python stack for **systematic US equity research and daily trading on Alpaca**:
 
 - **Data:** Alpaca SIP daily bars stored raw in TimescaleDB and adjusted for corporate actions at read time; a symbol master from SEC + Alpaca assets; point-in-time fundamentals (`fun.*`) from SEC XBRL companyfacts.
-- **Research:** multi-ticker panels (`finTs`), JAX alphas written against `AlphaContext`, **FinStrat** (signal → target weights) and **FinBT** (Backtrader backtests) with a cap-weighted universe benchmark.
+- **Research:** multi-ticker panels (`finTs`), JAX alphas written against `AlphaContext`, **FinStrat** (signal → target weights) and **FinBT** (jitted JAX backtests) with a cap-weighted universe benchmark.
 - **Trading:** a daily cron runner (`shunya-live tick`) that turns deployed alphas into market-on-open orders. No intraday or streaming trading.
 - **Apps:** a FastAPI service (`api/`) and a React web app (`ui/`) for Alpha Studio, backtests, universes, data coverage and the live runner.
 
