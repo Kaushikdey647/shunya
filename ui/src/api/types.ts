@@ -49,7 +49,6 @@ export interface FinStratConfig {
   neutralization?: Neutralization
   truncation?: number
   max_single_weight?: number | null
-  panel_columns?: string[] | null
 }
 
 export interface FinBtConfig {

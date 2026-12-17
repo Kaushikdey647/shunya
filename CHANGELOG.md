@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **FinStrat per-bar API removed, breaking:** `pass_`, `process_raw_scores`, `scores_at`, `scores_from_context`, `context_at`, `panel_at`, `tickers_at`, `group_labels_at`, `reset_pipeline_state`, and the `jit_algorithm` / `panel_columns` / `cross_section_ops` arguments are gone. Use `FinStrat.weights()` (whole-panel `SignalPanel`), `panel_context()` and `group_codes()`. `FinStrat` holds no per-run state. The `panel_columns` FinStrat config field is dropped (stored values are ignored).
+- **Live signals:** `shunya.live.signals.sleeve_weights` reads the signal-date row of `FinStrat.weights(tickers=universe)` instead of replaying `pass_` bar by bar.
 - **Backtest engine, breaking:** `FinBT` no longer uses backtrader. `run()` feeds `FinStrat.weights()` into a jitted `lax.scan` simulator (`shunya.algorithm.simulator`). Fills are at the next open with capped slippage and percent commission, as before, but in **fractional shares** and with no per-order cash rejection. Equity curves match the backtrader engine to about 1e-7 relative at large cash. A 1,500-bar × 100-ticker backtest went from about 470 s to under 1 s. `FinBT(fin_strat, *, ...)` drops the `fin_ts` argument (it uses `fin_strat.fin_ts`). `FinBTResults.to_dict()` drops `returns_analysis` / `drawdown_analysis` / `sharpe_analysis` and the `analyzer_*` metrics. `BacktraderBacktestEngine` is replaced by `shunya.adapters.finbt_engine.FinBTBacktestEngine`. The `backtrader` dependency is removed.
 - **Alpha DSL, breaking:** `AlphaSeries.latest` and `AlphaSeries.__getitem__` are removed, and `ctx.cs.*` now applies to every row and returns a `(time, n_tickers)` `AlphaSeries` instead of the last bar's 1D vector. An alpha must return a `(time, n_tickers)` panel; returning `.latest`-style 1D output raises. `shunya.algorithm.cross_section` works along the last axis (per row, causal). The `ctx.cs` class is renamed `CrossSectionNamespace`.
 - **Time-series operators:** `shunya.algorithm.time_series` (`ts.*`) and `logical.trade_when` are jitted JAX kernels (`lax.fori_loop` over window lags / `lax.scan`) instead of numpy loops. Outputs and NaN rules are unchanged, now computed in float32.
@@ -92,6 +94,7 @@ All notable changes to this project are documented in this file.
 
 ### Removed
 
+- **Strategy blending:** `PortfolioManager`, `AlphaBlendPortfolioManager`, `PortfolioConstructionService` and their configs, registry, ledger and Sharpe tracker are removed from `shunya.algorithm.portfolio_manager`, along with `combine_weighted_targets`, `inverse_vol_weights` and `mark_to_market_strategy_pnl_usd`. The live book keeps `sum_target_maps` / `allocate_proportional_by_request`.
 - **Realtime stack (#16):** Alpaca L1 / market-clock / notifications **WebSockets**, trade-desk & OMS/EMS (`shunya/oms`, `shunya/ems`, blotter UI, paper desk), OMS Alembic revisions, and algorithm-facing intraday session isolation. Kept daily **`shunya-live tick`**, live bridge REST, **`GET /settings/market-clock`**, and client-side Mantine toasts (`publish_notification` is a no-op).
 - `shunya.streaming` (Alpaca-oriented websocket helpers, micro-bars, rectangular snapshots).
 - `StreamingRunner`, `StreamingContextBuilder`, and `StreamingDecision`.

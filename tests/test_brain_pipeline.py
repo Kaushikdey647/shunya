@@ -38,9 +38,7 @@ def test_gross_scaling_invariants_after_market_neutral():
         neutralization="market",
         truncation=0.0,
     )
-    names = fs.tickers_at("2020-01-03")
-    notionals = fs.pass_(None, cap, tickers=names, execution_date="2020-01-03")
-    arr = np.asarray(notionals, dtype=float)
+    arr = fs.weights().weights[-1] * cap
     assert np.sum(arr) == pytest.approx(0.0, abs=1.0)
     assert np.sum(np.abs(arr)) == pytest.approx(cap, rel=1e-5)
 
@@ -73,13 +71,7 @@ def test_linear_decay_matches_brain_weights():
         decay=0.0,
         neutralization="none",
     )
-    fs.reset_pipeline_state()
-    n1 = fs.tickers_at(dates[0])
-    o1 = fs.pass_(None, 1000.0, tickers=n1, execution_date=dates[0])
-    n2 = fs.tickers_at(dates[1])
-    o2 = fs.pass_(None, 1000.0, tickers=n2, execution_date=dates[1])
-    n3 = fs.tickers_at(dates[2])
-    o3 = fs.pass_(None, 1000.0, tickers=n3, execution_date=dates[2])
+    o1, o2, o3 = fs.weights().weights
     # constant raw 1 → linear smoothed stays 1 when neutralization none and L1 scale
     assert np.allclose(np.asarray(o1), np.asarray(o2))
     assert np.allclose(np.asarray(o2), np.asarray(o3))
@@ -89,72 +81,29 @@ def test_signal_delay_shifts_panel_date():
     tickers = ["A", "B"]
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=10.0)
+    fts.df["Close"] = [10.0, 20.0, 30.0, 10.0]  # A: 10 -> 20, B: 30 -> 10
     fts.align_universe(("Close", "Volume"), on_bad_ticker="drop")
 
     def algo(ctx) -> jnp.ndarray:
         return ctx.close
 
-    fs = FinStrat(
-        fts,
-        algo,
-        signal_delay=1,
-        neutralization="none",
-    )
-    assert fs.panel_date_for_execution("2020-01-03").normalize() == pd.Timestamp("2020-01-02").normalize()
-    ctx = fs.context_at("2020-01-03", tickers=fs.tickers_at("2020-01-03"))
-    assert float(ctx.close.data[-1, 0]) == 10.0
+    sig = FinStrat(fts, algo, signal_delay=1, neutralization="none").weights()
+    assert list(sig.rebalance) == [False, True]
+    # Bar 2020-01-03 trades on 2020-01-02's closes.
+    np.testing.assert_allclose(sig.weights[1], [0.25, 0.75], rtol=1e-6)
 
 
 def test_elapsed_trading_time_decay_weights_missing_business_bar_gap() -> None:
-    fts = make_stub_fints(["A"], ["2020-01-02", "2020-01-06"], base_price=10.0)
-    fts.df.loc[("A", pd.Timestamp("2020-01-02")), "Close"] = 1.0
-    fts.df.loc[("A", pd.Timestamp("2020-01-06")), "Close"] = 0.0
+    # 2020-01-03 has no bar: elapsed-time decay counts it, bar-step decay does not.
+    fts = make_stub_fints(["A", "B"], ["2020-01-02", "2020-01-06"], base_price=10.0)
+    fts.df["Close"] = [1.0, 0.0, 1.0, 1.0]  # A: 1 -> 0, B: constant 1
 
     def algo(ctx) -> jnp.ndarray:
         return ctx.close
 
-    fs_bar = FinStrat(
-        fts,
-        algo,
-        decay_mode="ema",
-        decay=0.5,
-        temporal_mode="bar_step",
-        neutralization="none",
-    )
-    fs_bar.pass_(
-        None,
-        1_000.0,
-        tickers=["A"],
-        execution_date="2020-01-02",
-    )
-    fs_bar.pass_(
-        None,
-        1_000.0,
-        tickers=["A"],
-        execution_date="2020-01-06",
-    )
-
-    fs_elapsed = FinStrat(
-        fts,
-        algo,
-        decay_mode="ema",
-        decay=0.5,
-        temporal_mode="elapsed_trading_time",
-        neutralization="none",
-    )
-    fs_elapsed.pass_(
-        None,
-        1_000.0,
-        tickers=["A"],
-        execution_date="2020-01-02",
-    )
-    fs_elapsed.pass_(
-        None,
-        1_000.0,
-        tickers=["A"],
-        execution_date="2020-01-06",
-    )
-
-    assert fs_bar._ema_prev["A"] == pytest.approx(0.5)
-    assert fs_elapsed._ema_prev["A"] == pytest.approx(0.25)
-
+    kw = dict(decay_mode="ema", decay=0.5, neutralization="none")
+    bar = FinStrat(fts, algo, temporal_mode="bar_step", **kw).weights().weights[1]
+    elapsed = FinStrat(fts, algo, temporal_mode="elapsed_trading_time", **kw).weights().weights[1]
+    # Smoothed A is 0.5 after one step, 0.25 after two; B stays 1.
+    assert bar[0] == pytest.approx(0.5 / 1.5, rel=1e-5)
+    assert elapsed[0] == pytest.approx(0.25 / 1.25, rel=1e-5)

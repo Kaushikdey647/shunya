@@ -1,6 +1,6 @@
 # Strategy and backtest
 
-`FinStrat` turns alpha scores into dollar targets each bar. `FinBT` simulates the same `FinStrat` on its `finTs` with a jitted JAX scan. The live runner reuses `FinStrat` unchanged, so a deployed alpha behaves like its backtest.
+`FinStrat` turns alpha scores into target weights for every bar. `FinBT` simulates the same `FinStrat` on its `finTs` with a jitted JAX scan. The live runner reuses `FinStrat` unchanged, so a deployed alpha behaves like its backtest.
 
 ## `FinStrat`: scores to targets
 
@@ -8,7 +8,7 @@
 FinStrat(fin_ts, alpha, neutralization="market", truncation=0.0, decay=0.0, ...)
 ```
 
-For each bar, `pass_` builds an `AlphaContext` from the panel up to that bar, calls `alpha(ctx)`, then:
+`weights()` builds one `AlphaContext` over the whole panel, calls `alpha(ctx)` once (it returns a `(time, n_tickers)` panel), then runs the steps below over every bar in one jitted function. It returns a `SignalPanel` (`dates`, `tickers`, `weights`, `tradable`, `rebalance`). `weights(tickers=...)` restricts the universe, so the alpha and every cross-section see only those names.
 
 1. **NaN handling:** names with non-finite bars that day are dropped. Non-finite scores raise under `nan_policy="strict"` (default) or become 0 under `zero_fill`.
 2. **Signal delay:** `signal_delay` bars of lag on the panel calendar.
@@ -17,7 +17,7 @@ For each bar, `pass_` builds an `AlphaContext` from the panel up to that bar, ca
 5. **Neutralization:** `market`, `none`, `sector`, `industry` or `group` (see [Alpha design](alpha-design.md#neutralization)).
 6. **Caps:** `max_single_weight` caps any name's gross weight as a fraction of capital.
 
-The result is a USD target per ticker for the given capital.
+Each rebalance row has gross 1; multiply by capital for USD targets. The strategy keeps no state between runs.
 
 ## `FinBT`: simulation
 
@@ -84,18 +84,9 @@ Every API backtest result carries a `benchmark` block with correlation to the st
   - Members without shares or a bar that day are left out of that day's weights; the block reports coverage (`n_members_with_shares`, `mean_weighted_members`).
   - Needs the database; with `market_data_provider="alpaca"` and no database the block holds an error instead.
 
-## Multi-strategy blending
+## Multiple strategies
 
-`PortfolioConstructionService` (`shunya/algorithm/portfolio_manager.py`) combines several `FinStrat` instances that share one `finTs` (and identical tickers on the execution date) into one target book. It dispatches on the book config:
-
-| Config | Aggregation | How |
-|--------|-------------|-----|
-| `TargetBlendConfig(strategies=((id, fin_strat, weight), ...))` | Late (target blend) | Each strategy runs its full `pass_` with `weight × capital`, including its own neutralization; the USD maps are summed. |
-| `AlphaBlendConfig(registry, master, ...)` | Early (alpha blend) | All sub-strategies score one shared `AlphaContext`; raw scores are blended by normalized `conviction_z` (`StrategyRegistry` of `StrategySpec`), then a single **master** `FinStrat` applies decay, truncation, neutralization and scaling. Optional dampening: if the maximum pairwise rolling correlation of raw score paths exceeds `correlation_max_pairwise_threshold`, capital is multiplied by `correlation_penalty`. |
-
-`construct(capital=..., execution_date=...)` returns a `PortfolioConstructionResult`: `targets`, `blend_mode`, `requested_capital`, `active_capital`, `correlation_penalty_applied`, `max_pairwise_correlation`, `tickers`, `execution_date_iso`. `net_targets(...)` returns only the targets. The service also keeps a `RollingSharpeTracker` fed with caller-supplied returns (`record_strategy_return`) or an optional `StrategyReturnFeed`. `PortfolioManager` (target blend) and `AlphaBlendPortfolioManager` (alpha blend) are thin facades over the service.
-
-**Where it is used:** it is a library API for notebooks and custom scripts. The API backtest worker runs one alpha per job and does not call it. The live runner does not call it either: it nets sleeves itself by summing per-sleeve USD targets (`sum_target_maps`), which is a target blend, and splits fills back with `allocate_proportional_by_request`. The UI's Portfolios pages (alpha blend / target blend selector) are a browser-local planning sandbox stored in `localStorage` and do not call this code.
+There is no in-library blender. Run several alphas as sleeves of one live book: the runner sums per-sleeve USD targets (`sum_target_maps`) and splits fills back with `allocate_proportional_by_request` (`shunya/algorithm/portfolio_manager.py`). To blend inside one backtest, combine the signals in a single alpha (for example `0.5 * cs.zscore(a) + 0.5 * cs.zscore(b)`). The UI's Portfolios pages are a browser-local planning sandbox stored in `localStorage`.
 
 ## Risk vetting
 

@@ -134,8 +134,8 @@ class ContextOhlcvTensorBundle:
     ``(n_bars, n_tickers)``, aligned to :meth:`finTs.get_trading_calendar` with ``mode='observed'``.
     Gap rows (no bar for a ticker on a session) are NaN in every array.
 
-    Built once and reused by :meth:`~shunya.algorithm.finstrat.FinStrat.context_at`
-    to avoid per-bar ``DataFrame.xs`` / ``reindex`` work.
+    Built once and reused by :meth:`~shunya.algorithm.finstrat.FinStrat.weights` (the
+    whole-panel :class:`~shunya.algorithm.alpha_context.AlphaContext`) and by ``FinBT``.
     """
 
     calendar: pd.DatetimeIndex
@@ -588,8 +588,8 @@ class finTs:
         Lazily materialize a dense (time × ticker) tensor view of OHLCV, VWAP, TradeCount
         (+ fundamental columns). ``TradeCount`` is NaN when the provider does not report it.
 
-        Returns ``None`` when the panel is not a ``(Ticker, Date)`` MultiIndex. Callers
-        fall back to row-wise pandas indexing. The cache is cleared when :meth:`align_universe`
+        Returns ``None`` when the panel is not a non-empty ``(Ticker, Date)`` MultiIndex
+        (``FinStrat`` / ``FinBT`` then raise). The cache is cleared when :meth:`align_universe`
         mutates the frame or when fundamentals are (re)attached.
         """
         cached = getattr(self, "_context_ohlcv_tensor_cache", None)

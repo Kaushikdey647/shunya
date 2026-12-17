@@ -64,7 +64,6 @@ class FinStratConfig(BaseModel):
 
     truncation: float = Field(default=0.0, ge=0.0, lt=0.5)
     max_single_weight: Optional[float] = Field(default=None, gt=0.0, le=1.0)
-    panel_columns: Optional[list[str]] = None
 
 
 class FinBtConfig(BaseModel):

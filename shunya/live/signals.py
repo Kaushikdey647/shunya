@@ -1,8 +1,8 @@
-"""Live sleeve weights: replay a FinStrat over the lookback window ending at the signal date.
+"""Live sleeve weights: the signal-date row of a FinStrat's whole-panel weights.
 
-Decay is stateful, so a single ``pass_`` on the last date would not match the backtest;
-replaying from ``reset_pipeline_state()`` mirrors what FinBT does bar by bar. Weights are
-computed with ``capital=1`` (``pass_`` is linear in capital) and sized by the runner.
+:meth:`FinStrat.weights` runs the alpha and the stateful decay over the whole lookback
+window, exactly as FinBT does, so the last row matches the backtest. Weights are gross 1
+and sized by the runner.
 """
 
 from __future__ import annotations
@@ -109,27 +109,23 @@ def sleeve_weights(
     universe: Sequence[str],
     long_only: bool = True,
 ) -> Dict[str, float]:
-    """Replay ``fs`` over every panel date up to ``signal_date``; return weights at ``signal_date``."""
-    allowed = set(universe)
-    dates = [d for d in panel_dates(fs._ts) if d.date() <= signal_date]
+    """Weights at ``signal_date`` from ``fs.weights()`` over the sleeve's ``universe``."""
+    dates = [d for d in panel_dates(fs.fin_ts) if d.date() <= signal_date]
     if not dates or dates[-1].date() != signal_date:
         last = dates[-1].date().isoformat() if dates else "none"
         raise StaleDataError(f"latest bar {last} != signal date {signal_date.isoformat()}")
-    fs.reset_pipeline_state()
-    last_out: Optional[tuple[pd.Timestamp, List[str], np.ndarray]] = None
-    for dt in dates:
-        try:
-            names = [n for n in fs.tickers_at(dt) if n in allowed]
-        except ValueError:
-            continue
-        if not names:
-            continue
-        raw = fs.pass_(None, 1.0, tickers=names, execution_date=dt)
-        last_out = (dt, names, np.asarray(raw, dtype=float))
-    if last_out is None or last_out[0].date() != signal_date:
+    try:
+        sig = fs.weights(tickers=universe)
+    except ValueError as exc:
+        raise StaleDataError(f"no signal produced for {signal_date.isoformat()}: {exc}") from exc
+    t = sig.dates.get_indexer([dates[-1]])[0]
+    if t < 0 or not sig.rebalance[t]:
         raise StaleDataError(f"no signal produced for {signal_date.isoformat()}")
-    _, names, arr = last_out
-    w = {n: float(v) for n, v in zip(names, arr) if math.isfinite(float(v))}
+    w = {
+        n: float(v)
+        for n, v, ok in zip(sig.tickers, sig.weights[t], sig.tradable[t])
+        if ok and math.isfinite(float(v))
+    }
     return long_only_weights(w) if long_only else w
 
 

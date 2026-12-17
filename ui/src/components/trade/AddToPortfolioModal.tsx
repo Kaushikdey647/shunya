@@ -130,7 +130,7 @@ export default function AddToPortfolioModal({
         )}
         <NumberInput
           label="Weight"
-          description="Relative sleeve weight before normalization in PortfolioManager."
+          description="Relative sleeve weight before normalization."
           min={0.01}
           step={0.05}
           decimalScale={3}

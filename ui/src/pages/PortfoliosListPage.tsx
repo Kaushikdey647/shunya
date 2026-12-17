@@ -32,11 +32,7 @@ export default function PortfoliosListPage() {
         <div>
           <Title order={1}>Portfolio registry</Title>
           <Text c="dimmed" size="sm">
-            Combined sleeves, live Sharpe (mock), net exposure, and activation state. Parent surface for{' '}
-            <Text span ff="monospace">
-              PortfolioManager
-            </Text>
-            .
+            Combined sleeves, live Sharpe (mock), net exposure, and activation state (browser-local planning).
           </Text>
         </div>
         <Button color="yellow" onClick={() => createPortfolio(`Book ${desk.portfolios.length + 1}`)}>

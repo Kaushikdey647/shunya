@@ -16,7 +16,7 @@ UI ─► local API ─(SHUNYA_LIVE_URL + token)────► api.live_main (s
 | Module | Role |
 |---|---|
 | `shunya/live/runner.py` | `tick()`: plans sessions, submits, reconciles |
-| `shunya/live/signals.py` | Loads bars, replays `FinStrat` over the lookback so decay matches the backtest |
+| `shunya/live/signals.py` | Loads bars and takes the signal-date row of `FinStrat.weights()` over the lookback, so decay matches the backtest |
 | `shunya/live/broker.py` | Alpaca REST access; every submit re-checks the kill switch |
 | `shunya/live/control.py` | Sticky kill switch: `halt` / `cancel` / `flatten` |
 | `shunya/live/store.py` | `live_*` tables |

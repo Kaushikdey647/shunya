@@ -82,4 +82,4 @@ def alpha(ctx):
     return cs.rank(up / down)
 ```
 
-**Combining:** blend slow and fast signals inside one alpha (`0.5 * cs.zscore(a) + 0.5 * cs.zscore(b)`, gates), combine several `FinStrat`s in research with `PortfolioConstructionService` (target or alpha blend; see [Strategy and backtest](strategy-and-backtest.md#multi-strategy-blending)), or deploy them as separate sleeves of one live book, which nets their targets.
+**Combining:** blend slow and fast signals inside one alpha (`0.5 * cs.zscore(a) + 0.5 * cs.zscore(b)`, gates), or deploy several alphas as separate sleeves of one live book, which nets their targets (see [Strategy and backtest](strategy-and-backtest.md#multiple-strategies)).

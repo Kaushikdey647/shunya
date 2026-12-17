@@ -14,8 +14,8 @@ def target_usd_universe(
     universe: Sequence[str],
 ) -> Dict[str, float]:
     """
-    Map :meth:`FinStrat.pass_` output (aligned with ``tickers_in_panel``) to a full
-    universe dict; missing names get ``0.0``.
+    Map per-name notionals (aligned with ``tickers_in_panel``, e.g. one row of
+    :meth:`FinStrat.weights` times capital) to a full universe dict; missing names get ``0.0``.
     """
     vec = np.asarray(jnp.asarray(pass_notionals), dtype=float).reshape(-1)
     if len(tickers_in_panel) != vec.shape[0]:

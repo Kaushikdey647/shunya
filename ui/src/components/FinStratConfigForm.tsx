@@ -22,7 +22,6 @@ export type FinStratFormValues = {
   neutralization: 'none' | 'market' | 'sector' | 'industry'
   truncation: string
   max_single_weight_str: string
-  panel_columns_str: string
 }
 
 function coalesceNeutralizationForForm(
@@ -50,7 +49,6 @@ function toForm(c: FinStratConfig): FinStratFormValues {
       c.max_single_weight != null && !Number.isNaN(c.max_single_weight)
         ? String(c.max_single_weight)
         : '',
-    panel_columns_str: c.panel_columns?.length ? c.panel_columns.join(', ') : '',
   }
 }
 
@@ -81,10 +79,6 @@ function parseFormValues(v: FinStratFormValues):
     }
   }
   const max_single_weight = t === '' ? undefined : Number(t)
-  const cols = v.panel_columns_str
-    .split(',')
-    .map((x) => x.trim())
-    .filter(Boolean)
   return {
     ok: true,
     config: {
@@ -97,7 +91,6 @@ function parseFormValues(v: FinStratFormValues):
       neutralization: v.neutralization,
       truncation,
       max_single_weight,
-      panel_columns: cols.length ? cols : undefined,
     },
   }
 }
@@ -282,9 +275,6 @@ export default function FinStratConfigForm({
         </InspectorRow>
         <InspectorRow label="Max single weight" description="0–1, empty = none.">
           <TextInput size="xs" {...form.register('max_single_weight_str')} />
-        </InspectorRow>
-        <InspectorRow label="Panel columns" description="Comma-separated, optional.">
-          <TextInput size="xs" {...form.register('panel_columns_str')} />
         </InspectorRow>
         <Button type="submit" color="yellow" size="compact-sm" disabled={isPending}>
           {isPending ? 'Saving…' : submitLabel}

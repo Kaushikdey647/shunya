@@ -141,12 +141,14 @@ def test_context_exposes_fundamental_features_and_respects_signal_delay() -> Non
         signal_delay=1,
         neutralization="none",
     )
-    ctx = fs.context_at("2020-01-03", tickers=fs.tickers_at("2020-01-03"))
+    ctx = fs.panel_context()
 
     assert ctx.feature_names == ("Revenue",)
-    assert ctx.features["Revenue"].shape == (1, 2)
-    np.testing.assert_allclose(np.asarray(ctx.feature("Revenue").data[-1]), np.array([100.0, 200.0]))
+    assert ctx.features["Revenue"].shape == (2, 2)
+    np.testing.assert_allclose(np.asarray(ctx.feature("Revenue").data), np.array([[100.0, 200.0], [150.0, 250.0]]))
     assert ctx.fun.Revenue is ctx.feature("Revenue")
+    # With signal_delay=1, bar 2020-01-03 trades on 2020-01-02's revenue.
+    np.testing.assert_allclose(fs.weights().weights[1], [1 / 3, 2 / 3], rtol=1e-6)
 
 
 def test_feature_and_fun_accept_fundamental_name_aliases() -> None:
@@ -161,8 +163,8 @@ def test_feature_and_fun_accept_fundamental_name_aliases() -> None:
         return ctx.feature("revenue")
 
     fs = FinStrat(fts, alpha, signal_delay=1, neutralization="none")
-    ctx = fs.context_at("2020-01-03", tickers=fs.tickers_at("2020-01-03"))
-    np.testing.assert_allclose(np.asarray(ctx.fun.revenue.data[-1]), np.array([100.0, 200.0]))
+    ctx = fs.panel_context()
+    np.testing.assert_allclose(np.asarray(ctx.fun.revenue.data), np.array([[100.0, 200.0], [150.0, 250.0]]))
 
 
 def test_validate_fundamental_fields_accepts_aliases() -> None:

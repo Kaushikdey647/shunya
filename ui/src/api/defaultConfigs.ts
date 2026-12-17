@@ -11,7 +11,6 @@ export const defaultFinStratConfig: FinStratConfig = {
   neutralization: 'market',
   truncation: 0,
   max_single_weight: undefined,
-  panel_columns: undefined,
 }
 
 export const defaultFinBtConfig: FinBtConfig = {

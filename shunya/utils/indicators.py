@@ -7,7 +7,7 @@ Column names for :class:`shunya.data.fints.finTs` and integer indices for JAX fe
 
 ``STRATEGY_FEATURES`` begins with raw **OHLCV** (Open, High, Low, Close, Volume), then
 columns added in ``finTs._add_features``. ``Future_1d_Ret`` is **lookahead** — use
-``IX_LIVE`` for real-time ``FinStrat.pass_`` (OHLCV + live engineered columns).
+``IX_LIVE`` for live feature rows (OHLCV + live engineered columns).
 """
 
 from __future__ import annotations
@@ -86,10 +86,6 @@ STRATEGY_FEATURES: tuple[str, ...] = tuple(c for _, c in _STRATEGY_OHLCV_SPEC) +
 STRATEGY_FEATURES_LIVE: tuple[str, ...] = tuple(c for _, c in _STRATEGY_OHLCV_SPEC) + tuple(
     c for _, c in _LIVE_ENGINEERED_SPEC
 )
-
-# Use with :meth:`FinStrat <shunya.algorithm.finstrat.FinStrat>` ``panel_columns=…`` when the alpha
-# only needs raw OHLCV (avoids SMA_200 / etc. warm-up so backtests start on the first bar).
-STRATEGY_PANEL_OHLCV_ONLY: tuple[str, ...] = tuple(c for _, c in _STRATEGY_OHLCV_SPEC)
 
 FEATURE_TO_IDX: dict[str, int] = {name: i for i, name in enumerate(STRATEGY_FEATURES)}
 FEATURE_TO_IDX_LIVE: dict[str, int] = {

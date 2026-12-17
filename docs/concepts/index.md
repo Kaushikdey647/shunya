@@ -57,7 +57,7 @@ flowchart LR
 
 - **Research and backtests** read the database through `TimescaleAlpacaProvider` (bars, adjusted at read time) and `SecCompanyfactsFundamentalProvider` (`fun.*`). See [Data model](data-model.md).
 - **The API** stores alphas and backtest jobs in Postgres. A worker task inside the API process claims queued jobs and runs them through `FinBT`. See [Strategy and backtest](strategy-and-backtest.md).
-- **The live runner** is a cron job (`shunya-live tick`). It replays each deployed alpha with `FinStrat` and sends market-on-open orders to Alpaca. See [Daily live trading](live-trading.md).
+- **The live runner** is a cron job (`shunya-live tick`). It computes each deployed alpha's `FinStrat.weights()` on the signal date and sends market-on-open orders to Alpaca. See [Daily live trading](live-trading.md).
 
 ## Daily timeframe only
 

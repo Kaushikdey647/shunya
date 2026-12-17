@@ -11,11 +11,8 @@ flowchart LR
     dataProviders[shunya.data.providers] --> finTsObj[shunya.data.fints.finTs]
     finTsObj --> finStratObj[shunya.algorithm.finstrat.FinStrat]
     finStratObj --> finBtObj[shunya.algorithm.finbt.FinBT]
-    finStratObj --> portfolioSvc[shunya.algorithm.portfolio_manager.PortfolioConstructionService]
-    portfolioSvc --> targetsMod[shunya.algorithm.targets]
-    finStratObj --> targetsMod
-    finBtObj --> targetsMod
-    portfolioSvc --> execAdapter[shunya.algorithm.execution.AlpacaExecutionAdapter]
+    finBtObj --> simulator[shunya.algorithm.simulator]
+    finStratObj --> targetsMod[shunya.algorithm.targets]
     finStratObj --> liveRunner[shunya.live.runner daily cron]
 ```
 
@@ -37,8 +34,7 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - `shunya/algorithm/finbt.py`
   - Daily backtest: whole-panel `FinStrat.weights()` fed to the jitted simulator in `shunya/algorithm/simulator.py`.
 - `shunya/algorithm/portfolio_manager.py`
-  - **`PortfolioConstructionService`**: canonical target vs alpha blend construction and `PortfolioConstructionResult` diagnostics; legacy `PortfolioManager` / `AlphaBlendPortfolioManager` facades.
-  - Rolling Sharpe bookkeeping from caller-supplied returns (optional `StrategyReturnFeed`).
+  - Live sleeve netting helpers (`sum_target_maps`, `allocate_proportional_by_request`).
 - `shunya/algorithm/execution.py`
   - Broker-side guardrails, order submission, bounded status observation, and order cancellation hook.
 - `shunya/algorithm/targets.py`
@@ -76,7 +72,7 @@ Use this sequence to avoid regressions:
 2. Implement in shared modules first
    - If both `FinBT` and the live runner need behavior, add helper(s) in `targets.py` or a shared module.
 3. Wire into orchestrators
-   - Add to `FinBT` and/or `PortfolioConstructionService` / your service-layer submit loop.
+   - Add to `FinBT` (vectorized kernel in `simulator.py`) and/or the live runner.
    - Surface decisions/warnings in reports.
 4. Add tests
    - Unit tests for helper functions.
@@ -107,7 +103,7 @@ Use this sequence to avoid regressions:
 ### 2) Add a new neutralization/control mode
 
 - Add cross-sectional transform in `cross_section.py` or helper in `targets.py`.
-- Integrate in `FinStrat.pass_` and/or pre-trade enforcement path.
+- Integrate in `FinStrat.weights()` (the jitted `_post_alpha_pipeline`) and/or the pre-trade enforcement path. Kernels run on `(time, n)` panels row by row.
 - Add tests for shape checks and edge behavior (all zeros, NaNs, one-name universe).
 
 ### 3) Add broker/execution safeguards
@@ -118,7 +114,7 @@ Use this sequence to avoid regressions:
 ### 4) Add risk constraints
 
 - Implement reusable math in `targets.py`.
-- Wire constraint knobs into `FinBT` and/or your live pipeline after `PortfolioConstructionService.construct` / `net_targets`.
+- Wire constraint knobs into `FinBT` (`simulator.Constraints`) and/or the live runner's `PortfolioRiskEngine`.
 - Prefer deterministic `rescale` defaults; support `raise` for strict workflows.
 
 ### 5) Add decision/session rules
@@ -140,7 +136,7 @@ Use this sequence to avoid regressions:
 - For strategy decay semantics:
   - `FinStrat(..., temporal_mode="bar_step")` = one-step-per-bar.
   - `FinStrat(..., temporal_mode="elapsed_trading_time")` = advance decay by trading-time distance.
-  - Ensure execution orchestrators pass `execution_date` into `FinStrat.pass_` (already wired in `FinBT`).
+  - `FinStrat.weights()` computes the decay gaps from the panel calendar; no caller wiring needed.
 
 ## Documentation site (MkDocs)
 

@@ -114,25 +114,18 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
     assert out["trade_events"], "alpha produced no orders"
 
 
-def test_context_fields_match_between_tensor_bundle_and_pandas_fallback(monkeypatch) -> None:
+def test_panel_context_keeps_gap_fields_nan() -> None:
     fts = _fts_with_alpaca_fields()
     fts.df.loc[("BBB", pd.Timestamp("2020-01-06")), ["VWAP", "TradeCount"]] = float("nan")
-    fs = FinStrat(fts, _close_algo, neutralization="none")
-    tickers = ["AAA", "BBB", "CCC"]
-    via_bundle = fs.context_at("2020-01-07", tickers=tickers)
-    monkeypatch.setattr(fts, "get_or_build_context_ohlcv_tensor_bundle", lambda: None)
-    via_pandas = fs.context_at("2020-01-07", tickers=tickers)
-    for field in ("open", "close", "volume", "vwap", "trade_count"):
-        a = getattr(via_bundle, field).data
-        b = getattr(via_pandas, field).data
-        assert a.shape == b.shape and bool(jnp.array_equal(a, b, equal_nan=True)), field
-    assert bool(jnp.isnan(via_bundle.trade_count.data[-2, 1]))
+    ctx = FinStrat(fts, _close_algo, neutralization="none").panel_context()
+    assert ctx.close.shape == (4, 3)
+    assert bool(jnp.isnan(ctx.trade_count.data[2, 1])) and bool(jnp.isnan(ctx.vwap.data[2, 1]))
+    assert float(ctx.trade_count.data[3, 1]) == 2000.0
 
 
 def test_context_without_trade_count_column_is_nan() -> None:
     fts = make_stub_fints(["AAA", "BBB"], ["2020-01-02", "2020-01-03"])
-    fs = FinStrat(fts, _close_algo, neutralization="none")
-    ctx = fs.context_at("2020-01-03", tickers=["AAA", "BBB"])
+    ctx = FinStrat(fts, _close_algo, neutralization="none").panel_context()
     assert bool(jnp.all(jnp.isnan(ctx.trade_count.data)))
     assert bool(jnp.all(jnp.isnan(ctx.vwap.data)))  # the stub panel has no VWAP column either
 

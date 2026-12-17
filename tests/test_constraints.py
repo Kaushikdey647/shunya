@@ -34,8 +34,9 @@ def test_constraint_helpers_emit_warnings_style_flags():
         lambda ctx: ctx.close,
         neutralization="none",
     )
-    names = fs.tickers_at(d)
-    vec = np.asarray(fs.pass_(None, 20_000.0, execution_date=d, tickers=names), dtype=float)
+    sig = fs.weights()
+    names = list(sig.tickers)
+    vec = sig.weights[sig.dates.get_loc(d)] * 20_000.0
     targets = target_usd_universe(names, vec, fts.ticker_list)
     group_map = {t: "Tech" for t in fts.ticker_list}
     targets, breached_net = apply_group_net_cap(

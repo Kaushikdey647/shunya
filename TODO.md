@@ -14,7 +14,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ## Backtest fidelity (`FinBT`, `FinStrat`, `finTs`)
 
-- [ ] **Document the simulation contract** — bar timestamps (open vs close), rebalance moment vs bar boundary, and how `FinStrat.pass_` execution_date maps to fills (see `docs/concepts/pipeline-alpha-to-execution.md`, extend if gaps).
+- [ ] **Document the simulation contract** — bar timestamps (open vs close), rebalance moment vs bar boundary, and how `FinStrat.weights()` rows map to fills (see `docs/concepts/pipeline-alpha-to-execution.md`, extend if gaps).
 - [ ] **Align default costs with Alpaca** — commission schedule, regulatory fees, and whether backtest uses the same assumptions as paper/live (configurable, versioned defaults).
 - [ ] **Slippage model** — explicit model (fixed bps, spread fraction, volume participation) and sensitivity runs; avoid implicit “perfect mid” unless documented.
 - [ ] **Price basis** — define and test: last vs bid/ask vs bar close for notionals and fills; match what live `AlpacaExecutionAdapter` / desk uses for `prices` inputs.

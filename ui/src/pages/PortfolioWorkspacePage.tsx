@@ -290,7 +290,7 @@ export default function PortfolioWorkspacePage() {
               <Group mt="md" grow align="flex-end">
                 <NumberInput
                   label="Conviction z (optional)"
-                  description="Reserved for z-scored sizing in PortfolioManager."
+                  description="Reserved for z-scored sizing."
                   value={slot.convictionZ ?? 0}
                   onChange={(v) => {
                     const z = typeof v === 'number' ? v : 0
