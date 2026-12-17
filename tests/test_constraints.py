@@ -29,7 +29,7 @@ def test_constraint_helpers_emit_warnings_style_flags():
 
     fs = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="none",
     )
     names = fs.tickers_at(d)
@@ -69,7 +69,7 @@ def test_finbt_accepts_full_constraint_parameters():
             fts.df.loc[(t, d), "Sector"] = "Tech" if t == "AAA" else "Energy"
     fs = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="sector",
     )
     bt = FinBT(

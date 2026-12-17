@@ -129,7 +129,7 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
     stub._trading_axis_mode = "observed"
 
     def algo(ctx) -> jnp.ndarray:
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs = FinStrat(
         stub,

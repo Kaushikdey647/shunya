@@ -12,7 +12,7 @@ from api.live_main import create_live_app
 from shunya.live.control import read_control
 from tests.test_live.fakes import FakeBroker, MemStore
 
-ALPHA = "import jax.numpy as jnp\n\ndef alpha(ctx):\n    return ctx.close.latest.astype(jnp.float32)\n"
+ALPHA = "import jax.numpy as jnp\n\ndef alpha(ctx):\n    return ctx.close\n"
 H = {"X-Shunya-Live-Token": "live-tok"}
 
 

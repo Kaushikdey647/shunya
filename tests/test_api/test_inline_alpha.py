@@ -19,7 +19,7 @@ def test_resolve_from_wrapped_canonical() -> None:
         open=zero, high=zero, low=zero, close=zero, volume=zero, features=None
     )
     out = fn(ctx)
-    assert out.shape == (n,)
+    assert out.shape == (t, n)
     src = """
 import jax.numpy as jnp
 
@@ -34,7 +34,7 @@ def alpha(ctx):
         open=zero, high=zero, low=zero, close=zero, volume=zero, features=None
     )
     out = fn(ctx)
-    assert out.shape == (n,)
+    assert out.shape == (t, n)
 
 
 def test_resolve_missing_alpha() -> None:
@@ -64,7 +64,7 @@ def alpha(ctx):
         open=z, high=z, low=z, close=z, volume=z, features=None
     )
     out = fn(ctx)
-    assert out.shape == (2,)
+    assert out.shape == (3, 2)
 
 
 def test_resolve_for_backtest_uses_import_when_no_source() -> None:

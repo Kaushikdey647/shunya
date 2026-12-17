@@ -14,7 +14,7 @@ from tests.conftest import make_stub_fints
 
 
 def _close_algo(ctx) -> jnp.ndarray:
-    return ctx.close.latest.astype(jnp.float32)
+    return ctx.close
 
 
 def test_finbt_runs_and_returns_metrics():
@@ -101,8 +101,8 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
     seen: list = []
 
     def alpha(ctx) -> jnp.ndarray:
-        seen.append((ctx.vwap.latest, ctx.trade_count.latest))
-        return ctx.cs.rank(ctx.close.latest - ctx.vwap.latest) * ctx.trade_count.latest
+        seen.append((ctx.vwap.data[-1], ctx.trade_count.data[-1]))
+        return ctx.cs.rank(ctx.close - ctx.vwap) * ctx.trade_count
 
     fs = FinStrat(fts, alpha, neutralization="market")
     out = FinBT(fs, fts, cash=50_000.0).run().to_dict()

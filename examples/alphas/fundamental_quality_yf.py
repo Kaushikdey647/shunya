@@ -19,4 +19,4 @@ def alpha(ctx) -> jnp.ndarray:
     z_fcf = ctx.cs.zscore(fcf)
     z_de = ctx.cs.zscore(de)
     raw = z_roe + z_opm + z_roa + z_fcf - z_de
-    return jnp.nan_to_num(raw, nan=0.0, posinf=0.0, neginf=0.0).astype(jnp.float32)
+    return jnp.nan_to_num(raw.data, nan=0.0, posinf=0.0, neginf=0.0)

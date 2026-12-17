@@ -34,7 +34,7 @@ from tests.conftest import make_stub_fints
 from tests.test_live.fakes import FakeBroker, MemStore, calendar, ny
 
 UTC = timezone.utc
-ALPHA = "import jax.numpy as jnp\n\ndef alpha(ctx):\n    return ctx.close.latest.astype(jnp.float32)\n"
+ALPHA = "import jax.numpy as jnp\n\ndef alpha(ctx):\n    return ctx.close\n"
 TICKERS = ["AAA", "BBB", "CCC", "DDD"]
 
 
@@ -235,7 +235,7 @@ def test_sleeve_weights_replay_matches_finbt_with_decay() -> None:
     fts.df["Close"] = [100.0 + (pos[d.date()] % 7) * (1 + TICKERS.index(t)) for t, d in fts.df.index]
 
     def algo(ctx):
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs_bt = FinStrat(fts, algo, neutralization="market", decay_mode="ema", decay=0.6)
     hist = FinBT(fs_bt, fts, cash=1_000_000.0).run().to_dict()["target_history"]
@@ -250,7 +250,7 @@ def test_sleeve_weights_replay_matches_finbt_with_decay() -> None:
 
 def test_sleeve_weights_rejects_stale_panel() -> None:
     fts, _ = _panel(date(2026, 11, 2))
-    fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
     with pytest.raises(StaleDataError):
         sleeve_weights(fs, date(2026, 11, 3), universe=TICKERS)
 
@@ -260,7 +260,7 @@ def test_validate_live_strategy_rejects_unsupported() -> None:
     with pytest.raises(UnsupportedForLive):
         validate_live_strategy(ALPHA, {"neutralization": "sector"})
     # fun.* is allowed live when sec_facts / DATABASE_URL are available at tick time
-    assert validate_live_strategy(ALPHA.replace("ctx.close.latest", "fun.roe"), {})
+    assert validate_live_strategy(ALPHA.replace("ctx.close", "fun.roe"), {})
 
 
 # --- AlpacaBroker guard -------------------------------------------------------------------

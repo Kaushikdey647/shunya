@@ -133,7 +133,7 @@ def test_context_exposes_fundamental_features_and_respects_signal_delay() -> Non
     fts.align_universe(("Close", "Volume", "Revenue"), on_bad_ticker="drop")
 
     def alpha(ctx) -> jnp.ndarray:
-        return ctx.fun.Revenue.latest.astype(jnp.float32)
+        return ctx.fun.Revenue
 
     fs = FinStrat(
         fts,
@@ -145,7 +145,7 @@ def test_context_exposes_fundamental_features_and_respects_signal_delay() -> Non
 
     assert ctx.feature_names == ("Revenue",)
     assert ctx.features["Revenue"].shape == (1, 2)
-    np.testing.assert_allclose(np.asarray(ctx.feature("Revenue").latest), np.array([100.0, 200.0]))
+    np.testing.assert_allclose(np.asarray(ctx.feature("Revenue").data[-1]), np.array([100.0, 200.0]))
     assert ctx.fun.Revenue is ctx.feature("Revenue")
 
 
@@ -158,11 +158,11 @@ def test_feature_and_fun_accept_fundamental_name_aliases() -> None:
     fts.align_universe(("Close", "Volume", "Revenue"), on_bad_ticker="drop")
 
     def alpha(ctx) -> jnp.ndarray:
-        return ctx.feature("revenue").latest.astype(jnp.float32)
+        return ctx.feature("revenue")
 
     fs = FinStrat(fts, alpha, signal_delay=1, neutralization="none")
     ctx = fs.context_at("2020-01-03", tickers=fs.tickers_at("2020-01-03"))
-    np.testing.assert_allclose(np.asarray(ctx.fun.revenue.latest), np.array([100.0, 200.0]))
+    np.testing.assert_allclose(np.asarray(ctx.fun.revenue.data[-1]), np.array([100.0, 200.0]))
 
 
 def test_validate_fundamental_fields_accepts_aliases() -> None:

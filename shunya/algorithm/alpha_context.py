@@ -34,19 +34,16 @@ class AlphaSeries:
     """
     Lightweight wrapper for per-ticker history tensors.
 
-    Internal shape convention is ``(time, n_tickers)``. Binary operators preserve
-    full history, while ``latest`` exposes the cross-section at execution time.
+    Shape is always ``(time, n_tickers)`` and every operator keeps the full history:
+    an alpha is evaluated once over the whole panel, and row ``t`` is bar ``t``'s value.
+    There is deliberately no "latest row" accessor: the last row of a panel is the
+    last bar of the backtest, so reading it from inside an alpha is a lookahead.
     """
 
     data: jnp.ndarray
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "data", _as_2d_float32(self.data, name="AlphaSeries.data"))
-
-    @property
-    def latest(self) -> jnp.ndarray:
-        """Cross-section at the final time row ``data[-1, :]``."""
-        return self.data[-1, :]
 
     @property
     def shape(self) -> tuple[int, ...]:
@@ -94,9 +91,6 @@ class AlphaSeries:
 
     def __abs__(self) -> AlphaSeries:
         return AlphaSeries(jnp.abs(self.data))
-
-    def __getitem__(self, item: Any) -> jnp.ndarray:
-        return self.data[item]
 
 
 class TimeSeriesOps:
@@ -162,49 +156,47 @@ class TimeSeriesOps:
         return AlphaSeries(time_series.humpdecay(_coerce_series_data(x), hump))
 
 
-class CrossSectionOps:
-    """Cross-sectional operators over the latest per-ticker snapshot."""
+class CrossSectionNamespace:
+    """
+    Cross-sectional operators (``ctx.cs``), applied to every row independently.
+
+    Each op returns a ``(time, n_tickers)`` :class:`AlphaSeries` whose row ``t`` uses
+    only row ``t`` of the input, so results compose with ``ctx.ts`` operators.
+    """
 
     @staticmethod
-    def _latest(x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        if isinstance(x, AlphaSeries):
-            return x.latest
-        arr = jnp.asarray(x, dtype=jnp.float32)
-        if arr.ndim == 2:
-            return arr[-1, :]
-        if arr.ndim == 1:
-            return arr
-        raise ValueError(f"Cross-sectional input must be 1D or 2D, got shape {arr.shape}")
+    def _rows(x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
+        return _as_2d_float32(_coerce_series_data(x), name="cross-sectional input")
 
-    def rank(self, x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        """Cross-sectional rank on the latest bar."""
-        return cross_section.rank(self._latest(x))
+    def rank(self, x: AlphaSeries | jnp.ndarray) -> AlphaSeries:
+        """Cross-sectional rank of each row."""
+        return AlphaSeries(cross_section.rank(self._rows(x)))
 
-    def zscore(self, x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        """Cross-sectional z-score on the latest bar."""
-        return cross_section.zscore(self._latest(x))
+    def zscore(self, x: AlphaSeries | jnp.ndarray) -> AlphaSeries:
+        """Cross-sectional z-score of each row."""
+        return AlphaSeries(cross_section.zscore(self._rows(x)))
 
-    def scale(self, x: AlphaSeries | jnp.ndarray, *, target: float = 1.0) -> jnp.ndarray:
-        """Rescale latest cross-section to ``target`` gross."""
-        return cross_section.scale(self._latest(x), target=target)
+    def scale(self, x: AlphaSeries | jnp.ndarray, *, target: float = 1.0) -> AlphaSeries:
+        """Rescale each row to ``target`` gross."""
+        return AlphaSeries(cross_section.scale(self._rows(x), target=target))
 
-    def sign(self, x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        """Elementwise sign of the latest cross-section."""
-        return cross_section.sign(self._latest(x))
+    def sign(self, x: AlphaSeries | jnp.ndarray) -> AlphaSeries:
+        """Elementwise sign."""
+        return AlphaSeries(cross_section.sign(self._rows(x)))
 
-    def winsorize(self, x: AlphaSeries | jnp.ndarray, tail: float) -> jnp.ndarray:
-        """Winsorize tails on the latest cross-section."""
-        return cross_section.winsorize(self._latest(x), tail)
+    def winsorize(self, x: AlphaSeries | jnp.ndarray, tail: float) -> AlphaSeries:
+        """Winsorize the tails of each row."""
+        return AlphaSeries(cross_section.winsorize(self._rows(x), tail))
 
-    def neutralize_market(self, x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        """Demean the latest cross-section."""
-        return cross_section.neutralize_market(self._latest(x))
+    def neutralize_market(self, x: AlphaSeries | jnp.ndarray) -> AlphaSeries:
+        """Demean each row."""
+        return AlphaSeries(cross_section.neutralize_market(self._rows(x)))
 
     def neutralize_groups(
         self, x: AlphaSeries | jnp.ndarray, group_ids: jnp.ndarray
-    ) -> jnp.ndarray:
-        """Group demean on the latest cross-section."""
-        return cross_section.neutralize_groups(self._latest(x), group_ids)
+    ) -> AlphaSeries:
+        """Group demean each row; ``group_ids`` is ``(time, n)`` or ``(n,)``."""
+        return AlphaSeries(cross_section.neutralize_groups(self._rows(x), group_ids))
 
 
 class FunNamespace:
@@ -295,7 +287,7 @@ class AlphaContext:
             raise ValueError(f"feature names collide with built-in AlphaContext fields: {overlap}")
         self.features = {str(name): AlphaSeries(value) for name, value in raw_features.items()}
         self.ts = TimeSeriesOps()
-        self.cs = CrossSectionOps()
+        self.cs = CrossSectionNamespace()
         self.fun = FunNamespace(self)
 
     @property
@@ -305,7 +297,7 @@ class AlphaContext:
 
     @property
     def feature_names(self) -> tuple[str, ...]:
-        """Sorted names in the extra ``features`` map."""
+        """Names in the extra ``features`` map, in insertion order."""
         return tuple(self.features.keys())
 
     def feature(self, name: str) -> AlphaSeries:

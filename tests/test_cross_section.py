@@ -95,3 +95,44 @@ def test_zscore_and_neutralize_zero_out_non_finite():
     assert z[1] == 0.0 and z[0] == pytest.approx(-1.0, abs=1e-4) and z[2] == pytest.approx(1.0, abs=1e-4)
     n = np.asarray(cross_section.neutralize_market(x))
     assert np.allclose(n, [-1.0, 0.0, 1.0])
+
+
+# --- Panels: each row is its own cross-section (no pooling across time) ---------------------
+
+
+def _panel_rows() -> np.ndarray:
+    rng = np.random.default_rng(7)
+    x = rng.standard_normal((6, 9)).astype(np.float32) * np.arange(1, 7, dtype=np.float32)[:, None]
+    x[rng.random(x.shape) < 0.15] = np.nan
+    x[4] = np.nan  # an all-NaN warm-up row
+    return x
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        cross_section.rank,
+        cross_section.zscore,
+        cross_section.scale,
+        cross_section.sign,
+        cross_section.neutralize_market,
+        lambda x: cross_section.winsorize(x, 0.2),
+    ],
+)
+def test_panel_rows_match_one_dimensional_calls(op) -> None:
+    x = _panel_rows()
+    panel = np.asarray(op(jnp.asarray(x)))
+    for t in range(x.shape[0]):
+        np.testing.assert_allclose(panel[t], np.asarray(op(jnp.asarray(x[t]))), rtol=1e-5, atol=1e-6)
+
+
+def test_neutralize_groups_panel_rows_match_one_dimensional_calls() -> None:
+    x = _panel_rows()
+    rng = np.random.default_rng(3)
+    g = rng.choice(np.array(["a", "b", "c"]), size=x.shape)
+    panel = np.asarray(cross_section.neutralize_groups(jnp.asarray(x), g))
+    for t in range(x.shape[0]):
+        row = np.asarray(cross_section.neutralize_groups(jnp.asarray(x[t]), g[t]))
+        np.testing.assert_allclose(panel[t], row, rtol=1e-5, atol=1e-6)
+    static = np.asarray(cross_section.neutralize_groups(jnp.asarray(x), g[0]))
+    np.testing.assert_allclose(static[2], np.asarray(cross_section.neutralize_groups(jnp.asarray(x[2]), g[0])), atol=1e-6)

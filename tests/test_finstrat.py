@@ -19,7 +19,7 @@ def test_pass_market_neutral_sums_to_zero_and_hits_gross():
         fts.df.loc[(t, d), "Close"] = 50.0 + float(i)
 
     def algo(ctx) -> jnp.ndarray:
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs = FinStrat(
         fts,
@@ -50,7 +50,7 @@ def test_group_labels_at_reads_sector_and_industry_columns():
 
     fs = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="market",
     )
     names = fs.tickers_at("2020-01-03")
@@ -70,7 +70,7 @@ def test_pass_sector_resolves_labels_without_group_ids():
         fts.df.loc[(t, d), "Sector"] = "Tech" if t != "CCC" else "Energy"
 
     def algo(ctx) -> jnp.ndarray:
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs = FinStrat(fts, algo, neutralization="sector", decay=0.0, truncation=0.0)
     names = fs.tickers_at(d)
@@ -88,7 +88,7 @@ def test_pass_industry_demean_within_industry():
     fts.df.loc[("CCC", d), "Industry"] = "OilGas"
 
     def algo(ctx) -> jnp.ndarray:
-        return jnp.array([1.0, 3.0, 10.0], dtype=jnp.float32)
+        return jnp.broadcast_to(jnp.array([1.0, 3.0, 10.0], dtype=jnp.float32), ctx.close.shape)
 
     fs = FinStrat(fts, algo, neutralization="industry", decay=0.0, truncation=0.0)
     names = ["AAA", "BBB", "CCC"]
@@ -105,7 +105,7 @@ def test_process_raw_scores_group_requires_group_ids():
     fts = make_stub_fints(tickers, dates, base_price=50.0)
     fs = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="group",
     )
     names = fs.tickers_at("2020-01-03")

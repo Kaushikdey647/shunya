@@ -4,7 +4,9 @@ Inside `alpha(ctx)` the saved module injects `ts = ctx.ts`, `cs = ctx.cs`, `fun 
 
 ## Bar fields
 
-All fields are `AlphaSeries` shaped `(time, n_tickers)` from Alpaca SIP daily bars, up to the current bar.
+All fields are `AlphaSeries` shaped `(time, n_tickers)` from Alpaca SIP daily bars, covering the whole backtest panel.
+
+The alpha runs **once** over the whole panel and must return a `(time, n_tickers)` result: row `t` is the score for bar `t`. Every `ts.*` and `cs.*` op is causal (row `t` reads only rows `<= t`), so compose them freely. There is no `.latest`: the last row of the panel is the last day of the backtest, so reading it (or `x.data[-1]`, or reducing over the time axis) inside an alpha is a lookahead. Use `x.data` only to pass an `AlphaSeries` into a `jnp` function, and keep the time axis.
 
 | Field | Meaning |
 |-------|---------|
@@ -15,7 +17,7 @@ All fields are `AlphaSeries` shaped `(time, n_tickers)` from Alpaca SIP daily ba
 
 ## Missing data (NaN)
 
-A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in every field. Tickers without a finite OHLCV bar on the current date are left out of the cross-section.
+A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in every field. Tickers without a finite OHLCV bar on a date are not traded on that date and carry NaN into every `cs.*` statistic, so they are left out of it.
 
 - `ts.*` rolling ops return NaN until the window is full. `ts.sum` / `ts.mean` / `ts.std` / `ts.zscore` also return NaN while any gap is inside the window; `ts.rank` needs only the current bar finite and ranks over the finite values in the window; `ts.regression` uses the jointly finite pairs (at least 2). `ts.delay` / `ts.delta` count gap sessions as bars.
 - `cs.rank` ranks the finite values only. NaN inputs map to `0.5`, the midpoint.
@@ -41,7 +43,7 @@ A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in 
 
 ## Cross-section (`cs`)
 
-Operates on **latest bar** snapshot.
+Applied to **each row** independently and returns a `(time, n_tickers)` `AlphaSeries` (row `t` uses only bar `t`'s cross-section).
 
 | Call | Meaning |
 |------|---------|

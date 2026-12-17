@@ -63,7 +63,7 @@ def alpha(ctx):
 def alpha(ctx):
     mom = ctx.close / ts.delay(ctx.close, 60) - 1.0
     vol = ts.std(ctx.close, 20)
-    return jnp.where(vol > ts.mean(vol, 60), cs.rank(mom), 0.0)
+    return jnp.where(vol.data > ts.mean(vol, 60).data, cs.rank(mom).data, 0.0)
 ```
 
 **Fundamental:** compare quality or value across peers. Fields and point-in-time rules are in [Fundamentals](fundamentals.md).

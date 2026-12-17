@@ -23,14 +23,14 @@ Strictness knobs: `strict_provider_universe` (every requested ticker must return
 
 ## `AlphaContext`: what an alpha sees
 
-An alpha is a function `alpha(ctx) -> scores` that returns one score per ticker for the current bar. `FinStrat` builds `ctx` from the panel up to that bar, so the alpha cannot read the future.
+An alpha is a function `alpha(ctx) -> scores` that returns one score per ticker **for every bar**, shaped `(time, n_tickers)`. `FinStrat` builds `ctx` once over the whole panel and runs the alpha once. All `ts.*` and `cs.*` operators are causal (row `t` reads only rows `<= t`), so an alpha built from them cannot read the future. Never read the last row (`x.data[-1]`) or reduce over the time axis: on a whole panel that is the last day of the backtest.
 
 | Surface | Contents |
 |---------|----------|
-| `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.vwap` | Adjusted prices, `AlphaSeries` (time × tickers) up to the current bar. |
+| `ctx.open`, `ctx.high`, `ctx.low`, `ctx.close`, `ctx.vwap` | Adjusted prices, `AlphaSeries` (time × tickers) over the whole panel. |
 | `ctx.volume`, `ctx.trade_count` | Consolidated SIP volume (split-adjusted) and raw trade count. Gap sessions are NaN in every field; see the NaN rules in `api/alpha_dsl_reference.md`. |
 | `ctx.ts.*` | Time-series operators per ticker. |
-| `ctx.cs.*` | Cross-sectional operators on the latest row. |
+| `ctx.cs.*` | Cross-sectional operators applied to each row; return `AlphaSeries`. |
 | `ctx.fun.<Name>` / `ctx.feature(name)` | Attached fundamentals and other extra columns. |
 | `ctx.n_tickers` | Universe width. |
 

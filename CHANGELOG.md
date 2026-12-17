@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **Alpha DSL, breaking:** `AlphaSeries.latest` and `AlphaSeries.__getitem__` are removed, and `ctx.cs.*` now applies to every row and returns a `(time, n_tickers)` `AlphaSeries` instead of the last bar's 1D vector. An alpha must return a `(time, n_tickers)` panel; returning `.latest`-style 1D output raises. `shunya.algorithm.cross_section` works along the last axis (per row, causal). The `ctx.cs` class is renamed `CrossSectionNamespace`.
 - **Time-series operators:** `shunya.algorithm.time_series` (`ts.*`) and `logical.trade_when` are jitted JAX kernels (`lax.fori_loop` over window lags / `lax.scan`) instead of numpy loops. Outputs and NaN rules are unchanged, now computed in float32.
 - **Backtest results, breaking:** `FinBT.run()` now returns a **`FinBTResults`** (`shunya.algorithm.finbt_results`), and the last one is kept on `FinBT.results`. `results(show=..., include_pre_execution=...)` is replaced by `.to_dict(include_pre_execution=...)` (same keys minus `figure`), `.metrics`, `.equity_curve` and `.plot()`. `FinBTResults` does not hold the cerebro run.
 - **Alpha context fields (#6), breaking:** `ctx.adj_volume` is renamed to **`ctx.volume`** (SIP consolidated volume, split-adjusted). Saved alphas that use `ctx.adj_volume` must be edited. New **`ctx.vwap`** (adjusted daily VWAP) and **`ctx.trade_count`** (raw trades per session) come from the tensor bundle; they are NaN where the provider does not report them.

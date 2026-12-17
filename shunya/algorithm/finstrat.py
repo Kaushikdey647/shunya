@@ -507,21 +507,14 @@ class FinStrat:
                 "alpha callable must accept a single AlphaContext argument: "
                 "def alpha(ctx) -> scores"
             ) from exc
-        if isinstance(raw, AlphaSeries):
-            vec = jnp.asarray(raw.latest, dtype=jnp.float32)
-        else:
-            vec = jnp.asarray(raw, dtype=jnp.float32)
-            if vec.ndim == 2:
-                vec = vec[-1, :]
-        if vec.ndim != 1:
+        panel = jnp.asarray(raw.data if isinstance(raw, AlphaSeries) else raw, dtype=jnp.float32)
+        if panel.shape != ctx.close.shape:
             raise ValueError(
-                f"alpha must return a 1D cross-section (or 2D history), got shape {vec.shape}"
+                f"alpha must return a (time, n_tickers) panel shaped {ctx.close.shape}, got "
+                f"{panel.shape}; see api/alpha_dsl_reference.md (alphas keep the full history)"
             )
-        if int(vec.shape[0]) != int(ctx.n_tickers):
-            raise ValueError(
-                f"alpha output length {vec.shape[0]} does not match ticker count {ctx.n_tickers}"
-            )
-        return vec
+        # The context ends at the execution bar, so its last row is that bar's scores.
+        return panel[-1, :]
 
     def scores(self, indicators: jnp.ndarray) -> jnp.ndarray:
         """Removed API; raises ``NotImplementedError`` directing callers to ``scores_at``."""

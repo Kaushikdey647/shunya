@@ -12,4 +12,4 @@ def alpha(ctx) -> jnp.ndarray:
     sma_20 = ctx.ts.mean(ctx.close, 20)
     spread = ctx.close - sma_20
     r = ctx.cs.rank(-spread)
-    return jnp.asarray(2.0 * r - 1.0, dtype=jnp.float32)
+    return 2.0 * r - 1.0

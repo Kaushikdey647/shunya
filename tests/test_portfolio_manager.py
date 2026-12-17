@@ -54,7 +54,7 @@ def test_portfolio_manager_weights_must_sum_to_one() -> None:
     tickers = ["AAA", "BBB"]
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=100.0)
-    fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
     with pytest.raises(ValueError, match="sum to 1"):
         PortfolioManager([("a", fs, 0.5), ("b", fs, 0.4)])
 
@@ -64,7 +64,7 @@ def test_portfolio_manager_two_identical_halves_matches_full_book() -> None:
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=100.0)
     d = pd.Timestamp("2020-01-03")
-    fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
     names = fs.tickers_at(d)
     full = target_usd_universe(
         names,
@@ -109,7 +109,7 @@ def test_strategy_registry_rejects_duplicate_ids() -> None:
     tickers = ["AAA", "BBB"]
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=100.0)
-    fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
     with pytest.raises(ValueError, match="unique"):
         StrategyRegistry.from_specs(
             [
@@ -124,9 +124,9 @@ def test_alpha_blend_matches_manual_blended_raw() -> None:
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=100.0)
     d = pd.Timestamp("2020-01-03")
-    fs_a = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none", decay=0.0)
-    fs_b = FinStrat(fts, lambda ctx: (ctx.close.latest * 2.0).astype(jnp.float32), neutralization="none", decay=0.0)
-    master = FinStrat(fts, lambda ctx: ctx.close.latest, neutralization="none", decay=0.0)
+    fs_a = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
+    fs_b = FinStrat(fts, lambda ctx: ctx.close * 2.0, neutralization="none", decay=0.0)
+    master = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
     reg = StrategyRegistry.from_specs(
         [
             StrategySpec("a", fs_a, conviction_z=1.0),
@@ -159,17 +159,17 @@ def test_alpha_blend_sub_sector_neutralization_not_used_on_raw_path() -> None:
         fts.df.loc[(t, d), "Sector"] = "Tech" if t == "AAA" else "Energy"
     fs_sector = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="sector",
         decay=0.0,
     )
     fs_plain = FinStrat(
         fts,
-        lambda ctx: ctx.close.latest.astype(jnp.float32),
+        lambda ctx: ctx.close,
         neutralization="none",
         decay=0.0,
     )
-    master = FinStrat(fts, lambda ctx: ctx.close.latest, neutralization="none", decay=0.0)
+    master = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
     reg = StrategyRegistry.from_specs(
         [
             StrategySpec("sec", fs_sector, conviction_z=1.0),
@@ -206,9 +206,9 @@ def test_rolling_path_correlation_after_two_evals() -> None:
     d2 = pd.Timestamp("2020-01-03")
     d3 = pd.Timestamp("2020-01-06")
     fts.df.loc[("AAA", d3), "Close"] = 105.0
-    fs_a = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none", decay=0.0)
-    fs_b = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none", decay=0.0)
-    master = FinStrat(fts, lambda ctx: ctx.close.latest, neutralization="none", decay=0.0)
+    fs_a = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
+    fs_b = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
+    master = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
     reg = StrategyRegistry.from_specs(
         [
             StrategySpec("a", fs_a, conviction_z=1.0),
@@ -230,9 +230,9 @@ def test_correlation_penalty_scales_master_capital_not_convictions() -> None:
     d2 = pd.Timestamp("2020-01-03")
     d3 = pd.Timestamp("2020-01-06")
     fts.df.loc[("AAA", d3), "Close"] = 105.0
-    fs_a = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none", decay=0.0)
-    fs_b = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none", decay=0.0)
-    master = FinStrat(fts, lambda ctx: ctx.close.latest, neutralization="none", decay=0.0)
+    fs_a = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
+    fs_b = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
+    master = FinStrat(fts, lambda ctx: ctx.close, neutralization="none", decay=0.0)
     reg = StrategyRegistry.from_specs(
         [
             StrategySpec("a", fs_a, conviction_z=1.0),
@@ -282,7 +282,7 @@ def test_portfolio_construction_service_return_feed_records_returns() -> None:
     dates = ["2020-01-02", "2020-01-03"]
     fts = make_stub_fints(tickers, dates, base_price=100.0)
     d = pd.Timestamp("2020-01-03")
-    fs = FinStrat(fts, lambda ctx: ctx.close.latest.astype(jnp.float32), neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
 
     class _Feed:
         def __init__(self) -> None:

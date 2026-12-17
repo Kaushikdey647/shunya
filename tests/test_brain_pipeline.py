@@ -30,7 +30,7 @@ def test_gross_scaling_invariants_after_market_neutral():
     def algo(ctx) -> jnp.ndarray:
         # monotone scores 0 .. 1 like BRAIN rank output
         n = ctx.n_tickers
-        return jnp.linspace(0.0, 1.0, n, dtype=jnp.float32)
+        return jnp.broadcast_to(jnp.linspace(0.0, 1.0, n, dtype=jnp.float32), ctx.close.shape)
 
     fs = FinStrat(
         fts,
@@ -63,7 +63,7 @@ def test_linear_decay_matches_brain_weights():
     fts = make_stub_fints(tickers, dates, base_price=100.0)
 
     def algo(ctx) -> jnp.ndarray:
-        return jnp.ones((ctx.n_tickers,), dtype=jnp.float32)
+        return jnp.ones(ctx.close.shape, dtype=jnp.float32)
 
     fs = FinStrat(
         fts,
@@ -92,7 +92,7 @@ def test_signal_delay_shifts_panel_date():
     fts.align_universe(("Close", "Volume"), on_bad_ticker="drop")
 
     def algo(ctx) -> jnp.ndarray:
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs = FinStrat(
         fts,
@@ -102,7 +102,7 @@ def test_signal_delay_shifts_panel_date():
     )
     assert fs.panel_date_for_execution("2020-01-03").normalize() == pd.Timestamp("2020-01-02").normalize()
     ctx = fs.context_at("2020-01-03", tickers=fs.tickers_at("2020-01-03"))
-    assert float(ctx.close.latest[0]) == 10.0
+    assert float(ctx.close.data[-1, 0]) == 10.0
 
 
 def test_elapsed_trading_time_decay_weights_missing_business_bar_gap() -> None:
@@ -111,7 +111,7 @@ def test_elapsed_trading_time_decay_weights_missing_business_bar_gap() -> None:
     fts.df.loc[("A", pd.Timestamp("2020-01-06")), "Close"] = 0.0
 
     def algo(ctx) -> jnp.ndarray:
-        return ctx.close.latest.astype(jnp.float32)
+        return ctx.close
 
     fs_bar = FinStrat(
         fts,
