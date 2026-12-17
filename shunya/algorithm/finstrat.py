@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import partial
 from typing import Any, List, Literal, Optional, Tuple, Union
 
 import jax
@@ -14,6 +16,7 @@ import pandas as pd
 from ..data.fints import ContextOhlcvTensorBundle, finTs
 from ..data.timeframes import normalize_bar_timestamp
 from ..utils import indicators
+from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 from shunya.adapters.jax_cross_section_ops import JaxCrossSectionOps
 from shunya.ports.cross_section_ops import CrossSectionOps
@@ -42,6 +45,99 @@ def _jit_clip_rescale_gross(
     cap = jnp.asarray(capital, dtype=notionals.dtype)
     g = jnp.sum(jnp.abs(clipped))
     return jnp.where(g > 0, clipped / g * cap, jnp.zeros_like(clipped))
+
+
+@dataclass(frozen=True)
+class SignalPanel:
+    """
+    Output of :meth:`FinStrat.weights`: one row per execution bar of the panel calendar.
+
+    ``weights`` rows sum to gross 1 on rebalance bars (0 for names outside the bar's
+    universe and on non-rebalance bars). ``tradable[t]`` is the universe used at bar
+    ``t`` (finite OHLCV on its signal bar); ``rebalance[t]`` is False where no name was
+    tradable (warm-up rows before ``signal_delay``, empty universes).
+    """
+
+    dates: pd.DatetimeIndex
+    tickers: Tuple[str, ...]
+    weights: np.ndarray
+    tradable: np.ndarray
+    rebalance: np.ndarray
+
+
+@partial(
+    jax.jit,
+    static_argnames=("decay_mode", "decay_window", "truncation", "neutralization", "num_groups"),
+)
+def _post_alpha_pipeline(
+    raw: jnp.ndarray,
+    active: jnp.ndarray,
+    gaps: jnp.ndarray,
+    codes: jnp.ndarray,
+    decay: jnp.ndarray,
+    max_weight: jnp.ndarray,
+    *,
+    decay_mode: str,
+    decay_window: int,
+    truncation: float,
+    neutralization: str,
+    num_groups: int,
+) -> jnp.ndarray:
+    """
+    Decay → truncate → neutralize → gross-1 scaling → per-name cap over a ``(T, n)`` panel.
+
+    ``active[t]`` marks the names traded at bar ``t``; decay state only advances there,
+    as it did when the pipeline ran bar by bar. ``max_weight <= 0`` disables the cap.
+    """
+    n = raw.shape[1]
+
+    if decay_mode == "ema":
+
+        def ema_step(state, row):
+            prev, has = state
+            x, act, g = row
+            d_eff = decay ** g.astype(jnp.float32)
+            sm = jnp.where(has, (1.0 - d_eff) * x + d_eff * prev, x)
+            return (jnp.where(act, sm, prev), has | act), sm
+
+        init = (jnp.zeros(n, jnp.float32), jnp.zeros(n, bool))
+        _, s = jax.lax.scan(ema_step, init, (raw, active, gaps))
+        s = jnp.where(decay > 0.0, s, raw)
+    elif decay_window > 1:
+        pos_w = jnp.arange(1, decay_window + 1, dtype=jnp.float32)[:, None]
+
+        def lin_step(state, row):
+            buf, cnt = state
+            x, act, g = row
+            pushes = jnp.minimum(g, decay_window)
+            pushed = jax.lax.fori_loop(
+                0, pushes, lambda _, b: jnp.concatenate([b[1:], x[None, :]], axis=0), buf
+            )
+            new_cnt = jnp.minimum(cnt + g, decay_window)
+            valid = jnp.arange(decay_window)[:, None] >= (decay_window - new_cnt)[None, :]
+            w = jnp.where(valid, pos_w, 0.0)
+            out = jnp.sum(w * pushed, axis=0) / jnp.sum(w, axis=0)
+            return (jnp.where(act, pushed, buf), jnp.where(act, new_cnt, cnt)), out
+
+        init = (jnp.zeros((decay_window, n), jnp.float32), jnp.zeros(n, jnp.int32))
+        _, s = jax.lax.scan(lin_step, init, (raw, active, gaps))
+    else:
+        s = raw
+
+    nan = jnp.float32(jnp.nan)
+    s = jnp.where(active, s, nan)
+    if truncation > 0.0:
+        s = jnp.where(active, cross_section.winsorize(s, truncation), nan)
+    if neutralization == "market":
+        s = jnp.where(active, cross_section.neutralize_market(s), nan)
+    elif neutralization in ("group", "sector", "industry"):
+        s = jnp.where(active, cross_section.neutralize_group_codes(s, codes, num_groups), nan)
+    w = cross_section.scale(s)
+    clipped = jnp.clip(w, -max_weight, max_weight)
+    g = jnp.sum(jnp.abs(clipped), axis=-1, keepdims=True)
+    capped = jnp.where(g > 0, clipped / jnp.where(g > 0, g, 1.0), 0.0)
+    w = jnp.where(max_weight > 0, capped, w)
+    return jnp.where(active, w, 0.0)
 
 
 class FinStrat:
@@ -500,21 +596,8 @@ class FinStrat:
 
     def scores_from_context(self, ctx: AlphaContext) -> jnp.ndarray:
         """Execute the alpha on an already materialized :class:`AlphaContext`."""
-        try:
-            raw: Any = self._algorithm(ctx)
-        except TypeError as exc:
-            raise TypeError(
-                "alpha callable must accept a single AlphaContext argument: "
-                "def alpha(ctx) -> scores"
-            ) from exc
-        panel = jnp.asarray(raw.data if isinstance(raw, AlphaSeries) else raw, dtype=jnp.float32)
-        if panel.shape != ctx.close.shape:
-            raise ValueError(
-                f"alpha must return a (time, n_tickers) panel shaped {ctx.close.shape}, got "
-                f"{panel.shape}; see api/alpha_dsl_reference.md (alphas keep the full history)"
-            )
         # The context ends at the execution bar, so its last row is that bar's scores.
-        return panel[-1, :]
+        return self._run_alpha(ctx)[-1, :]
 
     def scores(self, indicators: jnp.ndarray) -> jnp.ndarray:
         """Removed API; raises ``NotImplementedError`` directing callers to ``scores_at``."""
@@ -709,3 +792,141 @@ class FinStrat:
             execution_date=execution_date,
             group_ids=group_ids,
         )
+
+    def panel_context(self) -> AlphaContext:
+        """:class:`AlphaContext` over the whole panel calendar (one row per bar)."""
+        bundle = self._ts.get_or_build_context_ohlcv_tensor_bundle()
+        if bundle is None:
+            raise ValueError("finTs panel must be a non-empty (Ticker, Date) MultiIndex frame")
+        return AlphaContext(
+            open=bundle.open,
+            high=bundle.high,
+            low=bundle.low,
+            close=bundle.close,
+            volume=bundle.volume,
+            vwap=bundle.vwap,
+            trade_count=bundle.trade_count,
+            features=dict(bundle.extras),
+        )
+
+    def _group_codes(
+        self, calendar: pd.DatetimeIndex, tickers: Sequence[str], column: str
+    ) -> Tuple[np.ndarray, np.ndarray, int]:
+        """Dense int labels ``(T, n)`` of ``column`` on the panel calendar, plus a known-label mask."""
+        df = self._ts.df
+        if column not in df.columns:
+            raise KeyError(
+                f"Column {column!r} not in fin_ts dataframe. "
+                f"Common classification columns: {STANDARD_GROUP_COLUMNS!r}"
+            )
+        wide = df[column].unstack("Ticker").reindex(index=calendar, columns=list(tickers))
+        known = wide.notna().to_numpy()
+        uniq, inv = np.unique(wide.where(wide.notna(), "").astype(str).to_numpy(), return_inverse=True)
+        return inv.reshape(known.shape).astype(np.int32), known, max(len(uniq), 1)
+
+    def weights(self, *, group_column: Optional[str] = None) -> SignalPanel:
+        """
+        Run the alpha **once** over the whole panel and the post-alpha pipeline over
+        every bar: returns gross-1 target weights per execution bar.
+
+        Bar ``t`` uses the alpha's row ``t - signal_delay`` and trades the names with
+        finite OHLCV on that row. ``group_column`` names the label column for
+        ``neutralization='group'``.
+        """
+        ctx = self.panel_context()
+        bundle = self._ts.get_or_build_context_ohlcv_tensor_bundle()
+        assert bundle is not None
+        cal = bundle.calendar
+        tickers = bundle.ticker_order
+        raw = jnp.asarray(self._run_alpha(ctx))
+        finite = np.logical_and.reduce(
+            [np.isfinite(a) for a in (bundle.open, bundle.high, bundle.low, bundle.close, bundle.volume)]
+        )
+
+        d = self._signal_delay
+        if d > 0 and self._ts.trading_axis_mode != "observed":
+            raise ValueError("signal_delay requires the observed trading axis")
+        t_len, n = finite.shape
+        rows = np.arange(t_len) - d
+        has_src = rows >= 0
+        src = np.where(has_src, rows, 0)
+        raw_exec = np.where(has_src[:, None], np.asarray(raw)[src], np.nan).astype(np.float32)
+        tradable = finite[src] & has_src[:, None]
+
+        codes = np.zeros((t_len, n), dtype=np.int32)
+        num_groups = 1
+        if self._neutralization in ("group", "sector", "industry"):
+            col = {"sector": "Sector", "industry": "Industry"}.get(self._neutralization, group_column)
+            if not col:
+                raise ValueError("group_column is required when neutralization='group'")
+            panel_codes, known, num_groups = self._group_codes(cal, tickers, col)
+            codes = panel_codes[src]
+            missing = tradable & ~known[src]
+            if missing.any():
+                t, j = map(int, np.argwhere(missing)[0])
+                raise ValueError(f"Missing group label for {tickers[j]!r} at {cal[src[t]]}")
+
+        if self._nan_policy == "strict":
+            bad = tradable & ~np.isfinite(raw_exec)
+            if bad.any():
+                t = int(np.argwhere(bad)[0][0])
+                raise ValueError(
+                    f"non-finite raw scores with nan_policy='strict' at {cal[t]}"
+                )
+        else:
+            raw_exec = np.where(np.isfinite(raw_exec), raw_exec, 0.0).astype(np.float32)
+
+        rebalance = tradable.any(axis=1)
+        gaps = self._decay_gaps(cal, rebalance)
+        mw = float(self._max_single_weight) if self._max_single_weight is not None else 0.0
+        w = _post_alpha_pipeline(
+            jnp.asarray(raw_exec),
+            jnp.asarray(tradable),
+            jnp.asarray(gaps),
+            jnp.asarray(codes),
+            jnp.float32(self._decay),
+            jnp.float32(mw),
+            decay_mode=self._decay_mode,
+            decay_window=self._decay_window,
+            truncation=self._truncation,
+            neutralization=self._neutralization,
+            num_groups=num_groups,
+        )
+        return SignalPanel(
+            dates=cal,
+            tickers=tuple(tickers),
+            weights=np.asarray(w, dtype=float),
+            tradable=tradable,
+            rebalance=rebalance,
+        )
+
+    def _run_alpha(self, ctx: AlphaContext) -> jnp.ndarray:
+        try:
+            raw: Any = self._algorithm(ctx)
+        except TypeError as exc:
+            raise TypeError(
+                "alpha callable must accept a single AlphaContext argument: "
+                "def alpha(ctx) -> scores"
+            ) from exc
+        panel = jnp.asarray(raw.data if isinstance(raw, AlphaSeries) else raw, dtype=jnp.float32)
+        if panel.shape != ctx.close.shape:
+            raise ValueError(
+                f"alpha must return a (time, n_tickers) panel shaped {ctx.close.shape}, got "
+                f"{panel.shape}; see api/alpha_dsl_reference.md (alphas keep the full history)"
+            )
+        return panel
+
+    def _decay_gaps(self, cal: pd.DatetimeIndex, rebalance: np.ndarray) -> np.ndarray:
+        """Bars since the previous rebalance, for decay (1 unless ``elapsed_trading_time``)."""
+        gaps = np.ones(len(cal), dtype=np.int32)
+        if self._temporal_mode != "elapsed_trading_time":
+            return gaps
+        last: Optional[pd.Timestamp] = None
+        for t in np.flatnonzero(rebalance):
+            ts = normalize_bar_timestamp(cal[t], self._ts.bar_spec)
+            if last is not None:
+                bars, _ = self._ts.trading_distance(last, ts, mode="canonical")
+                gaps[t] = max(1, int(abs(bars)))
+            last = ts
+        return gaps
+

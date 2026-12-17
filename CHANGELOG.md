@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **`FinStrat.weights()`** runs the alpha once over the whole panel and the post-alpha pipeline (decay as `lax.scan`, row-wise truncation, neutralization, gross scaling, per-name cap) as one jitted function. It returns a `SignalPanel` of gross-1 target weights per bar, plus the per-bar universe and rebalance mask.
 - **SEC companyfacts → `fun.*` (#17):** Timescale **`sec_facts`** (migration `019`), **`shunya-timescale ingest-companyfacts`** (bulk zip / per-CIK), and **`SecCompanyfactsFundamentalProvider`** with filed-date / next-session visibility, `period_start` uniqueness, YTD cash-flow differencing, and first-known vs restatement semantics. Live strategies may use **`fun.*`** when `DATABASE_URL` is set.
 
 - **Hosted architecture and reference:** system [HLD](docs/documentation/system-overview.md), [manual order sequence](docs/documentation/manual-order-sequence.md), and [asynchronous backtest sequence](docs/documentation/backtest-sequence.md). Reference nav adds domain Python pages plus HTTP settings, selected models, and [behavior beyond OpenAPI](docs/reference/http-beyond-openapi.md). `scripts/docstring_coverage.py` checks public `shunya`/`api` symbols and architecture-critical internals. Design-token source links point at GitHub, and `docs/internal/` stays out of the published site so the strict MkDocs build can succeed.

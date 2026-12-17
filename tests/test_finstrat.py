@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import jax.numpy as jnp
 import numpy as np
+import pandas as pd
 import pytest
 
 from shunya.algorithm.finstrat import FinStrat
@@ -112,3 +113,48 @@ def test_process_raw_scores_group_requires_group_ids():
     raw = fs.scores_at("2020-01-03", tickers=names)
     with pytest.raises(ValueError, match="group_ids"):
         fs.process_raw_scores(raw, 1.0, tickers=names, execution_date="2020-01-03")
+
+
+# --- Whole-panel pipeline parity with the per-bar path ---------------------------------------
+
+
+def _random_panel():
+    tickers = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    dates = pd.bdate_range("2020-01-01", periods=12)
+    fts = make_stub_fints(tickers, list(dates), base_price=100.0)
+    rng = np.random.default_rng(11)
+    fts.df["Close"] = 100.0 + rng.standard_normal(len(fts.df)).cumsum()
+    fts.df["Sector"] = [("Tech" if t in ("AAA", "BBB") else "Energy") for t, _ in fts.df.index]
+    fts.df["Industry"] = [("X" if t in ("AAA", "CCC", "EEE") else "Y") for t, _ in fts.df.index]
+    fts.df.loc[("DDD", dates[5]), ["Open", "High", "Low", "Close", "Volume"]] = np.nan  # gap bar
+    return fts
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(neutralization="market"),
+        dict(neutralization="none", decay=0.6),
+        dict(neutralization="sector", decay_mode="linear", decay_window=3, truncation=0.2),
+        dict(neutralization="industry", signal_delay=2, decay=0.3, max_single_weight=0.3),
+        dict(neutralization="market", decay=0.5, temporal_mode="elapsed_trading_time"),
+    ],
+)
+def test_weights_panel_matches_per_bar_pass(kw) -> None:
+    fts = _random_panel()
+    algo = lambda ctx: ctx.cs.zscore(ctx.close - ctx.ts.delay(ctx.close, 1))
+    panel = FinStrat(fts, algo, nan_policy="zero_fill", **kw).weights()
+    fs = FinStrat(fts, algo, nan_policy="zero_fill", **kw)
+    fs.reset_pipeline_state()
+    for t, dt in enumerate(panel.dates):
+        try:
+            names = fs.tickers_at(dt)
+        except ValueError:
+            names = []
+        assert bool(panel.rebalance[t]) == bool(names)
+        if not names:
+            continue
+        cols = [panel.tickers.index(n) for n in names]
+        want = np.asarray(fs.pass_(None, 1.0, tickers=names, execution_date=dt), dtype=float)
+        np.testing.assert_allclose(panel.weights[t, cols], want, rtol=1e-4, atol=1e-5)
+        assert np.count_nonzero(np.delete(panel.weights[t], cols)) == 0
