@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **Backtest results, breaking:** `FinBT.run()` now returns a **`FinBTResults`** (`shunya.algorithm.finbt_results`), and the last one is kept on `FinBT.results`. `results(show=..., include_pre_execution=...)` is replaced by `.to_dict(include_pre_execution=...)` (same keys minus `figure`), `.metrics`, `.equity_curve` and `.plot()`. `FinBTResults` does not hold the cerebro run.
 - **Alpha context fields (#6), breaking:** `ctx.adj_volume` is renamed to **`ctx.volume`** (SIP consolidated volume, split-adjusted). Saved alphas that use `ctx.adj_volume` must be edited. New **`ctx.vwap`** (adjusted daily VWAP) and **`ctx.trade_count`** (raw trades per session) come from the tensor bundle; they are NaN where the provider does not report them.
 - **`cs.rank` NaN contract (#6):** ranks are computed over finite values only, and NaN inputs map to `0.5`. Previously NaN names got the top rank, and all-NaN warm-up bars received arbitrary ranks.
 - **Live feed (#6):** `SHUNYA_ALPACA_BAR_FEED` now defaults to **`sip`**, matching stored backtest bars. The IEX volume deploy warning (`live_strategy_warnings`) and the `warnings` field of deploy responses are removed.

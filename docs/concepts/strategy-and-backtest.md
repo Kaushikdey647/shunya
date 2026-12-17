@@ -28,7 +28,7 @@ FinBT(fin_strat, fin_ts, cash=100_000, commission=0.0005, slippage_pct=0.0005).r
 - Rebalances to `pass_` targets every bar. Orders placed on bar T fill at bar T+1's open, the same timing as the live runner's market-on-open orders.
 - `commission` is the broker rate; `slippage_pct` is an adverse percentage (backtrader `set_slippage_perc`).
 - Optional post-pass constraints: `sector_gross_cap_fraction` (`sector_cap_mode`), `group_net_cap_fraction`, `turnover_budget_fraction`, `adv_participation_fraction`, combined by `constraints_mode` (`rescale` or `raise`). These are backtest-only; the live runner does not apply them.
-- `results(show=False)` returns metrics (Sharpe, Sortino, max drawdown, CAGR, win rate), the equity curve, targets, exposures, turnover and trade events.
+- `run()` returns a `FinBTResults` (also kept on `FinBT.results`). `.metrics` and `.equity_curve` give the headline numbers, `.to_dict()` gives every view (metrics such as Sharpe, Sortino, max drawdown, CAGR and win rate, plus the equity curve, targets, exposures, turnover and trade events), and `.plot()` draws equity and drawdown. Views start at the first rebalance unless you pass `include_pre_execution=True`.
 
 ```python
 import jax.numpy as jnp
@@ -40,7 +40,7 @@ def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
 fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
-results = FinBT(fs, fts, cash=100_000.0, commission=0.0005).run().results(show=False)
+results = FinBT(fs, fts, cash=100_000.0, commission=0.0005).run()  # FinBTResults
 ```
 
 ## Backtests through the API

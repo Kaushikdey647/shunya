@@ -2,6 +2,8 @@
 
 Living list of known gaps. Prefer fixing the shared path once over patching call sites.
 
+Algorithm layer (`AlphaContext`, `FinStrat`, `FinBT`) issues are in [algorithm-design-review.md](algorithm-design-review.md).
+
 ## Market data routing
 
 Vendor sprawl (yfinance / Kite / Tiingo / Alpha Vantage) was removed in #7. Remaining debt is Alpaca feed/provenance alignment. The instrument OHLCV writeback was removed in #19 (read-only HTTP path).

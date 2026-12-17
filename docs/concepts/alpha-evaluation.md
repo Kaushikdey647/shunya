@@ -62,7 +62,7 @@ A stable positive mean IC suggests predictive content; check how it decays with 
 
 | Output | Surface |
 |--------|---------|
-| Equity curve, Sharpe, Sortino, drawdown, CAGR, win rate | `FinBT(...).run().results(show=False)`; API result JSON; UI backtest page |
+| Equity curve, Sharpe, Sortino, drawdown, CAGR, win rate | `FinBT(...).run().to_dict()`; API result JSON; UI backtest page |
 | Return quantiles, single-factor regression on the Fama–French market factor (daily file from Kenneth French's data library), turnover history | `shunya.algorithm.backtest_analytics` |
 | Benchmark correlation and buy-and-hold curve | API result `benchmark` block |
 

@@ -81,5 +81,5 @@ def test_finbt_accepts_full_constraint_parameters():
         adv_participation_fraction=0.5,
         constraints_mode="rescale",
     ).run()
-    out = bt.results(show=False)
+    out = bt.to_dict()
     assert out["metrics"]["end_value"] > 0.0

@@ -238,8 +238,7 @@ def test_sleeve_weights_replay_matches_finbt_with_decay() -> None:
         return ctx.close.latest.astype(jnp.float32)
 
     fs_bt = FinStrat(fts, algo, neutralization="market", decay_mode="ema", decay=0.6)
-    bt = FinBT(fs_bt, fts, cash=1_000_000.0).run()
-    hist = bt.results(show=False)["target_history"]
+    hist = FinBT(fs_bt, fts, cash=1_000_000.0).run().to_dict()["target_history"]
     last_dt, last_targets = hist[-1]
     gross = sum(abs(v) for v in last_targets.values())
 

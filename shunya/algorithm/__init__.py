@@ -8,6 +8,7 @@ from .alpha_context import AlphaContext, AlphaSeries, FunNamespace
 from .decision import DataSource, DecisionContext, resolve_panel_timestamp, validate_panel_timestamp
 from .execution import AlpacaExecutionAdapter, ExecutionReport, OrderAttempt
 from .finbt import FinBT
+from .finbt_results import FinBTResults
 from .finstrat import FinStrat
 from .order_manager import ManagedOrderBatch, OrderManager
 from .risk_engine import (
@@ -70,6 +71,7 @@ __all__ = [
     "ExecutionAdapter",
     "ExecutionReport",
     "FinBT",
+    "FinBTResults",
     "FinStrat",
     "FunNamespace",
     "ManagedOrderBatch",

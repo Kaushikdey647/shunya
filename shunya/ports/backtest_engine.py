@@ -10,7 +10,7 @@ from shunya.data.fints import finTs
 
 @runtime_checkable
 class BacktestEngine(Protocol):
-    """Runs a :class:`FinStrat` on a panel and returns the same shape as :meth:`FinBT.results` with ``show=False``."""
+    """Runs a :class:`FinStrat` on a panel and returns :meth:`FinBTResults.to_dict` output."""
 
     def run_backtest(
         self,

@@ -1,4 +1,4 @@
-"""Trim FinBT ``results()`` output to the tune window when test period is excluded from results."""
+"""Trim ``FinBTResults.to_dict()`` output to the tune window when test period is excluded from results."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _recompute_metrics(
     cash: float,
     prior_metrics: dict[str, Any],
 ) -> dict[str, Any]:
-    """Mirror key FinBT.results() metrics for a possibly sliced equity curve."""
+    """Mirror key FinBTResults metrics for a possibly sliced equity curve."""
     if equity.empty or "Equity" not in equity.columns:
         return {**prior_metrics, "total_return_pct": 0.0, "end_value": float(cash)}
 

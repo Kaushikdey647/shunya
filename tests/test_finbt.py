@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import jax.numpy as jnp
 import pandas as pd
+import pytest
 
 from shunya.algorithm.finbt import FinBT
+from shunya.algorithm.finbt_results import FinBTResults
 from shunya.algorithm.finstrat import FinStrat
 
 from tests.conftest import make_stub_fints
@@ -24,9 +26,14 @@ def test_finbt_runs_and_returns_metrics():
         _close_algo,
         neutralization="market",
     )
-    bt = FinBT(fs, fts, cash=50_000.0).run()
-    out = bt.results(show=False)
-    assert out["figure"] is None
+    bt = FinBT(fs, fts, cash=50_000.0)
+    with pytest.raises(RuntimeError):
+        bt.results
+    res = bt.run()
+    assert isinstance(res, FinBTResults)
+    assert bt.results is res
+    out = res.to_dict()
+    assert res.metrics == out["metrics"]
     assert "metrics" in out
     assert "equity_curve" in out
     assert "turnover_history" in out
@@ -53,8 +60,7 @@ def test_finbt_sector_neutralization_uses_sector_column():
         _close_algo,
         neutralization="sector",
     )
-    bt = FinBT(fs, fts, cash=50_000.0).run()
-    out = bt.results(show=False)
+    out = FinBT(fs, fts, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
     assert "max_group_gross_share_pct" in out["metrics"]
 
@@ -70,9 +76,9 @@ def test_finbt_results_trim_pre_execution_by_default() -> None:
         neutralization="none",
         signal_delay=2,
     )
-    bt = FinBT(fs, fts, cash=50_000.0).run()
-    out_trim = bt.results(show=False)
-    out_full = bt.results(show=False, include_pre_execution=True)
+    res = FinBT(fs, fts, cash=50_000.0).run()
+    out_trim = res.to_dict()
+    out_full = res.to_dict(include_pre_execution=True)
 
     assert len(out_full["equity_curve"]) >= len(out_trim["equity_curve"])
     assert out_trim["metrics"]["execution_start"] is not None
@@ -99,7 +105,7 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
         return ctx.cs.rank(ctx.close.latest - ctx.vwap.latest) * ctx.trade_count.latest
 
     fs = FinStrat(fts, alpha, neutralization="market")
-    out = FinBT(fs, fts, cash=50_000.0).run().results(show=False)
+    out = FinBT(fs, fts, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
     vwap, trades = seen[-1]
     assert [float(v) for v in vwap] == [99.0, 100.0, 101.0]
