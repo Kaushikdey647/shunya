@@ -321,7 +321,6 @@ export default function BacktestConfigPanel({
             state={finTsAdv}
             setState={setFinTsAdv}
             timescaleOnly
-            hideBarSpec
           />
 
           <Accordion variant="separated" radius="md">

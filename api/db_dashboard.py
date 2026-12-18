@@ -10,7 +10,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from api.risk_metrics import periods_per_year_from_bar_spec, per_bar_return_stats_with_ppy
+from api.risk_metrics import per_bar_return_stats_with_ppy
 from api.schemas.models import (
     ClassificationLabelCount,
     DashboardBucketMeta,
@@ -18,7 +18,7 @@ from api.schemas.models import (
     TickerDashboardRow,
     TickerRiskRow,
 )
-from shunya.data.timeframes import default_bar_spec
+from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 from shunya.data.timescale.dbutil import get_database_url
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
@@ -202,8 +202,7 @@ def compute_data_dashboard(
     except ModuleNotFoundError as exc:
         raise RuntimeError("timescale extra required for dashboard") from exc
 
-    bar_spec = default_bar_spec()
-    ppy = periods_per_year_from_bar_spec(bar_spec)
+    ppy = TRADING_DAYS_PER_YEAR
 
     max_tickers = _env_max_tickers()
 
@@ -419,8 +418,8 @@ def compute_data_dashboard(
         buckets=bucket_meta_final,
         tickers=merged,
         per_ticker_metrics=per_risk,
-        bar_unit=str(bar_spec.unit.value),
-        bar_step=int(bar_spec.step),
+        bar_unit="DAYS",
+        bar_step=1,
         periods_per_year=float(ppy),
         max_buckets=max_buckets,
         sector_counts=sector_counts,

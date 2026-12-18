@@ -5,8 +5,9 @@ import numpy as np
 import pandas as pd
 
 from api.fin_ts_factory import build_fin_ts
-from api.risk_metrics import periods_per_year_from_bar_spec, per_bar_return_stats_with_ppy
+from api.risk_metrics import per_bar_return_stats_with_ppy
 from api.schemas.models import DataSummaryRequest, DataSummaryResponse, TickerNanRow, TickerRiskRow
+from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 
 
 def compute_data_summary(req: DataSummaryRequest) -> DataSummaryResponse:
@@ -39,7 +40,7 @@ def compute_data_summary(req: DataSummaryRequest) -> DataSummaryResponse:
         counts = {c: int(df[c].isna().sum()) for c in cols if c in df.columns}
         nan_rows.append(TickerNanRow(ticker=tickers[0], nan_counts=counts))
 
-    ppy = periods_per_year_from_bar_spec(fts.bar_spec)
+    ppy = TRADING_DAYS_PER_YEAR
     risk_rows: list[TickerRiskRow] = []
     if isinstance(df.index, pd.MultiIndex) and df.index.names[0] == "Ticker":
         for t in tickers:
@@ -100,7 +101,7 @@ def compute_data_summary(req: DataSummaryRequest) -> DataSummaryResponse:
         columns_used=cols,
         nan_counts=nan_rows,
         per_ticker_metrics=risk_rows,
-        bar_unit=str(fts.bar_spec.unit),
-        bar_step=int(fts.bar_spec.step),
+        bar_unit="DAYS",
+        bar_step=1,
         periods_per_year=float(ppy),
     )

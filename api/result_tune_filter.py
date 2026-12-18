@@ -14,7 +14,11 @@ from shunya.algorithm.backtest_analytics import (
     compute_return_quantiles,
     compute_tearsheet_summary,
 )
-from shunya.algorithm.equity_metrics import cagr_pct_from_equity_df, win_rate_pct_from_equity_returns
+from shunya.algorithm.equity_metrics import (
+    TRADING_DAYS_PER_YEAR,
+    cagr_pct_from_equity_df,
+    win_rate_pct_from_equity_returns,
+)
 
 
 def _cutoff_timestamp(equity_index: pd.DatetimeIndex) -> pd.Timestamp:
@@ -28,31 +32,12 @@ def _cutoff_timestamp(equity_index: pd.DatetimeIndex) -> pd.Timestamp:
     return c
 
 
-def _periods_per_year(bar_unit: str, bar_step: int) -> float:
-    step = max(1.0, float(bar_step))
-    if bar_unit == "SECONDS":
-        return (252.0 * 6.5 * 60.0 * 60.0) / step
-    if bar_unit == "MINUTES":
-        return (252.0 * 6.5 * 60.0) / step
-    if bar_unit == "HOURS":
-        return (252.0 * 6.5) / step
-    if bar_unit == "DAYS":
-        return 252.0 / step
-    if bar_unit == "WEEKS":
-        return 52.0 / step
-    if bar_unit == "MONTHS":
-        return 12.0 / step
-    return 1.0 / step
-
-
 def _recompute_metrics(
     equity: pd.DataFrame,
     turnover_df: pd.DataFrame,
     target_history: list[tuple[Any, Any]],
     group_exposure_history: list[tuple[Any, Any]],
     *,
-    bar_unit: str,
-    bar_step: int,
     cash: float,
     prior_metrics: dict[str, Any],
 ) -> dict[str, Any]:
@@ -81,7 +66,7 @@ def _recompute_metrics(
         else:
             run = 0
 
-    periods_per_year = _periods_per_year(bar_unit, bar_step)
+    periods_per_year = TRADING_DAYS_PER_YEAR
     if len(eq_ret) > 1 and float(eq_ret.std(ddof=1)) > 0:
         sharpe_trimmed = float(np.sqrt(periods_per_year) * (eq_ret.mean() / eq_ret.std(ddof=1)))
     else:
@@ -105,8 +90,8 @@ def _recompute_metrics(
         "win_rate_pct": win_rate_pct,
         "execution_start": exec_start,
         "trimmed_pre_execution": trimmed_pre,
-        "bar_unit": bar_unit,
-        "bar_step": int(bar_step),
+        "bar_unit": "DAYS",
+        "bar_step": 1,
     }
 
     if not turnover_df.empty and not eq.empty:
@@ -206,8 +191,6 @@ def apply_tune_only_to_finbt_results(raw: dict[str, Any], *, include_test: bool)
 
     pm: dict[str, Any] = dict(raw.get("metrics") or {})
     cash = float(pm.get("start_value", 100_000.0))
-    bar_unit = str(pm.get("bar_unit", "DAYS"))
-    bar_step = int(pm.get("bar_step", 1))
     to_df = out["turnover_history"] if isinstance(out["turnover_history"], pd.DataFrame) else pd.DataFrame()
 
     out["metrics"] = _recompute_metrics(
@@ -215,8 +198,6 @@ def apply_tune_only_to_finbt_results(raw: dict[str, Any], *, include_test: bool)
         to_df,
         out["target_history"],
         out["group_exposure_history"],
-        bar_unit=bar_unit,
-        bar_step=bar_step,
         cash=cash,
         prior_metrics=pm,
     )
@@ -231,10 +212,9 @@ def apply_tune_only_to_finbt_results(raw: dict[str, Any], *, include_test: bool)
         eq_ret = eq2["Equity"].astype(float).pct_change().dropna()
         out["return_quantiles"] = compute_return_quantiles(eq_ret)
         pm2 = out["metrics"]
-        ppy = _periods_per_year(str(pm2.get("bar_unit", "DAYS")), int(pm2.get("bar_step", 1)))
         out["tearsheet_summary"] = compute_tearsheet_summary(
             eq2,
-            periods_per_year=ppy,
+            periods_per_year=TRADING_DAYS_PER_YEAR,
             max_drawdown_len=int(pm2.get("max_drawdown_len", 0)),
         )
         out["ff_single_factor"] = compute_ff_single_factor(eq2)

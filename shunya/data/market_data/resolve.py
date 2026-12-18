@@ -15,7 +15,6 @@ from shunya.data.market_data.errors import (
 )
 from shunya.data.market_data.registry import capability_for
 from shunya.data.market_data.types import RouteMode, is_upstream_source_id
-from shunya.data.timeframes import bar_spec_is_intraday
 from shunya.integration.alpaca_settings import try_load_alpaca_settings_from_env
 
 
@@ -58,24 +57,12 @@ def resolve_market_route(ctx: MarketDataRouteContext, mode: RouteMode) -> Market
     - ``\"auto\"`` | ``\"best_effort\"`` — registry + env
     - any :func:`is_upstream_source_id` value — deterministic upstream (may still use Timescale when policy allows)
     """
-    intraday = bar_spec_is_intraday(ctx.bar_spec)
     keys = alpaca_market_keys_available()
     alpaca_upstream = env_alpaca_bar_upstream_id()
     stored = STORED_OHLCV_DEFAULT_UPSTREAM_ID
 
     if mode == "auto":
-        if intraday:
-            if keys:
-                return MarketRouteDecision(
-                    primary_upstream=alpaca_upstream,  # type: ignore[arg-type]
-                    fallbacks=(),
-                    cache_policy="prefer_timescale",
-                    timescale_upstream_attempts=(alpaca_upstream,),
-                    rule_id="auto_intraday_alpaca",
-                    reason="intraday auto routes to Alpaca when keys are present",
-                )
-            _require_alpaca_keys(rule_id="auto_intraday_no_keys")
-        # Daily: prefer stored Alpaca bars, then live Alpaca when keys exist.
+        # Prefer stored Alpaca bars, then live Alpaca when keys exist.
         live_fallback = (alpaca_upstream,) if keys else ()
         return MarketRouteDecision(
             primary_upstream=stored,
@@ -87,17 +74,6 @@ def resolve_market_route(ctx: MarketDataRouteContext, mode: RouteMode) -> Market
         )
 
     if mode == "best_effort":
-        if intraday:
-            if not keys:
-                _require_alpaca_keys(rule_id="best_effort_intraday_empty")
-            return MarketRouteDecision(
-                primary_upstream=alpaca_upstream,  # type: ignore[arg-type]
-                fallbacks=(),
-                cache_policy="prefer_timescale",
-                timescale_upstream_attempts=(alpaca_upstream,),
-                rule_id="best_effort_intraday_chain",
-                reason="best_effort intraday uses Alpaca only",
-            )
         return MarketRouteDecision(
             primary_upstream=stored,
             fallbacks=(alpaca_upstream,) if keys else (),

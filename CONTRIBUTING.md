@@ -84,7 +84,7 @@ Use this sequence to avoid regressions:
 
 ### 0) Add or modify a market data provider
 
-- Implement `MarketDataProvider.download(ticker_list, start, end, *, bar_spec=None, bar_index_policy=None) -> DataFrame`.
+- Implement `MarketDataProvider.download(ticker_list, start, end, *, bar_index_policy=None) -> DataFrame` (daily bars only).
 - Keep provider output contract stable:
   - index is `DatetimeIndex`, named `"Date"`, normalized per `bar_index_policy` (timezone + naive vs aware)
   - single ticker returns flat OHLCV columns

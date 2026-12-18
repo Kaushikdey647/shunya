@@ -8,17 +8,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..enums import BreachMode, DecayMode, NanPolicy, Neutralization, TemporalMode
 
-BarUnitLiteral = Literal["SECONDS", "MINUTES", "HOURS", "DAYS", "WEEKS", "MONTHS", "YEARS"]
 FeatureModeLiteral = Literal["full", "ohlcv_only"]
 TradingAxisModeLiteral = Literal["observed", "canonical"]
 MarketDataProviderLiteral = Literal["auto", "timescale", "alpaca", "best_effort"]
-
-
-
-class BarSpecModel(BaseModel):
-    """Pydantic bar cadence for FinTS HTTP and library requests."""
-    unit: BarUnitLiteral = "DAYS"
-    step: int = Field(default=1, ge=1)
 
 
 class FinTsRequest(BaseModel):
@@ -27,7 +19,6 @@ class FinTsRequest(BaseModel):
     start_date: str
     end_date: str
     ticker_list: list[str] = Field(default_factory=list)
-    bar_spec: Optional[BarSpecModel] = None
     market_data_provider: MarketDataProviderLiteral = "auto"
     attach_fundamentals: bool = False
     attach_fundamentals_annual: bool = False

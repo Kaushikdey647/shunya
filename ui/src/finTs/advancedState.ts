@@ -1,5 +1,4 @@
 import type {
-  BarUnit,
   FeatureMode,
   FinTsRequest,
   MarketDataProvider,
@@ -7,9 +6,6 @@ import type {
 } from '../api/types'
 
 export type FinTsAdvancedState = {
-  useBarSpec: boolean
-  barUnit: BarUnit
-  barStep: number
   marketDataProvider: MarketDataProvider
   featureMode: FeatureMode
   tradingAxisMode: TradingAxisMode
@@ -23,9 +19,6 @@ export type FinTsAdvancedState = {
 
 export function initialFinTsAdvancedState(): FinTsAdvancedState {
   return {
-    useBarSpec: false,
-    barUnit: 'DAYS',
-    barStep: 1,
     marketDataProvider: 'auto',
     featureMode: 'full',
     tradingAxisMode: 'observed',
@@ -56,13 +49,5 @@ export function applyFinTsAdvanced(
     if (Number.isFinite(n) && n >= 1) fin_ts.require_history_bars = n
   } else {
     fin_ts.require_history_bars = undefined
-  }
-  if (a.useBarSpec) {
-    fin_ts.bar_spec = {
-      unit: a.barUnit,
-      step: Math.max(1, Math.floor(a.barStep)),
-    }
-  } else {
-    fin_ts.bar_spec = undefined
   }
 }

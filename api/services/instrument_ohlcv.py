@@ -13,7 +13,6 @@ from api.schemas.models import (
 )
 from shunya.data.market_data.constants import stored_bar_feed
 from shunya.data.ohlcv_multindex import flatten_ohlcv_for_symbol
-from shunya.data.timeframes import BarSpec, BarUnit
 from shunya.data.timescale.alpaca_ingest import SIP_HISTORY_START
 from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
 from shunya.data.timescale.ohlcv_window import period_to_utc_bounds
@@ -81,7 +80,7 @@ def resolve_instrument_ohlcv_sync(symbol: str, interval: str, period: str) -> In
 
     feed = stored_bar_feed()
     panel = TimescaleAlpacaProvider(dsn=resolve_database_url(), feed=feed).download(
-        [symbol], start, end_exclusive, bar_spec=BarSpec(BarUnit.DAYS, 1)
+        [symbol], start, end_exclusive
     )
     flat = flatten_ohlcv_for_symbol(panel, symbol)
     if flat is not None and not flat.empty:

@@ -23,7 +23,6 @@ class StaticMarketDataProvider:
         start,
         end,
         *,
-        bar_spec=None,
         bar_index_policy=None,
     ) -> pd.DataFrame:
         return self._frame.copy()
@@ -41,7 +40,6 @@ class StaticFundamentalDataProvider:
         *,
         fields=None,
         quarterly=True,
-        bar_spec=None,
     ) -> pd.DataFrame:
         if fields is None:
             return self._frame.copy()

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from shunya.data.timeframes import BarSpec
-
 
 @dataclass(frozen=True)
 class MarketDataRouteContext:
@@ -17,6 +15,5 @@ class MarketDataRouteContext:
     """
 
     symbols: tuple[str, ...]
-    bar_spec: BarSpec
     dataset: str = "ohlcv"
     demo_relaxed: bool = False

@@ -16,7 +16,6 @@ from ..companyfacts_derive import (
     derive_ratio_columns,
 )
 from ..fundamentals import validate_fundamental_fields
-from ..timeframes import BarSpec, default_bar_spec
 from .dbutil import get_database_url
 
 # Intermediate columns needed to derive ratios / FCF but not always in FUNDAMENTAL_FIELDS.
@@ -88,11 +87,9 @@ class SecCompanyfactsFundamentalProvider:
         *,
         fields: Optional[Sequence[str]] = None,
         quarterly: bool = True,
-        bar_spec: Optional[BarSpec] = None,
     ) -> pd.DataFrame:
         """Load, derive quarters, and return a visibility-dated fundamental panel."""
         _ = quarterly  # annual attach uses same filed visibility; FY rows feed Q4 derivation
-        _ = bar_spec if bar_spec is not None else default_bar_spec()
         specs = validate_fundamental_fields(fields)
         want = [s.column for s in specs]
         if not ticker_list:

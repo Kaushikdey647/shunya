@@ -1,4 +1,4 @@
-"""Annualization helpers for bar-spec risk stats."""
+"""Annualized risk stats from daily close series."""
 from __future__ import annotations
 
 import math
@@ -6,25 +6,6 @@ from typing import Optional
 
 import numpy as np
 import pandas as pd
-
-from shunya.data.timeframes import BarSpec
-
-
-def periods_per_year_from_bar_spec(bar: BarSpec) -> float:
-    """Return trading-year periods per bar for the bar unit and step."""
-    if bar.unit.name == "SECONDS":
-        return (252.0 * 6.5 * 60.0 * 60.0) / max(1.0, float(bar.step))
-    if bar.unit.name == "MINUTES":
-        return (252.0 * 6.5 * 60.0) / max(1.0, float(bar.step))
-    if bar.unit.name == "HOURS":
-        return (252.0 * 6.5) / max(1.0, float(bar.step))
-    if bar.unit.name == "DAYS":
-        return 252.0 / max(1.0, float(bar.step))
-    if bar.unit.name == "WEEKS":
-        return 52.0 / max(1.0, float(bar.step))
-    if bar.unit.name == "MONTHS":
-        return 12.0 / max(1.0, float(bar.step))
-    return 1.0 / max(1.0, float(bar.step))
 
 
 def per_bar_return_stats_with_ppy(

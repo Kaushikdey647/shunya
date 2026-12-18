@@ -324,27 +324,8 @@ export function formatChartAxisCompact(v: number): string {
   return v.toPrecision(2)
 }
 
-/** Approximate periods per year from FinBT metrics (matches server logic). */
-export function periodsPerYearFromMetrics(metrics: Record<string, unknown>): number {
-  const unit = String(metrics.bar_unit ?? 'DAYS').toUpperCase()
-  const step = Math.max(1, Number(metrics.bar_step) || 1)
-  switch (unit) {
-    case 'SECONDS':
-      return (252 * 6.5 * 60 * 60) / step
-    case 'MINUTES':
-      return (252 * 6.5 * 60) / step
-    case 'HOURS':
-      return (252 * 6.5) / step
-    case 'DAYS':
-      return 252 / step
-    case 'WEEKS':
-      return 52 / step
-    case 'MONTHS':
-      return 12 / step
-    default:
-      return 252 / step
-  }
-}
+/** Daily bars per year used to annualize Sharpe / volatility (matches server). */
+export const TRADING_DAYS_PER_YEAR = 252
 
 export function equityBarReturns(equityPts: EquityChartRow[]): number[] {
   const out: number[] = []

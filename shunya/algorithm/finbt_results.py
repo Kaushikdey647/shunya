@@ -7,14 +7,17 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from ..data.timeframes import BarSpec
 from .backtest_analytics import (
     build_turnover_pct_history,
     compute_ff_single_factor,
     compute_return_quantiles,
     compute_tearsheet_summary,
 )
-from .equity_metrics import cagr_pct_from_equity_df, win_rate_pct_from_equity_returns
+from .equity_metrics import (
+    TRADING_DAYS_PER_YEAR,
+    cagr_pct_from_equity_df,
+    win_rate_pct_from_equity_returns,
+)
 
 
 class FinBTResults:
@@ -26,7 +29,7 @@ class FinBTResults:
 
     By default every view is trimmed to start at the first rebalance bar (bars before it
     only carry warm-up cash). Pass ``include_pre_execution=True`` to keep them.
-    Sharpe and per-bar return labels assume ``bar_spec`` (daily bars ≈ trading-day figures).
+    Sharpe annualizes daily bars with :data:`~.equity_metrics.TRADING_DAYS_PER_YEAR`.
     """
 
     def __init__(
@@ -38,7 +41,6 @@ class FinBTResults:
         group_exposure_history: List[Tuple[pd.Timestamp, Dict[str, Dict[str, float]]]],
         exposure_history: List[Tuple[pd.Timestamp, float, float, float]],
         trade_events: List[Dict[str, Any]],
-        bar_spec: BarSpec,
         cash: float,
     ) -> None:
         self.raw_equity_curve = list(equity_curve)
@@ -47,7 +49,6 @@ class FinBTResults:
         self.raw_group_exposure_history = list(group_exposure_history)
         self.raw_exposure_history = list(exposure_history)
         self.raw_trade_events = list(trade_events)
-        self.bar_spec = bar_spec
         self.cash = float(cash)
         # FF factor fetch is not free; the views are immutable once built.
         self._cache: Dict[bool, Dict[str, Any]] = {}
@@ -122,22 +123,6 @@ class FinBTResults:
             plt.show()
         return fig
 
-    def _periods_per_year(self) -> float:
-        bar = self.bar_spec
-        if bar.unit.name == "SECONDS":
-            return (252.0 * 6.5 * 60.0 * 60.0) / max(1.0, float(bar.step))
-        if bar.unit.name == "MINUTES":
-            return (252.0 * 6.5 * 60.0) / max(1.0, float(bar.step))
-        if bar.unit.name == "HOURS":
-            return (252.0 * 6.5) / max(1.0, float(bar.step))
-        if bar.unit.name == "DAYS":
-            return 252.0 / max(1.0, float(bar.step))
-        if bar.unit.name == "WEEKS":
-            return 52.0 / max(1.0, float(bar.step))
-        if bar.unit.name == "MONTHS":
-            return 12.0 / max(1.0, float(bar.step))
-        return 1.0 / max(1.0, float(bar.step))
-
     def _build(self, *, include_pre_execution: bool) -> Dict[str, Any]:
         equity_full = pd.DataFrame(self.raw_equity_curve, columns=["Date", "Equity"]).set_index("Date")
         execution_start = self.execution_start
@@ -155,7 +140,6 @@ class FinBTResults:
         def _kept(dt: Any) -> bool:
             return not trim or pd.Timestamp(dt) >= execution_start
 
-        bar = self.bar_spec
         eq_ret = equity["Equity"].pct_change().dropna()
         start_val = float(equity["Equity"].iloc[0]) if len(equity) else self.cash
         end_val = float(equity["Equity"].iloc[-1]) if len(equity) else self.cash
@@ -172,7 +156,7 @@ class FinBTResults:
                     max_dd_len = run
             else:
                 run = 0
-        periods_per_year = self._periods_per_year()
+        periods_per_year = TRADING_DAYS_PER_YEAR
         if len(eq_ret) > 1 and float(eq_ret.std(ddof=1)) > 0:
             sharpe_trimmed = float(
                 np.sqrt(periods_per_year) * (eq_ret.mean() / eq_ret.std(ddof=1))
@@ -191,8 +175,8 @@ class FinBTResults:
             "win_rate_pct": win_rate_pct_from_equity_returns(eq_ret),
             "execution_start": str(execution_start) if execution_start is not None else None,
             "trimmed_pre_execution": trim,
-            "bar_unit": str(bar.unit),
-            "bar_step": int(bar.step),
+            "bar_unit": "DAYS",
+            "bar_step": 1,
         }
 
         turnover_df = pd.DataFrame(

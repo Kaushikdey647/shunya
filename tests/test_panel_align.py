@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from shunya.data.fints import PanelAlignReport, finTs
-from shunya.data.timeframes import BarSpec, BarUnit, default_bar_index_policy, default_bar_spec
+from shunya.data.timeframes import default_bar_index_policy
 
 from tests.conftest import make_stub_fints
 
@@ -52,43 +52,6 @@ def test_execution_lag_calendar_date():
     assert d1.normalize() == pd.Timestamp("2020-01-03").normalize()
 
 
-def test_align_universe_intraday_intersects_on_exact_timestamps():
-    t0 = pd.Timestamp("2020-01-02 09:30:00")
-    t1 = pd.Timestamp("2020-01-02 09:35:00")
-    rows = [
-        ("AAA", t0),
-        ("AAA", t1),
-        ("BBB", t0),
-        ("BBB", t1),
-    ]
-    idx = pd.MultiIndex.from_tuples(rows, names=["Ticker", "Date"])
-    df = pd.DataFrame(
-        {
-            "Open": [100.0] * len(idx),
-            "High": [101.0] * len(idx),
-            "Low": [99.0] * len(idx),
-            "Close": [100.0] * len(idx),
-            "Volume": [1e6] * len(idx),
-        },
-        index=idx,
-    )
-    stub = object.__new__(finTs)
-    stub.start_date = "2020-01-02"
-    stub.end_date = "2020-01-02"
-    stub.session = None
-    stub.ticker_list = ["AAA", "BBB"]
-    stub.df = df
-    stub._aligned_calendar = None
-    stub.bar_spec = BarSpec(BarUnit.MINUTES, 5)
-    stub._bar_index_policy = default_bar_index_policy()
-    stub._trading_axis_mode = "observed"
-
-    rep = stub.align_universe(("Open", "High", "Low", "Close", "Volume"))
-    assert len(rep.calendar) == 2
-    assert rep.calendar[0] == t0
-    assert rep.calendar[1] == t1
-
-
 def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
     """``_aligned_calendar`` can be wider than a ticker's rows; reindex must fail."""
     import jax.numpy as jnp
@@ -124,7 +87,6 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
     stub.ticker_list = ["AAA", "BBB"]
     stub.df = df
     stub._aligned_calendar = pd.DatetimeIndex([d1, d2, d3])
-    stub.bar_spec = default_bar_spec()
     stub._bar_index_policy = default_bar_index_policy()
     stub._trading_axis_mode = "observed"
 

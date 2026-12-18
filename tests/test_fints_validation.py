@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from shunya.data.fints import finTs
-from shunya.data.timeframes import BarIndexPolicy, BarSpec, BarUnit
+from shunya.data.timeframes import BarIndexPolicy
 from shunya.data.validation import validate_core_ohlcv_coverage
 
 
@@ -15,8 +15,8 @@ class _StubOneTicker:
     def __init__(self, df: pd.DataFrame) -> None:
         self._df = df
 
-    def download(self, ticker_list, start, end, *, bar_spec=None, bar_index_policy=None):
-        del ticker_list, start, end, bar_spec, bar_index_policy
+    def download(self, ticker_list, start, end, *, bar_index_policy=None):
+        del ticker_list, start, end, bar_index_policy
         return self._df
 
 
@@ -24,8 +24,8 @@ class _StubMulti:
     def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
         self._frames = frames
 
-    def download(self, ticker_list, start, end, *, bar_spec=None, bar_index_policy=None):
-        del ticker_list, start, end, bar_spec, bar_index_policy
+    def download(self, ticker_list, start, end, *, bar_index_policy=None):
+        del ticker_list, start, end, bar_index_policy
         return pd.concat(self._frames, axis=1)
 
 
@@ -50,9 +50,6 @@ def test_validate_raises_on_missing_ticker_in_provider() -> None:
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=["AAPL", "MSFT"],
-            start="2024-01-01",
-            end="2024-01-10",
-            bar_spec=BarSpec(BarUnit.DAYS, 1),
             strict_provider_universe=True,
             strict_ohlcv=True,
             strict_empty=True,
@@ -75,16 +72,13 @@ def test_validate_raises_on_nan_close() -> None:
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=["AAPL"],
-            start="2024-01-01",
-            end="2024-01-10",
-            bar_spec=BarSpec(BarUnit.DAYS, 1),
             strict_provider_universe=True,
             strict_ohlcv=True,
             strict_empty=True,
         )
 
 
-def test_validate_intraday_accepts_ny_naive_within_requested_window() -> None:
+def test_validate_strict_grid_rejects_off_grid_timestamp() -> None:
     raw = pd.DataFrame(
         {
             "Open": [1.0],
@@ -95,92 +89,33 @@ def test_validate_intraday_accepts_ny_naive_within_requested_window() -> None:
         },
         index=pd.DatetimeIndex([pd.Timestamp("2024-01-02 09:30:00")]),
     )
-    validate_core_ohlcv_coverage(
-        raw,
-        ticker_list=["AAPL"],
-        start="2024-01-02",
-        end="2024-01-02",
-        bar_spec=BarSpec(BarUnit.MINUTES, 5),
-        strict_provider_universe=True,
-        strict_ohlcv=True,
-        strict_empty=True,
-        bar_index_policy=BarIndexPolicy(),
-    )
-
-
-def test_validate_intraday_rejects_when_bar_before_start_date_ny_window() -> None:
-    raw = pd.DataFrame(
-        {
-            "Open": [1.0],
-            "High": [1.0],
-            "Low": [1.0],
-            "Close": [1.0],
-            "Volume": [1.0],
-        },
-        index=pd.DatetimeIndex([pd.Timestamp("2024-01-01 09:30:00")]),
-    )
-    with pytest.raises(ValueError, match="provider_index_out_of_range"):
-        validate_core_ohlcv_coverage(
-            raw,
-            ticker_list=["AAPL"],
-            start="2024-01-02",
-            end="2024-01-02",
-            bar_spec=BarSpec(BarUnit.MINUTES, 5),
-            strict_provider_universe=True,
-            strict_ohlcv=True,
-            strict_empty=True,
-            bar_index_policy=BarIndexPolicy(),
-        )
-
-
-def test_validate_intraday_utc_policy_accepts_utc_wall_clock() -> None:
-    raw = pd.DataFrame(
-        {
-            "Open": [1.0],
-            "High": [1.0],
-            "Low": [1.0],
-            "Close": [1.0],
-            "Volume": [1.0],
-        },
-        index=pd.DatetimeIndex([pd.Timestamp("2024-01-02 14:30:00")]),
-    )
-    validate_core_ohlcv_coverage(
-        raw,
-        ticker_list=["AAPL"],
-        start="2024-01-02",
-        end="2024-01-02",
-        bar_spec=BarSpec(BarUnit.MINUTES, 5),
-        strict_provider_universe=True,
-        strict_ohlcv=True,
-        strict_empty=True,
-        bar_index_policy=BarIndexPolicy(timezone="UTC"),
-    )
-
-
-def test_validate_intraday_strict_grid_rejects_off_grid_timestamp() -> None:
-    raw = pd.DataFrame(
-        {
-            "Open": [1.0],
-            "High": [1.0],
-            "Low": [1.0],
-            "Close": [1.0],
-            "Volume": [1.0],
-        },
-        index=pd.DatetimeIndex([pd.Timestamp("2024-01-02 09:32:00")]),
-    )
     with pytest.raises(ValueError, match="strict_trading_grid"):
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=["AAPL"],
-            start="2024-01-02",
-            end="2024-01-02",
-            bar_spec=BarSpec(BarUnit.MINUTES, 5),
             strict_provider_universe=True,
             strict_ohlcv=True,
             strict_empty=True,
             bar_index_policy=BarIndexPolicy(),
             strict_trading_grid=True,
         )
+
+
+def test_validate_strict_grid_accepts_complete_daily_grid() -> None:
+    idx = pd.date_range("2024-01-02", periods=5, freq="B")
+    raw = pd.DataFrame(
+        {c: np.ones(len(idx)) for c in ("Open", "High", "Low", "Close", "Volume")},
+        index=idx,
+    )
+    validate_core_ohlcv_coverage(
+        raw,
+        ticker_list=["AAPL"],
+        strict_provider_universe=True,
+        strict_ohlcv=True,
+        strict_empty=True,
+        bar_index_policy=BarIndexPolicy(),
+        strict_trading_grid=True,
+    )
 
 
 def test_finTs_insufficient_history_full_features() -> None:

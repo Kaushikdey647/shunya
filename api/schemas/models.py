@@ -10,8 +10,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api.alpha_validation import validate_import_ref
 from shunya.schemas import (
-    BarSpecModel,
-    BarUnitLiteral,
     FeatureModeLiteral,
     FinBtConfig,
     FinStratConfig,

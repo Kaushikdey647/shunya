@@ -315,6 +315,5 @@ class FinBT:
             group_exposure_history=group_history,
             exposure_history=exposure_history,
             trade_events=trade_events,
-            bar_spec=self._ts.bar_spec,
             cash=self._cash,
         )

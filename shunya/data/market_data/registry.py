@@ -10,15 +10,14 @@ class UpstreamCapability:
     """One row in the capability matrix."""
 
     upstream_id: str
-    authoritative_intraday: bool
     requires_alpaca_keys: bool
 
 
 # Ordered matrix used for documentation and future UI; routing logic uses subsets.
 UPSTREAM_CAPABILITIES: tuple[UpstreamCapability, ...] = (
-    UpstreamCapability("alpaca_sip", authoritative_intraday=True, requires_alpaca_keys=True),
-    UpstreamCapability("alpaca_iex", authoritative_intraday=True, requires_alpaca_keys=True),
-    UpstreamCapability("alpaca_delayed_sip", authoritative_intraday=True, requires_alpaca_keys=True),
+    UpstreamCapability("alpaca_sip", requires_alpaca_keys=True),
+    UpstreamCapability("alpaca_iex", requires_alpaca_keys=True),
+    UpstreamCapability("alpaca_delayed_sip", requires_alpaca_keys=True),
 )
 
 

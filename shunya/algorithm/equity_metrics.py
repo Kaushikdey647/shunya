@@ -7,6 +7,9 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+# Daily bars per year used to annualize Sharpe / volatility.
+TRADING_DAYS_PER_YEAR = 252.0
+
 
 def cagr_pct_from_equity_df(equity: pd.DataFrame) -> Optional[float]:
     """

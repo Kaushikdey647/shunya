@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider
-from shunya.data.timeframes import BarSpec, BarUnit
 
 
 @dataclass

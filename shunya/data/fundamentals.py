@@ -13,7 +13,6 @@ from typing import Dict, Literal, Optional, Protocol, Sequence, runtime_checkabl
 
 import pandas as pd
 
-from .timeframes import BarSpec
 
 FundamentalSource = Literal[
     "income_statement",
@@ -188,7 +187,6 @@ class FundamentalDataProvider(Protocol):
         *,
         fields: Optional[Sequence[str]] = None,
         quarterly: bool = True,
-        bar_spec: Optional[BarSpec] = None,
     ) -> pd.DataFrame:
         """Implementations return a ``('Ticker', 'Date')`` visibility-dated fundamentals frame."""
         ...

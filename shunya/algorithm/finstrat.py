@@ -14,7 +14,6 @@ import pandas as pd
 
 from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode
 from ..data.fints import ContextOhlcvTensorBundle, finTs
-from ..data.timeframes import normalize_bar_timestamp
 from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 
@@ -392,7 +391,7 @@ class FinStrat:
             return gaps
         last: Optional[pd.Timestamp] = None
         for t in np.flatnonzero(rebalance):
-            ts = normalize_bar_timestamp(cal[t], self._ts.bar_spec)
+            ts = pd.Timestamp(cal[t]).normalize()
             if last is not None:
                 bars, _ = self._ts.trading_distance(last, ts, mode="canonical")
                 gaps[t] = max(1, int(abs(bars)))

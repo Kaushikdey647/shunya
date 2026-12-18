@@ -19,14 +19,9 @@ from .fundamentals import (
 )
 from .timeframes import (
     BarIndexPolicy,
-    BarSpec,
-    BarUnit,
     build_trading_calendar,
-    bar_spec_is_intraday,
+    US_EQUITIES_SESSION_SECONDS,
     default_bar_index_policy,
-    default_bar_spec,
-    normalize_bar_timestamp,
-    require_algorithm_bar_spec,
     trading_time_distance,
 )
 from .validation import bounds_for_validation, validate_core_ohlcv_coverage
@@ -37,37 +32,6 @@ TradingAxisMode = Literal["observed", "canonical"]
 
 # Longest warm-up among default indicators in :meth:`finTs._add_features_full` (SMA_200).
 _FULL_FEATURE_MIN_BARS = 200
-
-def _series_for_plot_break_calendar_gaps(
-    s: pd.Series,
-    *,
-    gap_threshold: pd.Timedelta,
-) -> pd.Series:
-    """
-    Insert NaN points where consecutive index gaps exceed ``gap_threshold`` so line
-    plots do not draw straight segments across missing sessions (e.g. overnight).
-    """
-    s = s.sort_index()
-    if len(s) < 2:
-        return s
-    idx_list: List[pd.Timestamp] = []
-    val_list: List[float] = []
-    prev_ts: Optional[pd.Timestamp] = None
-    for ts, val in s.items():
-        ts = pd.Timestamp(ts)
-        if prev_ts is not None and (ts - prev_ts) > gap_threshold:
-            idx_list.append(prev_ts + (ts - prev_ts) / 2)
-            val_list.append(float("nan"))
-        idx_list.append(ts)
-        v = float(val) if pd.notna(val) else float("nan")
-        val_list.append(v)
-        prev_ts = ts
-    out = pd.Series(
-        val_list,
-        index=pd.DatetimeIndex(idx_list, name=getattr(s.index, "name", None)),
-    )
-    return out.sort_index()
-
 
 _OHLCV_EXCLUDE_CORR = frozenset({"Open", "High", "Low", "Close", "Adj Close", "Volume"})
 _CLASSIFICATION_COLUMNS = ("Sector", "Industry")
@@ -163,27 +127,25 @@ class finTs:
     Load OHLCV from a required :class:`~shunya.data.providers.MarketDataProvider`
     (:class:`~shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider` for backtests) and attach technical / stationary features.
 
-    ``bar_spec`` sets bar cadence for the provider (default: one trading day per bar); see
-    :class:`~shunya.data.timeframes.BarSpec`.
+    Bars are daily (one per trading session).
 
     **Gaps:** an all-NaN row for a symbol on a session is a gap (halt, pre-listing, delisting),
     kept as NaN so every calendar date survives. **Strict loading (defaults on):**
     ``strict_provider_universe`` fails if any requested ticker is missing from the provider
-    frame; ``strict_ohlcv`` fails on partially non-finite or invalid OHLCV rows (not on gap rows)
-    or index outside ``[start_date, end_date]``; ``strict_empty`` fails on an empty
+    frame; ``strict_ohlcv`` fails on partially non-finite or invalid OHLCV rows (not on gap rows);
+    ``strict_empty`` fails on an empty
     download when symbols were requested. See :func:`~shunya.data.validation.validate_core_ohlcv_coverage`.
 
     **Features:** ``feature_mode='full'`` adds rolling indicators (needs **≥200** bars
     per series for ``SMA_200`` unless ``require_history_bars`` is set lower). Use
-    ``feature_mode='ohlcv_only'`` for OHLCV + VWAP only (e.g. short intraday samples).
+    ``feature_mode='ohlcv_only'`` for OHLCV + VWAP only (e.g. short samples).
 
     Raw ``Open``, ``High``, ``Low``, ``Close``, and ``Volume`` are kept on the frame and
     are the first columns in :obj:`shunya.utils.indicators.STRATEGY_FEATURES` / ``IX_LIVE``
     for :class:`shunya.algorithm.finstrat.FinStrat` panels.
 
-    The panel index level named ``Date`` holds the **bar timestamp** (midnight for daily-like
-    bars in ``bar_index_policy.timezone``, or that zone's wall clock for intraday after
-    provider normalization).
+    The panel index level named ``Date`` holds the **session label** (midnight in
+    ``bar_index_policy.timezone``).
 
     ``bar_index_policy`` defaults to NY session clock with a naive index; pass
     ``BarIndexPolicy(timezone="UTC")`` (and optionally ``daily_anchor="utc"`` for dailies)
@@ -203,7 +165,6 @@ class finTs:
         fundamental_quarterly: bool = True,
         attach_fundamentals_annual: bool = False,
         fundamental_annual_fields: Optional[Sequence[str]] = None,
-        bar_spec: Optional[BarSpec] = None,
         bar_index_policy: Optional[BarIndexPolicy] = None,
         *,
         strict_provider_universe: bool = True,
@@ -221,9 +182,6 @@ class finTs:
         else:
             self.ticker_list = list(ticker_list)
 
-        self.bar_spec: BarSpec = require_algorithm_bar_spec(
-            bar_spec if bar_spec is not None else default_bar_spec()
-        )
         self._bar_index_policy: BarIndexPolicy = (
             bar_index_policy
             if bar_index_policy is not None
@@ -254,16 +212,12 @@ class finTs:
             self.ticker_list,
             self.start_date,
             self.end_date,
-            bar_spec=self.bar_spec,
             bar_index_policy=self._bar_index_policy,
         )
         self._validate_provider_output(raw)
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=self.ticker_list,
-            start=self.start_date,
-            end=self.end_date,
-            bar_spec=self.bar_spec,
             strict_provider_universe=self._strict_provider_universe,
             strict_ohlcv=self._strict_ohlcv,
             strict_empty=self._strict_empty,
@@ -513,7 +467,6 @@ class finTs:
             self.end_date,
             fields=requested,
             quarterly=quarterly,
-            bar_spec=self.bar_spec,
         )
         if not isinstance(periodic, pd.DataFrame):
             raise TypeError(
@@ -544,8 +497,7 @@ class finTs:
         self, *, mode: Optional[TradingAxisMode] = None
     ) -> pd.DatetimeIndex:
         """
-        Ordered bar timestamps for the panel (calendar days for daily-like bars,
-        full clock time for intraday :attr:`bar_spec`).
+        Ordered session labels for the panel.
 
         After :meth:`align_universe`, returns the intersection calendar shared by all
         tickers. Before alignment, returns the sorted **union** of bar timestamps
@@ -559,26 +511,14 @@ class finTs:
             return build_trading_calendar(
                 self.start_date,
                 self.end_date,
-                self.bar_spec,
                 policy=self._bar_index_policy,
             )
         if self._aligned_calendar is not None:
             return self._aligned_calendar
         df = self.df
-        intraday = bar_spec_is_intraday(self.bar_spec)
-        if not isinstance(df.index, pd.MultiIndex):
-            raw = pd.DatetimeIndex(pd.to_datetime(df.index))
-            if intraday:
-                d = raw.unique()
-            else:
-                d = raw.normalize().unique()
-            return pd.DatetimeIndex(d).sort_values()
-        raw = pd.DatetimeIndex(pd.to_datetime(df.index.get_level_values("Date")))
-        if intraday:
-            dates = raw.unique()
-        else:
-            dates = raw.normalize().unique()
-        return pd.DatetimeIndex(dates).sort_values()
+        level = df.index.get_level_values("Date") if isinstance(df.index, pd.MultiIndex) else df.index
+        raw = pd.DatetimeIndex(pd.to_datetime(level))
+        return pd.DatetimeIndex(raw.normalize().unique()).sort_values()
 
     def _invalidate_context_ohlcv_tensor_cache(self) -> None:
         setattr(self, "_context_ohlcv_tensor_cache", None)
@@ -648,25 +588,6 @@ class finTs:
         self._context_ohlcv_tensor_cache = bundle
         return bundle
 
-    def trading_session_key(self, ts: Union[str, pd.Timestamp]) -> pd.Timestamp:
-        """
-        Calendar anchor for intraday **session** grouping in :attr:`_bar_index_policy` timezone
-        (midnight of the bar's local trading date).
-
-        Used to forbid ``signal_delay`` lookback across overnight gaps when
-        ``intraday_session_isolated_lag`` is enabled on :class:`~shunya.algorithm.finstrat.FinStrat`.
-        """
-        t = pd.Timestamp(ts)
-        pol = self._bar_index_policy
-        if t.tzinfo is None:
-            loc = t.tz_localize(pol.timezone)
-        else:
-            loc = t.tz_convert(pol.timezone)
-        day0 = loc.normalize()
-        if pol.naive:
-            return pd.Timestamp(day0.tz_localize(None))
-        return pd.Timestamp(day0)
-
     def trading_distance(
         self,
         start: Union[str, pd.Timestamp],
@@ -681,9 +602,7 @@ class finTs:
         ``mode='observed'`` measures distance on the panel's observed calendar.
         """
         if mode == "canonical":
-            return trading_time_distance(
-                start, end, self.bar_spec, policy=self._bar_index_policy
-            )
+            return trading_time_distance(start, end, policy=self._bar_index_policy)
         if mode != "observed":
             raise ValueError(f"mode must be 'observed' or 'canonical', got {mode!r}")
         t0 = pd.Timestamp(start)
@@ -700,19 +619,7 @@ class finTs:
         if p1 >= len(cal) or cal[p1] != t1:
             raise ValueError(f"end timestamp {t1!s} is not on observed trading calendar")
         bars = (p1 - p0) * sign
-        if bar_spec_is_intraday(self.bar_spec):
-            if self.bar_spec.unit == BarUnit.SECONDS:
-                step_seconds = float(self.bar_spec.step)
-            elif self.bar_spec.unit == BarUnit.MINUTES:
-                step_seconds = float(self.bar_spec.step * 60)
-            elif self.bar_spec.unit == BarUnit.HOURS:
-                step_seconds = float(self.bar_spec.step * 3600)
-            else:
-                step_seconds = 0.0
-            seconds = abs(p1 - p0) * step_seconds
-        else:
-            seconds = abs(p1 - p0) * (6.5 * 60.0 * 60.0)
-        return bars, float(sign * seconds)
+        return bars, float(bars) * US_EQUITIES_SESSION_SECONDS
 
     def align_universe(
         self,
@@ -745,12 +652,9 @@ class finTs:
         if missing_cols:
             raise KeyError(f"required_columns missing from dataframe: {missing_cols}")
 
-        intraday = bar_spec_is_intraday(self.bar_spec)
         raw_start = pd.Timestamp(start) if start is not None else pd.Timestamp(self.start_date)
         raw_end = pd.Timestamp(end) if end is not None else pd.Timestamp(self.end_date)
-        t0, t1_incl, t1_open = bounds_for_validation(
-            raw_start, raw_end, self.bar_spec, self._bar_index_policy
-        )
+        t0, t1 = bounds_for_validation(raw_start, raw_end, self._bar_index_policy)
 
         level_tickers = df.index.get_level_values(0).unique().tolist()
         ticker_candidates = [t for t in self.ticker_list if t in level_tickers]
@@ -761,20 +665,13 @@ class finTs:
                 raise KeyError(f"reference_ticker {reference_ticker!r} not in panel index")
             ref_sub = df.xs(reference_ticker, level="Ticker").sort_index()
             ref_idx = pd.DatetimeIndex(pd.to_datetime(ref_sub.index))
-            if intraday:
-                common_set = set(ref_idx[(ref_idx >= t0) & (ref_idx < t1_open)])
-            else:
-                common_set = set(ref_idx[(ref_idx >= t0) & (ref_idx <= t1_incl)])
+            common_set = set(ref_idx[(ref_idx >= t0) & (ref_idx <= t1)])
 
         date_sets: List[set] = []
         for t in ticker_candidates:
             sub = df.xs(t, level="Ticker").sort_index()
             idx = pd.DatetimeIndex(pd.to_datetime(sub.index))
-            if intraday:
-                mask = (idx >= t0) & (idx < t1_open)
-            else:
-                mask = (idx >= t0) & (idx <= t1_incl)
-            part = set(idx[mask])
+            part = set(idx[(idx >= t0) & (idx <= t1)])
             if common_set is not None:
                 part &= common_set
             date_sets.append(part)
@@ -862,24 +759,18 @@ class finTs:
         execution_date: Union[str, pd.Timestamp],
         *,
         lag: int,
-        forbid_cross_session: bool = False,
         calendar_mode: Optional[TradingAxisMode] = None,
     ) -> pd.Timestamp:
         """
         Map execution **bar time** to the signal bar ``lag`` steps earlier on
         :meth:`get_trading_calendar`.
 
-        ``lag`` counts **bars** on the panel calendar (for daily data, that is
-        prior trading days; for intraday, prior bars of the same :attr:`bar_spec`).
+        ``lag`` counts **bars** (prior trading sessions) on the panel calendar.
         ``lag == 1`` means use the prior bar's features for this execution bar.
-
-        When ``forbid_cross_session`` is True and :attr:`bar_spec` is intraday,
-        ``lag > 0`` requires the signal bar to share the same :meth:`trading_session_key`
-        as the execution bar (so the first bar of a session cannot use the prior session's last bar).
         """
         if lag < 0:
             raise ValueError("lag must be non-negative")
-        dt = normalize_bar_timestamp(execution_date, self.bar_spec)
+        dt = pd.Timestamp(execution_date).normalize()
         cal = self.get_trading_calendar(mode=calendar_mode).sort_values()
         if lag == 0:
             pos = int(cal.searchsorted(dt, side="left"))
@@ -894,29 +785,19 @@ class finTs:
             raise ValueError(
                 f"lag={lag} would read before calendar start {cal[0]} for execution {dt}"
             )
-        sig_ts = pd.Timestamp(cal[sig_pos])
-        if forbid_cross_session and bar_spec_is_intraday(self.bar_spec) and lag > 0:
-            if self.trading_session_key(sig_ts) != self.trading_session_key(dt):
-                raise ValueError(
-                    "cross_session_signal_lag: signal bar "
-                    f"{sig_ts!s} and execution bar {dt!s} fall on different trading_session_key; "
-                    "use FinStrat(signal_delay=0) for the session open, or disable intraday_session_isolated_lag."
-                )
-        return sig_ts
+        return pd.Timestamp(cal[sig_pos])
 
     def execution_lag_bars(
         self,
         execution_date: Union[str, pd.Timestamp],
         *,
         lag: int,
-        forbid_cross_session: bool = False,
         calendar_mode: Optional[TradingAxisMode] = None,
     ) -> pd.Timestamp:
         """Alias of :meth:`execution_lag_calendar_date` (bar-based lag)."""
         return self.execution_lag_calendar_date(
             execution_date,
             lag=lag,
-            forbid_cross_session=forbid_cross_session,
             calendar_mode=calendar_mode,
         )
 
@@ -933,14 +814,10 @@ class finTs:
         df = self.df
         warnings: List[str] = []
 
-        intraday = bar_spec_is_intraday(self.bar_spec)
         if isinstance(df.index, pd.MultiIndex):
             duplicate_rows = int(df.index.duplicated().sum())
             raw_dates = pd.DatetimeIndex(pd.to_datetime(df.index.get_level_values("Date")))
-            if intraday:
-                uniq_dates = pd.DatetimeIndex(raw_dates.unique())
-            else:
-                uniq_dates = pd.DatetimeIndex(raw_dates.normalize().unique())
+            uniq_dates = pd.DatetimeIndex(raw_dates.normalize().unique())
             uniq_tickers = list(df.index.get_level_values("Ticker").unique())
             expected = len(uniq_tickers) * len(uniq_dates)
             missing_ticker_dates = max(expected - int(len(df.index)), 0)
@@ -1081,19 +958,10 @@ class finTs:
         figsize: Tuple[float, float] = (12, 6),
         show: bool = True,
         legend: bool = False,
-        break_calendar_gaps: bool = True,
-        max_bar_gap: Optional[pd.Timedelta] = None,
-        concat_intraday_sessions: bool = False,
         ax: Optional[plt.Axes] = None,
     ) -> Tuple[plt.Figure, plt.Axes]:
         """
         Plot each ticker's Close / first Close on shared axes.
-
-        For intraday panels, ``break_calendar_gaps`` inserts NaN across long index gaps
-        (default: >1 hour) so lines do not connect overnight or through long halts.
-        When ``concat_intraday_sessions`` is True (intraday MultiIndex only), the x-axis
-        is a contiguous bar index across all sessions; light vertical lines mark session
-        boundaries (see :meth:`trading_session_key`). Gap-breaking is disabled in that mode.
 
         Set ``legend=True`` to show per-ticker labels (many names clutter small figures).
         Pass ``ax`` to draw into an existing axes (e.g. subplot); ``figsize`` is ignored then.
@@ -1102,60 +970,12 @@ class finTs:
         if "Close" not in self.df.columns:
             raise KeyError("Column 'Close' is required.")
 
-        intraday = bar_spec_is_intraday(self.bar_spec)
-        use_concat = bool(concat_intraday_sessions) and intraday and isinstance(
-            self.df.index, pd.MultiIndex
-        )
-
-        gap_thr: Optional[pd.Timedelta] = None
-        if (
-            break_calendar_gaps
-            and intraday
-            and not use_concat
-        ):
-            gap_thr = max_bar_gap or pd.Timedelta(hours=1)
-
         if ax is None:
             fig, ax = plt.subplots(figsize=figsize)
         else:
             fig = ax.figure
 
-        if use_concat:
-            cal = self.get_trading_calendar().sort_values()
-            if len(cal) == 0:
-                raise ValueError("Empty trading calendar for concat_intraday_sessions plot.")
-            xcoord = np.arange(len(cal), dtype=float)
-            boundary_idx = [
-                i
-                for i in range(1, len(cal))
-                if self.trading_session_key(cal[i]) != self.trading_session_key(cal[i - 1])
-            ]
-            for bi in boundary_idx:
-                ax.axvline(bi - 0.5, color="0.75", linewidth=0.8, linestyle=":", zorder=0)
-            level_tickers = self.df.index.get_level_values(0).unique()
-            for ticker in level_tickers:
-                sub = self.df.xs(ticker, level=0, drop_level=True)
-                if sub.empty:
-                    continue
-                close = sub["Close"].sort_index().reindex(cal)
-                first = close.dropna().iloc[0] if close.notna().any() else np.nan
-                if not np.isfinite(float(first)) or float(first) == 0.0:
-                    continue
-                y = (close / float(first)).to_numpy(dtype=float)
-                ax.plot(
-                    xcoord,
-                    y,
-                    label=str(ticker) if legend else None,
-                )
-            ax.set_xlabel("Bar index (sessions concatenated)")
-            tick_pos = [0] + boundary_idx + ([len(cal) - 1] if len(cal) else [])
-            tick_pos = sorted(set(int(p) for p in tick_pos if 0 <= p < len(cal)))
-            if len(tick_pos) > 12:
-                step = max(1, len(tick_pos) // 12)
-                tick_pos = tick_pos[::step]
-            ax.set_xticks(tick_pos)
-            ax.set_xticklabels([str(cal[i]) for i in tick_pos], rotation=45, ha="right")
-        elif isinstance(self.df.index, pd.MultiIndex):
+        if isinstance(self.df.index, pd.MultiIndex):
             level_tickers = self.df.index.get_level_values(0).unique()
             for ticker in level_tickers:
                 sub = self.df.xs(ticker, level=0, drop_level=True)
@@ -1166,8 +986,6 @@ class finTs:
                 if not np.isfinite(float(denom)) or float(denom) == 0.0:
                     continue
                 norm = close / float(denom)
-                if gap_thr is not None:
-                    norm = _series_for_plot_break_calendar_gaps(norm, gap_threshold=gap_thr)
                 norm.plot(ax=ax, label=str(ticker) if legend else None, legend=False)
         else:
             label = self.ticker_list[0] if len(self.ticker_list) == 1 else "Close"
@@ -1176,8 +994,6 @@ class finTs:
             if not np.isfinite(float(denom)) or float(denom) == 0.0:
                 raise ValueError("First Close is missing or zero; cannot normalize.")
             norm = close / float(denom)
-            if gap_thr is not None:
-                norm = _series_for_plot_break_calendar_gaps(norm, gap_threshold=gap_thr)
             norm.plot(ax=ax, label=label if legend else None, legend=False)
 
         ax.set_title(title, pad=12)

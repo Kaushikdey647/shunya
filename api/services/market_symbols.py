@@ -9,7 +9,7 @@ SYMBOL_RE = re.compile(r"^[A-Z0-9^.\-]{1,32}$")
 
 def normalize_market_symbol(raw: str) -> str:
     """
-    Uppercase/strip Yahoo-style symbols (equities, indexes like ``^VIX``).
+    Uppercase/strip ticker symbols (equities, indexes like ``^VIX``).
 
     Raises:
         ValueError: If the string does not match the allowed pattern.

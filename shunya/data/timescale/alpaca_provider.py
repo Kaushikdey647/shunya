@@ -18,11 +18,7 @@ import pandas as pd
 from ..adjustments import AdjustmentEvent, AdjustmentMode, adjust_bars
 from ..timeframes import (
     BarIndexPolicy,
-    BarSpec,
-    BarUnit,
-    bar_spec_is_intraday,
     default_bar_index_policy,
-    default_bar_spec,
     normalize_history_index,
 )
 from ..market_data.constants import stored_bar_feed
@@ -130,7 +126,6 @@ class TimescaleAlpacaProvider:
         start: Union[str, pd.Timestamp],
         end: Union[str, pd.Timestamp],
         *,
-        bar_spec: Optional[BarSpec] = None,
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:
         """Adjusted daily panel on the Alpaca calendar; NaN rows mark symbol-sessions without a bar."""
@@ -139,9 +134,6 @@ class TimescaleAlpacaProvider:
         except ModuleNotFoundError as exc:
             raise ImportError("Install the timescale extra: pip install 'shunya-py[timescale]'") from exc
 
-        spec = bar_spec if bar_spec is not None else default_bar_spec()
-        if bar_spec_is_intraday(spec) or spec != BarSpec(BarUnit.DAYS, 1):
-            raise ValueError("TimescaleAlpacaProvider serves daily bars only (BarSpec(DAYS, 1)).")
         policy = bar_index_policy if bar_index_policy is not None else default_bar_index_policy()
         if not ticker_list:
             return pd.DataFrame()
@@ -166,4 +158,4 @@ class TimescaleAlpacaProvider:
         if out.empty:
             return out
         out.index.name = "Date"
-        return normalize_history_index(out, spec, policy=policy)
+        return normalize_history_index(out, policy=policy)

@@ -33,7 +33,6 @@ export function defaultFinTsRequest(
 ): FinTsRequest {
   return {
     ...partial,
-    bar_spec: undefined,
     market_data_provider: 'auto',
     attach_fundamentals: false,
     feature_mode: 'full',

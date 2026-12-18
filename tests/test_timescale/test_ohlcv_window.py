@@ -5,19 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from shunya.data.timeframes import BarUnit
-from shunya.data.timescale.ohlcv_window import period_to_utc_bounds, interval_key_to_bar_spec
-
-
-def test_interval_key_to_bar_spec() -> None:
-    assert interval_key_to_bar_spec("1d").unit == BarUnit.DAYS
-    assert interval_key_to_bar_spec("60m").step == 60
-    assert interval_key_to_bar_spec("1h").unit == BarUnit.HOURS
-
-
-def test_interval_key_unknown() -> None:
-    with pytest.raises(ValueError, match="unsupported"):
-        interval_key_to_bar_spec("2h")
+from shunya.data.timescale.ohlcv_window import period_to_utc_bounds
 
 
 def test_period_to_utc_bounds_ytd_anchor() -> None:
