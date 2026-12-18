@@ -22,7 +22,7 @@ Request and response schemas are in the running server's OpenAPI: `/docs` (Swagg
 
 | Route | Purpose |
 |-------|---------|
-| `POST /alphas` | Create an alpha: inline `source_code` or an allow-listed module `import_ref`, plus stored `finstrat_config`. |
+| `POST /alphas` | Create an alpha: inline `source_code` (required) plus stored `finstrat_config`. |
 | `GET /alphas` | List alphas. |
 | `GET /alphas/{alpha_id}` | One alpha. |
 | `PATCH /alphas/{alpha_id}` | Update fields. |

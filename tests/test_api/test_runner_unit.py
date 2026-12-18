@@ -34,7 +34,7 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
     mock_engine.run_backtest.return_value = fake_out
 
     monkeypatch.setattr("api.runner.build_fin_ts", MagicMock(return_value=MagicMock()))
-    monkeypatch.setattr("api.runner.resolve_alpha_for_backtest", lambda *_a, **_k: (lambda ctx: 0.0))
+    monkeypatch.setattr("api.runner.resolve_alpha_from_source", lambda *_a, **_k: (lambda ctx: 0.0))
     monkeypatch.setattr("api.runner.FinStrat", MagicMock(return_value=MagicMock()))
     monkeypatch.setattr("api.runner._default_backtest_engine", mock_engine)
 
@@ -52,8 +52,7 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
     finstrat_stored: dict = {}
     serialized, summary = run_backtest_from_payload(
         payload,
-        "examples.alphas.sma_ratio_20:alpha",
-        None,
+        "def alpha(ctx):\n    return ctx.close\n",
         finstrat_stored,
     )
     assert summary["total_return_pct"] == serialized["metrics"]["total_return_pct"]
@@ -63,7 +62,6 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_run_backtest_from_payload_propagates_fin_ts_configuration_error(
     monkeypatch: pytest.MonkeyPatch,
-    example_alpha_module: str,
 ) -> None:
     def _boom(_req):
         raise FinTsConfigurationError("no timescale", status_code=503)
@@ -80,4 +78,4 @@ def test_run_backtest_from_payload_propagates_fin_ts_configuration_error(
         "finbt": {"cash": 100000.0},
     }
     with pytest.raises(FinTsConfigurationError, match="no timescale"):
-        run_backtest_from_payload(payload, example_alpha_module, None, {})
+        run_backtest_from_payload(payload, "def alpha(ctx):\n    return ctx.close\n", {})

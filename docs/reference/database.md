@@ -55,7 +55,7 @@ A fact becomes visible on the first session after `filed`; restatements (later `
 
 | Table | Key | Notable columns |
 |-------|-----|-----------------|
-| `api_alphas` | `id` uuid; `name` unique | `import_ref` or `source_code` (CHECK: at least one non-blank), `finstrat_config` jsonb, `default_universe_id` → `api_universes` (SET NULL). |
+| `api_alphas` | `id` uuid; `name` unique | `source_code` (NOT NULL, CHECK non-blank), `finstrat_config` jsonb, `default_universe_id` → `api_universes` (SET NULL). |
 | `api_backtest_jobs` | `id` uuid | `alpha_id` → `api_alphas` (RESTRICT), `status` (`queued`, `running`, `succeeded`, `failed`), `request_payload`, `result_payload`, `result_summary`, `execution_log` jsonb, `error_message`, `error_code`, timestamps. Indexes on (`alpha_id`, `created_at`) and (`status`, `created_at`). |
 | `api_universes` | `id` uuid; `name` unique | `description`. Seeded with an `SP100` row. |
 | `api_universe_members` | (`universe_id`, `symbol_id`) | `added_at`. |

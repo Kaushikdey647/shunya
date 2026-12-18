@@ -3,7 +3,7 @@
 | Term | Meaning |
 |------|---------|
 | **Alpha (finance)** | Cross-sectional score \(s_{i,t}\) used to rank or weight names; see [Alpha design](../concepts/alpha-design.md). |
-| **Alpha (product)** | A named strategy: Python body (`source_code` or allow-listed `import_ref`) plus FinStrat config, stored via `/alphas`. |
+| **Alpha (product)** | A named strategy: Python body (`source_code`) plus FinStrat config, stored via `/alphas`. |
 | **`AlphaContext` (`ctx`)** | What an alpha function receives: OHLCV fields, fundamentals (`ctx.fun.*`), features and operators. |
 | **`alpaca_bars_daily`** | Raw daily Alpaca bars per symbol, session and feed; adjusted at read time. |
 | **`api_runtime_config`** | Database overlay for runtime tunables; read by `GET /settings/app`, written by `PATCH /settings/app`. |

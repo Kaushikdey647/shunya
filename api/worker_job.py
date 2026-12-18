@@ -38,15 +38,12 @@ def execute_claimed_backtest_job(
     ar = alphas_repo.get_alpha_raw(alpha_id)
     if ar is None:
         return "Alpha not found.", str(ErrorCode.ALPHA_NOT_FOUND), None, None
-    ir = ar.get("import_ref")
-    sc = ar.get("source_code")
     finstrat = dict(ar["finstrat_config"])
 
     try:
         serialized, summary = run_backtest_from_payload(
             payload,
-            ir if ir is not None else None,
-            sc if sc is not None else None,
+            ar["source_code"],
             finstrat,
         )
         return None, None, serialized, summary

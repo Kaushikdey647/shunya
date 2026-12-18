@@ -196,8 +196,6 @@ def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
     raw = alphas_repo.get_alpha_raw(body.alpha_id)
     if raw is None:
         raise HTTPException(status_code=404, detail="alpha not found")
-    if not (raw.get("source_code") or "").strip():
-        raise HTTPException(status_code=422, detail="only inline-source alphas can be deployed (no import_ref)")
     if body.tickers:
         tickers = body.tickers
         bad = sorted(set(tickers) - set(_tradable(tickers)))

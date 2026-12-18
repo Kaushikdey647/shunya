@@ -8,7 +8,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from api.alpha_validation import validate_import_ref
 from shunya.enums import Feed, JobStatus
 from shunya.schemas import (
     FinBtConfig,
@@ -16,24 +15,24 @@ from shunya.schemas import (
     FinTsRequest,
 )
 
-_SOURCE_MAX = 524_288  # 512 KiB, aligned with api.inline_alpha
+_SOURCE_MAX = 524_288  # 512 KiB, aligned with shunya.algorithm.inline_alpha
+
+
+def _require_source(v: object) -> object:
+    if isinstance(v, str) and not v.strip():
+        raise ValueError("source_code must not be blank")
+    return v
 
 
 class AlphaCreate(BaseModel):
-    """POST body to persist a new alpha (import_ref and/or source_code required)."""
+    """POST body to persist a new alpha (``source_code`` defines ``alpha(ctx)``)."""
     name: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     description: Optional[str] = Field(default=None, max_length=2048)
-    import_ref: Optional[str] = Field(default=None, max_length=256)
-    source_code: Optional[str] = Field(default=None, max_length=_SOURCE_MAX)
+    source_code: str = Field(max_length=_SOURCE_MAX)
     finstrat_config: FinStratConfig = Field(default_factory=FinStratConfig)
     default_universe_id: Optional[str] = Field(default=None, max_length=64)
 
-    @field_validator("import_ref", "source_code", mode="before")
-    @classmethod
-    def _blank_to_none(cls, v: object) -> object:
-        if v is None or (isinstance(v, str) and not v.strip()):
-            return None
-        return v
+    _source = field_validator("source_code", mode="before")(_require_source)
 
     @field_validator("default_universe_id", mode="before")
     @classmethod
@@ -42,33 +41,16 @@ class AlphaCreate(BaseModel):
             return None
         return v
 
-    @model_validator(mode="after")
-    def _ref_or_source(self) -> Self:
-        if not (self.import_ref or self.source_code):
-            raise ValueError("Provide import_ref and/or non-empty source_code (at least one).")
-        if self.import_ref is not None:
-            try:
-                validate_import_ref(self.import_ref)
-            except ValueError as exc:
-                raise ValueError(str(exc)) from exc
-        return self
-
 
 class AlphaPatch(BaseModel):
     """PATCH body with optional fields for an existing alpha."""
     name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     description: Optional[str] = Field(default=None, max_length=2048)
-    import_ref: Optional[str] = Field(default=None, max_length=256)
     source_code: Optional[str] = Field(default=None, max_length=_SOURCE_MAX)
     finstrat_config: Optional[FinStratConfig] = None
     default_universe_id: Optional[str] = Field(default=None, max_length=64)
 
-    @field_validator("import_ref", "source_code", mode="before")
-    @classmethod
-    def _blank_to_none(cls, v: object) -> object:
-        if v is None or (isinstance(v, str) and not v.strip()):
-            return None
-        return v
+    _source = field_validator("source_code", mode="before")(_require_source)
 
     @field_validator("default_universe_id", mode="before")
     @classmethod
@@ -83,8 +65,7 @@ class AlphaOut(BaseModel):
     id: str
     name: str
     description: Optional[str]
-    import_ref: Optional[str]
-    source_code: Optional[str]
+    source_code: str
     finstrat_config: dict[str, Any]
     default_universe_id: Optional[str] = None
     created_at: datetime

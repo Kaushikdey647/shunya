@@ -257,7 +257,6 @@ export function StudioAlphaHub() {
                   </Table.Th>
                   <Table.Th>Name</Table.Th>
                   <Table.Th>ID</Table.Th>
-                  <Table.Th>Import ref</Table.Th>
                   <Table.Th>Updated</Table.Th>
                   <Table.Th w="6rem" />
                 </Table.Tr>
@@ -279,7 +278,6 @@ export function StudioAlphaHub() {
                       </Anchor>
                     </Table.Td>
                     <Table.Td ff="monospace">{a.id}</Table.Td>
-                    <Table.Td ff="monospace">{a.import_ref}</Table.Td>
                     <Table.Td>{new Date(a.updated_at).toLocaleString()}</Table.Td>
                     <Table.Td>
                       <Button
@@ -337,13 +335,12 @@ export function StudioAlphaCreate() {
     mutationFn: (values: CreateAlphaFormValues) => {
       if (code.trim() === '') {
         return Promise.reject(
-          new Error('Add non-empty alpha source code, or use an existing example from the list.'),
+          new Error('Add non-empty alpha source code.'),
         )
       }
       return createAlpha({
         name: values.name,
         description: values.description || undefined,
-        import_ref: null,
         source_code: wrapAlphaBody(code),
         finstrat_config: finstratDraft,
       })
@@ -799,15 +796,6 @@ function AlphaStudioWorkspaceInner({ alphaId }: { alphaId: string }) {
                           clearable
                           disabled={defaultUniverseMut.isPending}
                         />
-                        {alphaQ.data.import_ref && (
-                          <TextInput
-                            label="Module import (read-only; overridden when inline source is saved)"
-                            readOnly
-                            ff="monospace"
-                            value={alphaQ.data.import_ref}
-                            onChange={() => {}}
-                          />
-                        )}
                         {detailsForm.formState.errors.name && (
                           <Text size="sm" c="red">
                             {detailsForm.formState.errors.name.message}

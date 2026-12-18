@@ -27,8 +27,7 @@ _log = logging.getLogger(__name__)
 
 def _fake_backtest_result(
     _payload: dict[str, Any],
-    _imp: str | None,
-    _source: str | None,
+    _source: str,
     _finstrat: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     ser = {
@@ -74,12 +73,9 @@ async def _integration_worker_loop(stop: asyncio.Event) -> None:
             if ar is None:
                 await asyncio.to_thread(jobs_repo.mark_job_failed, job_id, "Alpha not found.")
                 continue
-            ir = ar.get("import_ref")
-            sc = ar.get("source_code")
             serialized, summary = _fake_backtest_result(
                 payload,
-                ir if ir is not None else None,
-                sc if sc is not None else None,
+                ar["source_code"],
                 dict(ar["finstrat_config"]),
             )
             await asyncio.to_thread(jobs_repo.mark_job_succeeded, job_id, serialized, summary)

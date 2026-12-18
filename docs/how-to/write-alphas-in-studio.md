@@ -11,8 +11,7 @@ Open **Studio** (`/studio`), then **New** (`/studio/new`). An alpha record has:
 | Field | Meaning |
 |-------|---------|
 | `name` | unique |
-| `source_code` | inline alpha body, edited in Studio. Takes precedence over `import_ref` when non-empty |
-| `import_ref` | legacy alternative to inline code; must match `examples.alphas.<module>:alpha`. The repo no longer ships `examples/`, so use `source_code` |
+| `source_code` | inline alpha body, edited in Studio (required) |
 | `finstrat_config` | FinStrat JSON (decay, truncation, neutralization, …); see [Strategy and backtest](../concepts/strategy-and-backtest.md) |
 | `default_universe_id` | optional saved universe used as a convenience when configuring runs |
 

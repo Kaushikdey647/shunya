@@ -8,7 +8,6 @@ from fastapi import APIRouter, BackgroundTasks, Query, status
 
 from api.alpha_assist import run_alpha_assist, run_alpha_backtest_review
 from api.alpha_lint import run_pyright_on_wrapped
-from api.alpha_validation import validate_import_ref
 from api.repositories import alphas as repo
 from api.repositories import universes as universes_repo
 from api.services.notify_background import schedule_notification
@@ -143,11 +142,6 @@ def get_alpha(alpha_id: str) -> AlphaOut:
 @router.patch("/{alpha_id}", response_model=AlphaOut)
 def patch_alpha(alpha_id: str, body: AlphaPatch, background_tasks: BackgroundTasks) -> AlphaOut:
     """Updates an alpha and schedules alpha.updated notification."""
-    if body.import_ref:
-        try:
-            validate_import_ref(body.import_ref)
-        except ValueError as exc:
-            raise ShunyaError(str(exc), code=ErrorCode.VALIDATION_ERROR, http_status=400) from exc
     data = body.model_dump(exclude_unset=True)
     if "default_universe_id" in data:
         _validate_default_universe_id(data.get("default_universe_id"))

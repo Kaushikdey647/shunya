@@ -54,9 +54,8 @@ export interface FinBtConfig {
 export interface AlphaCreate {
   name: string
   description?: string | null
-  /** When set, takes precedence at backtest time. Either this or `import_ref` (or both). */
-  source_code?: string | null
-  import_ref?: string | null
+  /** Module source defining `alpha(ctx)`. */
+  source_code: string
   finstrat_config: FinStratConfig
   /** Optional saved universe used as default for portfolio union / backtests. */
   default_universe_id?: string | null
@@ -65,7 +64,6 @@ export interface AlphaCreate {
 export interface AlphaPatch {
   name?: string | null
   description?: string | null
-  import_ref?: string | null
   source_code?: string | null
   finstrat_config?: FinStratConfig | null
   default_universe_id?: string | null
@@ -75,8 +73,7 @@ export interface AlphaOut {
   id: string
   name: string
   description: string | null
-  import_ref: string | null
-  source_code: string | null
+  source_code: string
   finstrat_config: Record<string, unknown>
   default_universe_id?: string | null
   created_at: string

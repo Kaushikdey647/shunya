@@ -10,10 +10,10 @@ from pydantic import ValidationError
 
 from shunya.adapters.finbt_engine import FinBTBacktestEngine
 from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.inline_alpha import resolve_alpha_from_source
 from shunya.ports.backtest_engine import BacktestEngine
 
 from api.fin_ts_factory import build_fin_ts
-from api.resolver import resolve_alpha_for_backtest
 from api.result_tune_filter import apply_tune_only_to_finbt_results
 from api.schemas.models import BacktestCreate, FinStratConfig, FinTsRequest
 from api.serializer import (
@@ -29,14 +29,12 @@ _FUN_IN_ALPHA_SOURCE = re.compile(r"\b(?:ctx\.)?fun\.")
 _default_backtest_engine: BacktestEngine = FinBTBacktestEngine()
 
 
-def _backtest_fin_ts_auto_fundamentals(body: BacktestCreate, source_code: str | None) -> BacktestCreate:
+def _backtest_fin_ts_auto_fundamentals(body: BacktestCreate, source_code: str) -> BacktestCreate:
     """
     When inline alpha references ``fun.*`` / ``ctx.fun.*`` but the request left fundamentals
     off, attach quarterly/statement fundamentals so :class:`~shunya.algorithm.alpha_context.AlphaContext`
     exposes those columns.
     """
-    if not (source_code or "").strip():
-        return body
     if _FUN_IN_ALPHA_SOURCE.search(source_code) is None:
         return body
     ft = body.fin_ts
@@ -153,8 +151,7 @@ def _benchmark_result(body: BacktestCreate, strategy_equity: pd.DataFrame) -> di
 
 
 def run_backtest_job(
-    alpha_import_ref: str | None,
-    source_code: str | None,
+    source_code: str,
     finstrat_stored: dict[str, Any],
     body: BacktestCreate,
     *,
@@ -163,7 +160,7 @@ def run_backtest_job(
     """Resolve alpha, run the engine, apply tune filter, serialize, and attach optional benchmark block."""
     tun = get_effective_tunables()
     body = _backtest_fin_ts_auto_fundamentals(body, source_code)
-    algo = resolve_alpha_for_backtest(alpha_import_ref, source_code)
+    algo = resolve_alpha_from_source(source_code)
     fts = build_fin_ts(body.fin_ts)
     fs_kw = _merge_finstrat(finstrat_stored, body.finstrat_override)
     fs = FinStrat(fts, algo, **fs_kw)
@@ -189,8 +186,7 @@ def run_backtest_job(
 
 def run_backtest_from_payload(
     request_dict: dict[str, Any],
-    alpha_import_ref: str | None,
-    source_code: str | None,
+    source_code: str,
     finstrat_stored: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Validate stored request JSON as ``BacktestCreate`` then delegate to ``run_backtest_job``."""
@@ -198,4 +194,4 @@ def run_backtest_from_payload(
         body = BacktestCreate.model_validate(request_dict)
     except ValidationError as exc:
         raise ValueError(f"invalid stored request: {exc}") from exc
-    return run_backtest_job(alpha_import_ref, source_code, finstrat_stored, body)
+    return run_backtest_job(source_code, finstrat_stored, body)

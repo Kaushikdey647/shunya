@@ -6,7 +6,7 @@ from typing import Any
 
 import jax.numpy as jnp
 
-# Same trust model as import_ref: only trusted inputs (see README).
+# Only trusted inputs (see README).
 _MAX_SOURCE_BYTES = 512 * 1024
 
 

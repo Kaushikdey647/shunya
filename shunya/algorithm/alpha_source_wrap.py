@@ -1,6 +1,6 @@
 """Wrap and unwrap alpha ``source_code`` for body-only editors.
 
-Persisted modules must define ``alpha(ctx)`` (see ``api.inline_alpha``). The
+Persisted modules must define ``alpha(ctx)`` (see ``shunya.algorithm.inline_alpha``). The
 canonical wrapper injects ``ts``, ``cs``, and ``fun`` aliases inside the function.
 """
 

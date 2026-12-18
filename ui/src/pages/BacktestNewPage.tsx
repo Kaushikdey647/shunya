@@ -69,7 +69,6 @@ function BacktestNewPageCore() {
       return createAlpha({
         name,
         description: undefined,
-        import_ref: null,
         source_code: wrapAlphaBody(code),
         finstrat_config: finstratDraft,
       })

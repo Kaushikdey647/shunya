@@ -14,7 +14,6 @@ CRITICAL_FILES = frozenset(
         "api/worker.py",
         "api/worker_job.py",
         "api/fin_ts_factory.py",
-        "api/resolver.py",
         "api/serializer.py",
         "api/universe_resolve.py",
         "api/backtest_resolve.py",
