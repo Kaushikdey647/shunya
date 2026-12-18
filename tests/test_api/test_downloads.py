@@ -120,7 +120,7 @@ def test_ingest_worker_runs_job_and_records_progress(monkeypatch: pytest.MonkeyP
 
     updates: list = []
     monkeypatch.setattr(ingest_worker.ai, "alpaca_clients", lambda: (None, None, None))
-    monkeypatch.setattr(ingest_worker, "resolve_database_url", lambda: "postgresql://unused")
+    monkeypatch.setattr(ingest_worker, "database_url", lambda: "postgresql://unused")
 
     class _Conn:
         def __enter__(self):

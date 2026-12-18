@@ -9,7 +9,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.schemas import BacktestCreate, BacktestJobOut
 from shunya.enums import JobStatus
 
@@ -53,7 +53,7 @@ def insert_job(payload: BacktestCreate) -> BacktestJobOut:
     import psycopg
 
     raw = payload.model_dump(mode="json")
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -94,7 +94,7 @@ def list_jobs(
         params.append(status)
     wh = ("WHERE " + " AND ".join(where)) if where else ""
     params.extend([limit, offset])
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 f"""
@@ -125,7 +125,7 @@ def get_job(job_id: str) -> Optional[BacktestJobOut]:
         UUID(job_id)
     except ValueError:
         return None
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -150,7 +150,7 @@ def claim_next_queued_job() -> Optional[tuple[str, dict[str, Any]]]:
     """Atomically set one queued job to running; return (job_id, request_payload) or None."""
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -183,7 +183,7 @@ def mark_job_succeeded(job_id: str, result: dict[str, Any], summary: dict[str, A
     import psycopg
 
     append_job_log(job_id, "Finished successfully.")
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -202,7 +202,7 @@ def mark_job_failed(job_id: str, message: str, error_code: Optional[str] = None)
     import psycopg
 
     append_job_log(job_id, "FAILED: " + message[:1200])
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -225,7 +225,7 @@ def append_job_log(job_id: str, message: str) -> None:
         return
     ts = datetime.now(timezone.utc).isoformat()
     chunk = json.dumps([{"ts": ts, "message": message[:4000]}])
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -246,7 +246,7 @@ def get_job_logs(job_id: str) -> list[dict[str, Any]]:
         UUID(job_id)
     except ValueError:
         return []
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -279,7 +279,7 @@ def delete_job(job_id: str) -> bool:
         UUID(job_id)
     except ValueError:
         return False
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM api_backtest_jobs WHERE id = %s", (job_id,))
             n = cur.rowcount
@@ -305,7 +305,7 @@ def delete_jobs_by_ids(job_ids: Sequence[str]) -> int:
         raise ValueError("delete_batch_too_large")
     if not parsed:
         return 0
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "DELETE FROM api_backtest_jobs WHERE id = ANY(%s::uuid[])",
@@ -324,7 +324,7 @@ def get_result_payload(job_id: str) -> Optional[dict[str, Any]]:
         UUID(job_id)
     except ValueError:
         return None
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT status, result_payload FROM api_backtest_jobs WHERE id = %s",
@@ -343,7 +343,7 @@ def reconcile_stale_running_jobs() -> None:
     """Mark every ``running`` job failed with ``BACKTEST_JOB_SERVER_RESTART`` after API restart."""
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

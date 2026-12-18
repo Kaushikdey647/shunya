@@ -138,10 +138,10 @@ def compute_universe_return_analytics(
             context={"member_count": len(tickers), "max_members": max_members},
         )
     try:
-        from shunya.data.timescale.dbutil import get_database_url
+        from shunya.db.engine import database_url
 
-        dsn = get_database_url()
-    except ValueError as exc:
+        dsn = database_url()
+    except RuntimeError as exc:
         raise ShunyaError(
             "Timescale database URL is not configured.",
             code=ErrorCode.FIN_TS_TIMESCALE_DSN_REQUIRED,

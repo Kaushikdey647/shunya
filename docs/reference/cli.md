@@ -79,7 +79,7 @@ Without a zip, the command refreshes the given `--ciks`, else every Alpaca-trada
 
 ## `shunya-live`
 
-The daily live runner (Alpaca, REST only). Uses `SHUNYA_LIVE_DATABASE_URL` or `DATABASE_URL`, and refuses real-money keys unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
+The daily live runner (Alpaca, REST only). Uses `DATABASE_URL` (or `SHUNYA_DATABASE_URL`), and refuses real-money keys unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
 
 | Command | Options | Meaning |
 |---------|---------|---------|

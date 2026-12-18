@@ -8,7 +8,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.schemas import AlphaCreate, AlphaOut, AlphaPatch
 from shunya.schemas import finstrat_params_json
 
@@ -38,7 +38,7 @@ def insert_alpha(body: AlphaCreate) -> AlphaOut:
 
     cfg = finstrat_params_json(body.finstrat_config)
     try:
-        with psycopg.connect(resolve_database_url()) as conn:
+        with psycopg.connect(database_url()) as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
                     """
@@ -67,7 +67,7 @@ def list_alphas(limit: int = 100, offset: int = 0) -> list[AlphaOut]:
     """List alphas newest-first with limit and offset."""
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -90,7 +90,7 @@ def get_alpha(alpha_id: str) -> Optional[AlphaOut]:
         UUID(alpha_id)
     except ValueError:
         return None
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -134,7 +134,7 @@ def update_alpha(alpha_id: str, patch: AlphaPatch) -> Optional[AlphaOut]:
     fields.append("updated_at = %s")
     params.append(datetime.now(timezone.utc))
     params.append(alpha_id)
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 f"""
@@ -157,7 +157,7 @@ def get_alpha_raw(alpha_id: str) -> Optional[dict[str, Any]]:
         UUID(alpha_id)
     except ValueError:
         return None
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT id, source_code, finstrat_config FROM api_alphas WHERE id = %s",
@@ -181,7 +181,7 @@ def delete_alpha(alpha_id: str) -> bool:
         UUID(alpha_id)
     except ValueError:
         return False
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM api_backtest_jobs WHERE alpha_id = %s", (alpha_id,))
             cur.execute("DELETE FROM api_alphas WHERE id = %s", (alpha_id,))

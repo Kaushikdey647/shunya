@@ -7,7 +7,7 @@ from typing import Optional
 
 import psycopg
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.repositories import ingest_jobs as repo
 from api.schemas import IngestJobOut
 from api.tunable_config import get_effective_tunables
@@ -20,7 +20,7 @@ def execute_ingest_job(job: IngestJobOut) -> Optional[str]:
     """Run :func:`~shunya.data.timescale.alpaca_ingest.run_ingest` for a claimed job; return an error or ``None``."""
     try:
         trading, data, corp = ai.alpaca_clients()
-        with psycopg.connect(resolve_database_url()) as conn:
+        with psycopg.connect(database_url()) as conn:
             ai.run_ingest(
                 conn,
                 trading,

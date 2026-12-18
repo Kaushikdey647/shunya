@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 from psycopg.rows import dict_row
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from shunya.data.market_data.settings import market_data_settings
 from shunya.enums import Feed
 
@@ -17,7 +17,7 @@ def index_exists(index_code: str) -> bool:
     import psycopg
 
     code = index_code.strip().upper()
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT 1 FROM equity_indexes WHERE code = %s LIMIT 1",
@@ -31,7 +31,7 @@ def constituent_tickers(index_code: str) -> list[str]:
     code = index_code.strip().upper()
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -51,7 +51,7 @@ def list_indices_for_api() -> list[dict[str, Any]]:
     """Rows for GET /indices: every ``equity_indexes`` code with its member count."""
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -88,7 +88,7 @@ def ohlcv_bar_counts_in_window(
         raise ValueError("end_date must be after start_date")
 
     out: dict[str, int] = {str(t): 0 for t in tickers}
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

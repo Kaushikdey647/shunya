@@ -183,10 +183,10 @@ def _tradable(tickers: List[str]) -> List[str]:
     """Subset of ``tickers`` flagged ``is_alpaca_tradable`` in Timescale."""
     import psycopg
 
-    from api.db import resolve_database_url
+    from shunya.db.engine import database_url
     from shunya.data.timescale.reference_sync import tradable_symbols
 
-    with psycopg.connect(resolve_database_url()) as conn, conn.cursor() as cur:
+    with psycopg.connect(database_url()) as conn, conn.cursor() as cur:
         return tradable_symbols(cur, tickers)
 
 

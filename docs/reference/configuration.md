@@ -7,9 +7,7 @@ Every variable below is read by current code. The API loads a repo-root `.env` (
 | Variable | Default | Used by | Purpose |
 |----------|---------|---------|---------|
 | `DATABASE_URL` | — | CLI, API, live runner, library providers | Postgres/Timescale URL, e.g. `postgresql://postgres:postgres@localhost:5432/shunya`. |
-| `SHUNYA_DATABASE_URL` | — | same | Fallback when `DATABASE_URL` is unset. |
-| `SHUNYA_API_DATABASE_URL` | — | API (`api/db.py`) | API-only override, checked before `DATABASE_URL`. |
-| `SHUNYA_LIVE_DATABASE_URL` | `DATABASE_URL` | `shunya-live`, `api.live_main` | Live runner database. |
+| `SHUNYA_DATABASE_URL` | — | same | Fallback when `DATABASE_URL` is unset. Both are read only by `shunya.db.engine.database_url()`. |
 | `RUN_MIGRATIONS` | `1` | Docker `api` entrypoint, `api.live_main` | `1` runs migrations at startup; `0` skips. |
 
 ## Alpaca

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 
 
 def load_classifications_for_tickers(ticker_list: list[str]) -> Mapping[str, Mapping[str, str]]:
@@ -18,7 +18,7 @@ def load_classifications_for_tickers(ticker_list: list[str]) -> Mapping[str, Map
     import psycopg
 
     out: dict[str, dict[str, str]] = {}
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from api.coverage import require_coverage
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.schemas import (
     InstrumentOhlcvResponse,
     OhlcvBar,
@@ -79,7 +79,7 @@ def resolve_instrument_ohlcv_sync(symbol: str, interval: str, period: str) -> In
     require_coverage([symbol], start.date(), end_exclusive.date())
 
     feed = market_data_settings().stored_feed
-    panel = TimescaleAlpacaProvider(dsn=resolve_database_url(), feed=feed).download(
+    panel = TimescaleAlpacaProvider(dsn=database_url(), feed=feed).download(
         [symbol], start, end_exclusive
     )
     flat = flatten_ohlcv_for_symbol(panel, symbol)

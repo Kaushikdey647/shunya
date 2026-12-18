@@ -24,7 +24,7 @@ from ..timeframes import (
     normalize_history_index,
 )
 from ..market_data.settings import market_data_settings
-from .dbutil import get_database_url
+from shunya.db.engine import database_url
 
 _COLUMNS = ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"]
 _BARS_SQL = """
@@ -119,7 +119,7 @@ class TimescaleAlpacaProvider:
             self._feed = Feed(feed) if feed else market_data_settings().stored_feed
         except ValueError:
             raise ValueError(f"feed must be one of {[f.value for f in Feed]}, got {feed!r}") from None
-        self._dsn = dsn or get_database_url()
+        self._dsn = dsn or database_url()
         self._adjustment: AdjustmentMode = adjustment
 
     def download(

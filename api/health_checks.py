@@ -35,9 +35,9 @@ def check_database() -> HealthComponentModel:
     """Run ``SELECT 1`` against the API Postgres URL."""
     t0 = time.perf_counter()
     try:
-        from api.db import resolve_database_url
+        from shunya.db.engine import database_url
 
-        with psycopg.connect(resolve_database_url()) as conn:
+        with psycopg.connect(database_url()) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 cur.fetchone()

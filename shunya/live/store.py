@@ -2,21 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
+from shunya.db.engine import database_url
 from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
-
-def live_database_url() -> str:
-    """``SHUNYA_LIVE_DATABASE_URL`` or ``DATABASE_URL``; raise ``RuntimeError`` when neither is set."""
-    url = os.environ.get("SHUNYA_LIVE_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError("Set SHUNYA_LIVE_DATABASE_URL or DATABASE_URL for the live runner.")
-    return url
-
 
 @dataclass(frozen=True)
 class Control:
@@ -183,7 +175,7 @@ class PostgresLiveStore:
     """Short-lived connection per call (daily cadence; no pool needed)."""
 
     def __init__(self, dsn: str | None = None) -> None:
-        self._dsn = dsn or live_database_url()
+        self._dsn = dsn or database_url()
 
     @contextmanager
     def _cur(self) -> Iterator[Any]:

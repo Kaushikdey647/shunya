@@ -18,7 +18,7 @@ from ..companyfacts_derive import (
     derive_ratio_columns,
 )
 from ..fundamentals import validate_fundamental_fields
-from .dbutil import get_database_url
+from shunya.db.engine import database_url
 
 # Intermediate columns needed to derive ratios / FCF but not always in FUNDAMENTAL_FIELDS.
 _HELPER_FIELDS: tuple[str, ...] = (
@@ -79,7 +79,7 @@ class SecCompanyfactsFundamentalProvider:
     """
 
     def __init__(self, *, dsn: Optional[str] = None) -> None:
-        self._dsn = dsn or get_database_url()
+        self._dsn = dsn or database_url()
 
     def fetch(
         self,

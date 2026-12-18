@@ -100,8 +100,8 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 Replaces raw `psycopg` (~20 modules) with SQLAlchemy models + Alembic. Do this before the `api/` repository/service split and the `Cursor` Protocol item in the code-quality backlog below; both touch the same code.
 
-- [x] **Models + Alembic baseline + migrate CLI** ([#20](https://github.com/Kaushikdey647/shunya/issues/20)) — done: `shunya/db/{models,engine,migrate}.py`, single `0001_baseline` revision; SQL migration folders and `apply_migrations` deleted. Fresh DBs only (no path from the old SQL schema). `shunya/db/engine.database_url()` and `dbutil.get_database_url()` now both resolve the DSN; #21 collapses them.
-- [ ] **Engine / session layer** ([#21](https://github.com/Kaushikdey647/shunya/issues/21)) — one `shunya/db/engine.py`; replaces `api/db.py`, `dbutil.get_database_url` and the live store's own DSN resolver.
+- [x] **Models + Alembic baseline + migrate CLI** ([#20](https://github.com/Kaushikdey647/shunya/issues/20)) — done: `shunya/db/{models,engine,migrate}.py`, single `0001_baseline` revision; SQL migration folders and `apply_migrations` deleted. Fresh DBs only (no path from the old SQL schema).
+- [x] **Engine / session layer** ([#21](https://github.com/Kaushikdey647/shunya/issues/21)) — done: `shunya/db/engine.py` (`database_url`, `get_engine`, `connect`, `session_scope`); `api/db.py`, `dbutil.py`, `live_database_url`, `SHUNYA_API_DATABASE_URL` and `SHUNYA_LIVE_DATABASE_URL` removed.
 - [ ] **Port API repositories and services** ([#22](https://github.com/Kaushikdey647/shunya/issues/22)).
 - [ ] **Port the Timescale data layer** ([#23](https://github.com/Kaushikdey647/shunya/issues/23)) — `alpaca_provider.py`, `cli.py`, `dbutil.py`, `sec_facts_provider.py`.
 - [ ] **Port the live store, probes, final sweep** ([#24](https://github.com/Kaushikdey647/shunya/issues/24)) — `shunya/live/store.py`, `docker/compose_bootstrap_probe.py`; done when no `psycopg` import remains outside `shunya/db/`.

@@ -12,7 +12,7 @@ from typing import List, Sequence
 
 from shunya.db.migrate import upgrade
 
-from .dbutil import get_database_url
+from shunya.db.engine import database_url
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
 
 
@@ -51,7 +51,7 @@ def _parse_symbols(s: str) -> List[str]:
 def _tickers_from_symbols_table(*, limit: int | None, offset: int) -> List[str]:
     import psycopg
 
-    dsn = get_database_url()
+    dsn = database_url()
     parts = ["SELECT ticker FROM symbols WHERE is_alpaca_tradable ORDER BY ticker"]
     params: list[int] = []
     if limit is not None:
@@ -73,7 +73,7 @@ def cmd_sync_reference(args: argparse.Namespace) -> int:
 
     from .reference_sync import sync_reference
 
-    with psycopg.connect(get_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         stats = sync_reference(
             conn,
             skip_submissions=args.skip_submissions,
@@ -92,7 +92,7 @@ def cmd_ingest_bars(args: argparse.Namespace) -> int:
     from . import alpaca_ingest as ai
 
     trading, data, corp = ai.alpaca_clients()
-    with psycopg.connect(get_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         stats = ai.run_ingest(
             conn,
             trading,
@@ -119,7 +119,7 @@ def cmd_ingest_corporate_actions(args: argparse.Namespace) -> int:
     from . import alpaca_ingest as ai
 
     _, _, corp = ai.alpaca_clients()
-    with psycopg.connect(get_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         stats = ai.ingest_corporate_actions(
             conn, corp, date.fromisoformat(args.start), date.fromisoformat(args.end), feed=args.feed
         )
@@ -134,7 +134,7 @@ def cmd_update_daily(args: argparse.Namespace) -> int:
     from . import alpaca_ingest as ai
 
     trading, data, corp = ai.alpaca_clients()
-    with psycopg.connect(get_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         stats = ai.update_daily(conn, trading, data, corp, sessions=args.sessions, feed=args.feed)
     stats["empty"] = len(stats["empty"])
     print(json.dumps(stats))
@@ -155,7 +155,7 @@ def cmd_sync_index_memberships(_: argparse.Namespace) -> int:
     if not symbols:
         print("PyTickerSymbols returned no tickers", file=sys.stderr)
         return 1
-    dsn = get_database_url()
+    dsn = database_url()
     sync_symbol_index_memberships(psycopg, dsn, symbols, membership_sets, display_names)
     print(f"sync-index-memberships: upserted memberships for {len(symbols)} tickers")
     return 0
@@ -179,7 +179,7 @@ def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
         print(str(exc), file=sys.stderr)
         return 2
 
-    dsn = get_database_url()
+    dsn = database_url()
     sec = SecClient()
     with psycopg.connect(dsn) as conn:
         if args.zip_path or args.download_zip:

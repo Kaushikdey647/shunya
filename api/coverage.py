@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 import psycopg
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.timescale.alpaca_ingest import missing_coverage
 from shunya.errors import ErrorCode, ShunyaError
@@ -15,7 +15,7 @@ from shunya.errors import ErrorCode, ShunyaError
 
 def coverage_gaps(tickers: Sequence[str], start: date, end: date) -> dict[str, list[tuple[date, date]]]:
     """``ticker -> uncovered [start, end]`` ranges (inclusive) for the stored feed."""
-    with psycopg.connect(resolve_database_url()) as conn, conn.cursor() as cur:
+    with psycopg.connect(database_url()) as conn, conn.cursor() as cur:
         return missing_coverage(cur, tickers, start, end, feed=market_data_settings().stored_feed)
 
 

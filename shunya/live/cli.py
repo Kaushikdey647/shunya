@@ -21,7 +21,7 @@ from shunya.live.control import engage_kill, read_control, resume
 from shunya.live.runner import FinTsLoader, RunnerConfig, plan_book, plan_sessions, tick
 from shunya.live.status import build_status
 from shunya.db.migrate import upgrade
-from shunya.live.store import PostgresLiveStore, live_database_url
+from shunya.live.store import PostgresLiveStore
 
 
 def _fin_ts_loader() -> FinTsLoader:
@@ -67,7 +67,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     if args.cmd == "migrate":
-        upgrade(live_database_url())
+        upgrade()
         return 0
 
     broker, store = _broker_and_store()

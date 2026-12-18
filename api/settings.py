@@ -31,9 +31,6 @@ class Settings(BaseSettings):
     admin_token: str | None = None
     """Shared secret for ``X-Shunya-Admin-Token`` (settings PATCH + live bridge)."""
 
-    database_url: str | None = None
-    """If unset, falls back to DATABASE_URL / SHUNYA_DATABASE_URL via dbutil."""
-
     ollama_host: str | None = None
     """Base URL for Ollama (e.g. ``http://127.0.0.1:11434``). When unset, alpha assist returns no markers."""
 

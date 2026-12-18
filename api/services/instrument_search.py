@@ -24,11 +24,11 @@ def search_instruments_from_db(q: str, *, dsn: str | None = None) -> InstrumentS
         return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
 
     if dsn is None:
-        from shunya.data.timescale.dbutil import get_database_url
+        from shunya.db.engine import database_url
 
         try:
-            dsn = get_database_url()
-        except ValueError:
+            dsn = database_url()
+        except RuntimeError:
             _log.warning("instrument search: database not configured")
             return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
 

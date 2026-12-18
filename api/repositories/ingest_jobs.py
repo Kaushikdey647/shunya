@@ -8,7 +8,7 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.schemas import IngestJobOut
 from shunya.enums import Feed
 
@@ -39,7 +39,7 @@ def _row_to_out(row: dict[str, Any]) -> IngestJobOut:
 
 def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> Optional[IngestJobOut]:
     """A queued / running job whose tickers and range contain the request, if any."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 f"""
@@ -56,7 +56,7 @@ def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> O
 
 def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> IngestJobOut:
     """Enqueue a download with status ``queued``."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 f"""
@@ -75,7 +75,7 @@ def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> Ingest
 
 def list_jobs(*, limit: int = 50) -> list[IngestJobOut]:
     """Most recent jobs first."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(f"SELECT {_COLUMNS} FROM api_ingest_jobs ORDER BY created_at DESC LIMIT %s", (limit,))
             rows = cur.fetchall()
@@ -88,7 +88,7 @@ def get_job(job_id: str) -> Optional[IngestJobOut]:
         UUID(job_id)
     except ValueError:
         return None
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(f"SELECT {_COLUMNS} FROM api_ingest_jobs WHERE id = %s", (job_id,))
             row = cur.fetchone()
@@ -97,7 +97,7 @@ def get_job(job_id: str) -> Optional[IngestJobOut]:
 
 def claim_next_queued_job() -> Optional[IngestJobOut]:
     """Atomically set the oldest queued job to running."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 f"""
@@ -124,7 +124,7 @@ def update_progress(
     bars_written: Optional[int] = None,
 ) -> None:
     """Set the given progress fields; ``None`` keeps the stored value."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -142,7 +142,7 @@ def update_progress(
 
 def mark_job_succeeded(job_id: str) -> None:
     """Status ``succeeded``, phase ``done``."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -157,7 +157,7 @@ def mark_job_succeeded(job_id: str) -> None:
 
 def mark_job_failed(job_id: str, message: str) -> None:
     """Status ``failed`` with a truncated message; the phase shows where it stopped."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE api_ingest_jobs SET status = 'failed', error_message = %s, finished_at = now() WHERE id = %s",
@@ -168,7 +168,7 @@ def mark_job_failed(job_id: str, message: str) -> None:
 
 def reconcile_stale_running_jobs() -> None:
     """Fail every ``running`` job after an API restart (the worker is in-process)."""
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """

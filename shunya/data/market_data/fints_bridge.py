@@ -67,7 +67,7 @@ def resolve_market_data_provider(mode: str, tickers: Sequence[str]) -> MarketDat
         ) from exc
     try:
         return TimescaleAlpacaProvider()
-    except ValueError as exc:
+    except RuntimeError as exc:
         raise FinTsConfigurationError(
             "Timescale provider requires DATABASE_URL or SHUNYA_DATABASE_URL.",
             code=ErrorCode.FIN_TS_TIMESCALE_DSN_REQUIRED,

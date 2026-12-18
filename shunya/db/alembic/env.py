@@ -22,8 +22,8 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 def _url() -> str:
-    url = config.attributes.get("url") or config.get_main_option("sqlalchemy.url")
-    return sqlalchemy_url(url) if url else database_url()
+    url = config.attributes.get("url") or config.get_main_option("sqlalchemy.url") or database_url()
+    return sqlalchemy_url(url)
 
 
 def run_migrations_offline() -> None:

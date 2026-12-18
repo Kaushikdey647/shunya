@@ -8,7 +8,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.repositories import runtime_config as runtime_repo
 from api.settings import get_settings
 from api.tunable_config import (
@@ -71,14 +71,11 @@ def require_admin_token_for_settings(
 
 
 def _environment_out() -> AppSettingsEnvironmentOut:
-    import os
-
     s = get_settings()
-    db_ok = bool(
-        s.database_url
-        or os.environ.get("DATABASE_URL")
-        or os.environ.get("SHUNYA_DATABASE_URL")
-    )
+    try:
+        db_ok = bool(database_url())
+    except RuntimeError:
+        db_ok = False
     host = (s.ollama_host or "").strip()
     return AppSettingsEnvironmentOut(
         database_configured=db_ok,
@@ -115,7 +112,7 @@ def get_market_clock() -> MarketClockResponse:
 def patch_app_settings(body: RuntimeOverlayPatch) -> AppSettingsResponse:
     """Merge tunables into ``api_runtime_config`` (requires admin token)."""
     try:
-        resolve_database_url()
+        database_url()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

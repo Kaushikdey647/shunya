@@ -9,7 +9,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from api.db import resolve_database_url
+from shunya.db.engine import database_url
 from api.schemas import (
     UniverseBreakdownSlice,
     UniverseCreate,
@@ -37,7 +37,7 @@ def universe_exists(universe_id: str) -> bool:
         return False
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT 1 FROM api_universes WHERE id = %s LIMIT 1", (str(u),))
             return cur.fetchone() is not None
@@ -50,7 +50,7 @@ def constituent_tickers(universe_id: str) -> list[str]:
         return []
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -83,7 +83,7 @@ def insert_universe(body: UniverseCreate) -> UniverseOut:
     from psycopg import errors as pg_errors
 
     try:
-        with psycopg.connect(resolve_database_url()) as conn:
+        with psycopg.connect(database_url()) as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
                     """
@@ -107,7 +107,7 @@ def list_universes(*, limit: int = 100, offset: int = 0) -> list[UniverseOut]:
     """List universes ordered by ``updated_at`` descending."""
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -130,7 +130,7 @@ def get_universe(universe_id: str) -> Optional[UniverseOut]:
         return None
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -168,7 +168,7 @@ def update_universe(universe_id: str, patch: UniversePatch) -> Optional[Universe
     from psycopg import errors as pg_errors
 
     try:
-        with psycopg.connect(resolve_database_url()) as conn:
+        with psycopg.connect(database_url()) as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
                     f"""
@@ -193,7 +193,7 @@ def delete_universe(universe_id: str) -> bool:
         return False
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM api_universes WHERE id = %s", (str(u),))
             n = cur.rowcount
@@ -213,7 +213,7 @@ def list_members(
         return [], 0
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT COUNT(*)::int AS cnt FROM api_universe_members WHERE universe_id = %s",
@@ -277,7 +277,7 @@ def add_members(universe_id: str, tickers: list[str]) -> int:
         return 0
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             try:
                 mapping = _symbol_ids_tradable_only(cur, tickers)
@@ -309,7 +309,7 @@ def add_members_strict(universe_id: str, tickers: list[str]) -> int:
         raise ValueError("invalid_universe_id")
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             mapping = _symbol_ids_tradable_only(cur, tickers)
         missing = [t for t in tickers if t not in mapping]
@@ -340,7 +340,7 @@ def remove_members(universe_id: str, tickers: list[str]) -> int:
         return 0
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -362,7 +362,7 @@ def replace_members(universe_id: str, tickers: list[str]) -> None:
         raise ValueError("invalid_universe_id")
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM api_universe_members WHERE universe_id = %s", (str(u),))
             if not tickers:
@@ -387,7 +387,7 @@ def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
         return None
     import psycopg
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT COUNT(*)::int AS n FROM api_universe_members WHERE universe_id = %s",
@@ -457,7 +457,7 @@ def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
         for k, v in sorted(industry_counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
 
-    with psycopg.connect(resolve_database_url()) as conn:
+    with psycopg.connect(database_url()) as conn:
         with conn.cursor() as cur:
             caps = list(latest_market_caps(cur, constituent_tickers(str(u)), feed=market_data_settings().stored_feed).values())
 

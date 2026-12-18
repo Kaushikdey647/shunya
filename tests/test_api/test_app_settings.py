@@ -90,7 +90,7 @@ def test_patch_app_settings_503_when_database_url_unset(monkeypatch: pytest.Monk
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
     monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
-    monkeypatch.delenv("SHUNYA_API_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SHUNYA_DATABASE_URL", raising=False)
     get_settings.cache_clear()
@@ -109,7 +109,7 @@ def test_patch_app_settings_503_when_runtime_row_unreadable(monkeypatch: pytest.
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
     monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
-    monkeypatch.setenv("SHUNYA_API_DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
     monkeypatch.setattr("api.repositories.runtime_config.fetch_runtime_payload", lambda: None)
     get_settings.cache_clear()
 
@@ -127,7 +127,7 @@ def test_patch_app_settings_persists_merge(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
     monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
-    monkeypatch.setenv("SHUNYA_API_DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
 
     store: dict[str, object] = {"worker_poll_interval_seconds": 3.0}
 

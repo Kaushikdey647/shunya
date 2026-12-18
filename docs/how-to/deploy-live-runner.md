@@ -24,7 +24,7 @@ Set these variables on **both** services:
 
 | Variable | Value |
 |----------|-------|
-| `DATABASE_URL` | reference to the Railway Postgres (`SHUNYA_LIVE_DATABASE_URL` takes precedence if set) |
+| `DATABASE_URL` | reference to the Railway Postgres |
 | `SHUNYA_LIVE_TOKEN` | shared secret; clients send it as `X-Shunya-Live-Token` |
 | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | Alpaca **paper** keys |
 | `SHUNYA_ALPACA_PAPER` | `1` |

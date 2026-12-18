@@ -55,7 +55,7 @@ if [ ! -f .env ]; then
   cp .env.example .env
 fi
 
-if ! grep -qE '^[[:space:]]*(DATABASE_URL|SHUNYA_DATABASE_URL|SHUNYA_API_DATABASE_URL)=' .env; then
+if ! grep -qE '^[[:space:]]*(DATABASE_URL|SHUNYA_DATABASE_URL)=' .env; then
   info "appending default DATABASE_URL for local Docker Timescale (postgres@127.0.0.1:5432/shunya)"
   printf '\n# Added by scripts/local-dev-all.sh\nDATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/shunya\n' >> .env
 fi
@@ -66,9 +66,9 @@ from pathlib import Path
 from dotenv import dotenv_values
 p = Path('.env')
 v = dotenv_values(p) if p.is_file() else {}
-u = (v.get('DATABASE_URL') or v.get('SHUNYA_DATABASE_URL') or v.get('SHUNYA_API_DATABASE_URL') or '').strip()
+u = (v.get('DATABASE_URL') or v.get('SHUNYA_DATABASE_URL') or '').strip()
 if not u:
-    raise SystemExit('no DATABASE_URL / SHUNYA_DATABASE_URL / SHUNYA_API_DATABASE_URL in .env')
+    raise SystemExit('no DATABASE_URL / SHUNYA_DATABASE_URL in .env')
 print(u)
 "
 }

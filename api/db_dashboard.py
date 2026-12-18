@@ -19,7 +19,7 @@ from api.schemas import (
     TickerRiskRow,
 )
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
-from shunya.data.timescale.dbutil import get_database_url
+from shunya.db.engine import database_url
 from shunya.enums import Feed
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
@@ -194,8 +194,8 @@ def compute_data_dashboard(
 ) -> DataDashboardResponse:
     """Load coverage matrix and risk metrics (adjusted closes) from ``alpaca_bars_daily`` for all symbols."""
     try:
-        dsn = get_database_url()
-    except ValueError as exc:
+        dsn = database_url()
+    except RuntimeError as exc:
         raise RuntimeError("database not configured") from exc
 
     try:
