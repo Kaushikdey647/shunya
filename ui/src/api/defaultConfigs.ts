@@ -16,7 +16,7 @@ export const defaultFinStratConfig: FinStratConfig = {
 export const defaultFinBtConfig: FinBtConfig = {
   cash: 100_000,
   commission: 0,
-  slippage_pct: 0,
+  slippage_frac: 0,
   group_column: undefined,
   sector_gross_cap_fraction: undefined,
   sector_cap_mode: 'rescale',

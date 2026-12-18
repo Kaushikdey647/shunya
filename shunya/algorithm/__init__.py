@@ -7,6 +7,7 @@ from . import time_series
 from .alpha_context import AlphaContext, AlphaSeries, FunNamespace
 from .decision import DataSource, DecisionContext, resolve_panel_timestamp, validate_panel_timestamp
 from .execution import AlpacaExecutionAdapter, ExecutionReport, OrderAttempt
+from .backtest_config import ConstraintsConfig, CostModel
 from .finbt import FinBT
 from .finbt_results import FinBTResults
 from .finstrat import FinStrat
@@ -53,6 +54,8 @@ __all__ = [
     "DecisionContext",
     "ExecutionAdapter",
     "ExecutionReport",
+    "ConstraintsConfig",
+    "CostModel",
     "FinBT",
     "FinBTResults",
     "FinStrat",

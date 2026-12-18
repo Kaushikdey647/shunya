@@ -109,8 +109,9 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 - [x] **Parse, don't validate** — drop the repeated `if x not in ("rescale","raise")` blocks (`finbt.py`, `finstrat.py`); `Enum(x)` raises on construction.
 
 ### B. Config objects instead of long parameter lists
-- [ ] **`ConstraintsConfig` frozen dataclass** (sector gross cap, group net cap, turnover budget, ADV participation, breach mode) with `__post_init__` range checks. Shared by `FinBT.__init__` (14 params, ~40 lines of inline validation), `simulator.Constraints`, `risk_engine`, and the API request model.
-- [ ] **`CostModel(commission, slippage_pct)`** — also the natural home for the Alpaca cost parity item above.
+- [x] **`ConstraintsConfig` frozen dataclass** (sector gross cap, group net cap, turnover budget, ADV participation, breach mode) with `__post_init__` range checks. Shared by `FinBT.__init__`, the simulator and the API request model (`FinBtConfig.constraints()`).
+  - Not done on purpose: `risk_engine.RiskVetConfig` stays separate; its live limits (gross, single-name, vol, buying power) are a different set from the backtest caps.
+- [x] **`CostModel(commission, slippage_frac)`** — also the natural home for the Alpaca cost parity item above.
 - [ ] **`finTs.__init__` (21 params)** → `FinTsConfig` (pydantic model already half-exists in `schemas/fints_models.py`; make it the constructor input rather than a parallel API-only copy).
 - [ ] **`risk_engine.vet` (236 lines, 14 params)** → pipeline of small check objects (`Check.apply(ctx) -> Violation | None`), `VetRequest`/`VetResult` dataclasses. `orders.build`/`build_many` (14 params) → request dataclass.
 - [ ] **`simulator._scan` (18 params)** → pytree/NamedTuple carry + params (also cleaner for JAX jit static args).
@@ -129,7 +130,7 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 - [ ] **49 `except Exception` / 11 bare-pass handlers.** Replace with specific exceptions; where swallowing is intended, log with `logger.exception`. Prioritize `live/`, `data/timescale/`, `api/routers/live*.py` (silent failure on a trading path is the worst case). Use `shunya/errors.py` as the base of a small hierarchy (`DataError`, `ConstraintBreach`, `BrokerError`).
 - [ ] **Module-level mutable caches** (`ff_factors._cache`, `api/tunable_config._cache_value`) → `functools.lru_cache`/explicit cache object with invalidation; check thread-safety for the API workers.
 - [ ] **`Dict[str, Any]` ×158 / `Any` hotspots** (`alpaca_ingest.py` 31, `live/store.py` 22, `live_bridge.py` 22, `serializer.py` 18). Replace boundary dicts with `TypedDict`/dataclasses: `PanelAlignReport.as_dict`, `PanelQADiagnostics.as_dict` → `dataclasses.asdict`; DB rows → row dataclasses (`live/store.py` already has some; `status: str` fields should be the enums above); `Any` cursor params (`cur: Any`/`cur: object`) → a `Cursor` Protocol.
-- [ ] **Money/qty types** — `NewType` (`Qty`, `Notional`, `Bps`) or at least named units: `slippage_pct` is a *fraction* despite the name (docstring: `0.0002` = 2 bps); rename to `slippage_frac` or accept bps.
+- [x] **Money/qty types** — done as the `slippage_frac` rename; no `NewType`s. `NewType` (`Qty`, `Notional`, `Bps`) or at least named units: `slippage_pct` is a *fraction* despite the name (docstring: `0.0002` = 2 bps); rename to `slippage_frac` or accept bps.
 - [ ] **Validated Pydantic/`attrs` at trust boundaries only**; plain frozen dataclasses internally. Avoid double validation (API model + constructor) by making constructors accept the already-validated config objects (see B).
 - [ ] **Private-attr passthrough properties** (`FinStrat`: `_decay_mode` + `decay_mode` property ×N) → frozen dataclass `FinStratParams` held as one attribute; also fixes immutability and makes `jit` static args hashable in one place.
 

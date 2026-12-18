@@ -7,9 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finbt_results import FinBTResults
 from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.simulator import simulate
 
 from tests.conftest import make_stub_fints
 
@@ -131,7 +133,6 @@ def test_context_without_trade_count_column_is_nan() -> None:
 
 
 def test_simulator_fills_next_open_with_capped_slippage_and_commission() -> None:
-    from shunya.algorithm.simulator import Constraints, simulate
 
     o = np.array([[10.0, 10.0], [11.0, 20.0], [12.0, 20.0]])
     c = np.array([[10.0, 10.0], [11.0, 20.0], [12.0, 20.0]])
@@ -141,7 +142,7 @@ def test_simulator_fills_next_open_with_capped_slippage_and_commission() -> None
         open_=o, high=h, low=lo, close=c, volume=np.full((3, 2), 1e6),
         weights=np.full((3, 2), 0.5), active=np.ones((3, 2), bool), rebalance=np.ones(3, bool),
         codes=np.zeros((3, 2), np.int32), num_groups=1,
-        cash=1000.0, commission=0.001, slippage=0.01, constraints=Constraints(),
+        cash=1000.0, costs=CostModel(0.001, 0.01), constraints=ConstraintsConfig(),
     )
     # Bar 0 sizes 500 USD per name on the close; nothing fills until bar 1's open.
     np.testing.assert_allclose(out["fill_size"][0], [0.0, 0.0])

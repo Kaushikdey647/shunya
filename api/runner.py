@@ -167,9 +167,8 @@ def run_backtest_job(
     fts = build_fin_ts(body.fin_ts)
     fs_kw = _merge_finstrat(finstrat_stored, body.finstrat_override)
     fs = FinStrat(fts, algo, **fs_kw)
-    bt_kw = body.finbt.model_dump(mode="json", exclude_none=True)
     eng = engine or _default_backtest_engine
-    out = eng.run_backtest(fs, fts, finbt_kwargs=bt_kw)
+    out = eng.run_backtest(fs, fts, config=body.finbt)
     out = apply_tune_only_to_finbt_results(
         out, include_test=body.include_test_period_in_results
     )

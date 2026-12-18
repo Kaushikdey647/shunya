@@ -35,10 +35,10 @@ def test_target_usd_universe_maps_panel_order():
 
 
 def test_apply_slippage_buy_sell_symmetric():
-    assert apply_slippage_to_fill_price(100.0, side_is_buy=True, slippage_pct=0.01) == pytest.approx(
+    assert apply_slippage_to_fill_price(100.0, side_is_buy=True, slippage_frac=0.01) == pytest.approx(
         101.0
     )
-    assert apply_slippage_to_fill_price(100.0, side_is_buy=False, slippage_pct=0.01) == pytest.approx(
+    assert apply_slippage_to_fill_price(100.0, side_is_buy=False, slippage_frac=0.01) == pytest.approx(
         99.0
     )
 

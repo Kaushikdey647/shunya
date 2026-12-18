@@ -62,18 +62,18 @@ def apply_slippage_to_fill_price(
     price: float,
     *,
     side_is_buy: bool,
-    slippage_pct: float,
+    slippage_frac: float,
 ) -> float:
     """
     Adverse slippage: buys pay more, sells receive less (for symmetry in bps terms).
 
-    ``slippage_pct`` is a non-negative fraction, e.g. ``0.001`` for 10 bps per side.
+    ``slippage_frac`` is a non-negative fraction, e.g. ``0.001`` for 10 bps per side.
     """
-    if slippage_pct < 0:
-        raise ValueError("slippage_pct must be non-negative")
+    if slippage_frac < 0:
+        raise ValueError("slippage_frac must be non-negative")
     if side_is_buy:
-        return float(price) * (1.0 + slippage_pct)
-    return float(price) * (1.0 - slippage_pct)
+        return float(price) * (1.0 + slippage_frac)
+    return float(price) * (1.0 - slippage_frac)
 
 
 def apply_group_gross_cap(

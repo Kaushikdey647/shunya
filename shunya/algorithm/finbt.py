@@ -8,9 +8,10 @@ import numpy as np
 import pandas as pd
 
 from ..enums import BreachMode, Neutralization
+from .backtest_config import ConstraintsConfig, CostModel
 from .finbt_results import FinBTResults
 from .finstrat import FinStrat
-from .simulator import Constraints, simulate
+from .simulator import simulate
 
 _BREACH_NAMES = ("Group gross cap", "Group net cap", "Turnover budget", "ADV cap")
 
@@ -31,10 +32,10 @@ class FinBT:
     on ``fin_ts.df`` for each ``(Ticker, Date)`` row (default ``Sector``). For ``'sector'`` /
     ``'industry'``, the panel must include ``Sector`` / ``Industry`` respectively.
 
-    ``commission`` is a fraction of traded value; ``slippage_pct`` is an adverse percent move
-    on the open fill (capped at the bar's high / low). A common conservative choice for
-    liquid, active strategies is ``0.0002`` (2 bps per trade); fast markets or larger
-    notionals may warrant ``0.0005`` (5 bps) or higher.
+    ``costs`` (:class:`CostModel`) sets commission and open-fill slippage. A common
+    conservative slippage for liquid, active strategies is ``0.0002`` (2 bps per trade);
+    fast markets or larger notionals may warrant ``0.0005`` (5 bps) or higher.
+    ``constraints`` (:class:`ConstraintsConfig`) sets the post-signal portfolio caps.
     """
 
     def __init__(
@@ -42,16 +43,9 @@ class FinBT:
         fin_strat: FinStrat,
         *,
         cash: float = 100_000.0,
-        commission: float = 0.0,
-        slippage_pct: float = 0.0,
+        costs: CostModel = CostModel(),
+        constraints: ConstraintsConfig = ConstraintsConfig(),
         group_column: Optional[str] = None,
-        sector_gross_cap_fraction: Optional[float] = None,
-        sector_cap_mode: BreachMode = BreachMode.RESCALE,
-        sector_group_column: str = "Sector",
-        group_net_cap_fraction: Optional[float] = None,
-        turnover_budget_fraction: Optional[float] = None,
-        adv_participation_fraction: Optional[float] = None,
-        constraints_mode: BreachMode = BreachMode.RESCALE,
         validate_finite_targets: bool = True,
     ) -> None:
         fin_ts = fin_strat.fin_ts
@@ -66,10 +60,8 @@ class FinBT:
         self._strat = fin_strat
         self._ts = fin_ts
         self._cash = float(cash)
-        self._commission = float(commission)
-        self._slippage_pct = float(slippage_pct)
-        if self._slippage_pct < 0:
-            raise ValueError("slippage_pct must be non-negative")
+        self._costs = costs
+        self._constraints = constraints
         self._group_column = group_column
         n = fin_strat.neutralization
         if n is Neutralization.GROUP:
@@ -93,26 +85,8 @@ class FinBT:
                     "neutralization='industry' requires an 'Industry' column on fin_ts.df "
                     "(e.g. attach classifications or equivalent)."
                 )
-        self._sector_gross_cap_fraction = sector_gross_cap_fraction
-        self._sector_cap_mode = BreachMode(sector_cap_mode)
-        self._sector_group_column = str(sector_group_column)
-        self._group_net_cap_fraction = group_net_cap_fraction
-        self._turnover_budget_fraction = turnover_budget_fraction
-        self._adv_participation_fraction = adv_participation_fraction
-        self._constraints_mode = BreachMode(constraints_mode)
-        if self._sector_gross_cap_fraction is not None:
-            if not (0.0 < float(self._sector_gross_cap_fraction) <= 1.0):
-                raise ValueError("sector_gross_cap_fraction must be in (0, 1]")
-            if self._sector_group_column not in df.columns:
-                raise KeyError(
-                    f"sector_group_column {self._sector_group_column!r} not found in fin_ts.df"
-                )
-        if self._group_net_cap_fraction is not None and not (0.0 < float(self._group_net_cap_fraction) <= 1.0):
-            raise ValueError("group_net_cap_fraction must be in (0, 1]")
-        if self._turnover_budget_fraction is not None and not (0.0 < float(self._turnover_budget_fraction) <= 2.0):
-            raise ValueError("turnover_budget_fraction must be in (0, 2]")
-        if self._adv_participation_fraction is not None and not (0.0 < float(self._adv_participation_fraction) <= 1.0):
-            raise ValueError("adv_participation_fraction must be in (0, 1]")
+        if constraints.sector_gross_cap_fraction is not None and constraints.sector_group_column not in df.columns:
+            raise KeyError(f"sector_group_column {constraints.sector_group_column!r} not found in fin_ts.df")
         self._validate_finite_targets = bool(validate_finite_targets)
         self._results: Optional[FinBTResults] = None
 
@@ -184,10 +158,9 @@ class FinBT:
         }
         active = sig.tradable[pick]
 
-        group_col = self._sector_group_column
+        group_col = self._constraints.sector_group_column
         codes, known, labels = self._labels(group_col, rows, cols)
-        caps_on = self._sector_gross_cap_fraction is not None or self._group_net_cap_fraction is not None
-        if caps_on:
+        if self._constraints.group_caps_on:
             if codes is None:
                 raise KeyError(f"sector_group_column {group_col!r} not found in fin_ts.df")
             missing = active & ~known
@@ -207,14 +180,8 @@ class FinBT:
             codes=codes if codes is not None else np.zeros(active.shape, dtype=np.int32),
             num_groups=len(labels),
             cash=self._cash,
-            commission=self._commission,
-            slippage=self._slippage_pct,
-            constraints=Constraints(
-                group_gross_cap=self._sector_gross_cap_fraction,
-                group_net_cap=self._group_net_cap_fraction,
-                turnover_budget=self._turnover_budget_fraction,
-                adv_participation=self._adv_participation_fraction,
-            ),
+            costs=self._costs,
+            constraints=self._constraints,
         )
         self._raise_on_breach(out["breaches"], sim_dates)
         reb = out["rebalance"].astype(bool)
@@ -240,13 +207,7 @@ class FinBT:
         return codes[pick], known[pick], labels
 
     def _raise_on_breach(self, breaches: np.ndarray, dates: pd.DatetimeIndex) -> None:
-        modes = (
-            self._sector_cap_mode,
-            self._constraints_mode,
-            self._constraints_mode,
-            self._constraints_mode,
-        )
-        for k, mode in enumerate(modes):
+        for k, mode in enumerate(self._constraints.breach_modes):
             hit = np.flatnonzero(breaches[:, k])
             if mode is BreachMode.RAISE and len(hit):
                 raise ValueError(f"{_BREACH_NAMES[k]} breached at {dates[hit[0]]}")

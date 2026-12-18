@@ -10,7 +10,7 @@ Returns come from exposure, not from the formula:
 2. `FinStrat` turns scores into weights \(w_{i,t}\).
 3. Realized PnL is \(R_t = \sum_i w_{i,t-1}\, r_{i,t}\) minus costs.
 
-`FinBT` simulates that path with explicit `commission` and `slippage_pct`, so gross signal quality and net implementable performance can be compared.
+`FinBT` simulates that path with explicit `commission` and `slippage_frac`, so gross signal quality and net implementable performance can be compared.
 
 ## How to evaluate
 

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finstrat import FinStrat
 from shunya.algorithm.targets import (
@@ -16,6 +17,8 @@ from shunya.algorithm.targets import (
     enforce_turnover_budget,
     target_usd_universe,
 )
+from shunya.enums import BreachMode
+from shunya.schemas.fints_models import FinBtConfig
 from tests.conftest import make_stub_fints
 
 
@@ -77,11 +80,13 @@ def test_finbt_accepts_full_constraint_parameters():
     )
     bt = FinBT(
         fs,
-        sector_gross_cap_fraction=0.5,
-        group_net_cap_fraction=0.3,
-        turnover_budget_fraction=0.8,
-        adv_participation_fraction=0.5,
-        constraints_mode="rescale",
+        constraints=ConstraintsConfig(
+            sector_gross_cap_fraction=0.5,
+            group_net_cap_fraction=0.3,
+            turnover_budget_fraction=0.8,
+            adv_participation_fraction=0.5,
+            constraints_mode="rescale",
+        ),
     ).run()
     out = bt.to_dict()
     assert out["metrics"]["end_value"] > 0.0
@@ -134,3 +139,17 @@ def test_vector_turnover_and_adv_match_dict_helpers(seed: int) -> None:
     capped, _ = cap_deltas_by_adv(deltas, dict(zip(names, adv.tolist())), max_adv_fraction=0.3)
     got, _ = simulator.adv_cap(jnp.asarray(t, jnp.float32), jnp.asarray(prev, jnp.float32), jnp.asarray(active), jnp.asarray(adv, jnp.float32), jnp.float32(0.3))
     np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [cur[s] + capped[s] for s in act_names], rtol=1e-5, atol=1e-3)
+
+
+def test_constraints_config_validates_and_parses_modes():
+    with pytest.raises(ValueError, match="turnover_budget_fraction"):
+        ConstraintsConfig(turnover_budget_fraction=2.5)
+    with pytest.raises(ValueError, match="slippage_frac"):
+        CostModel(slippage_frac=-0.01)
+    cfg = FinBtConfig(
+        commission=0.001, slippage_frac=0.0002, group_net_cap_fraction=0.3, constraints_mode="raise"
+    )
+    assert cfg.costs() == CostModel(0.001, 0.0002)
+    c = cfg.constraints()
+    assert c.breach_modes == (BreachMode.RESCALE, BreachMode.RAISE, BreachMode.RAISE, BreachMode.RAISE)
+    assert c.group_caps_on

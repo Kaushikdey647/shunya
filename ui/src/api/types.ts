@@ -39,7 +39,7 @@ export interface FinStratConfig {
 export interface FinBtConfig {
   cash?: number
   commission?: number
-  slippage_pct?: number
+  slippage_frac?: number
   group_column?: string | null
   sector_gross_cap_fraction?: number | null
   sector_cap_mode?: SectorCapMode

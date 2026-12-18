@@ -18,26 +18,15 @@ The constraint kernels mirror the dict helpers in :mod:`shunya.algorithm.targets
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
-from typing import Dict, Optional
+from typing import Dict
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 from jax.ops import segment_sum
 
-
-@dataclass(frozen=True)
-class Constraints:
-    """Post-signal portfolio constraints; ``None`` disables a constraint."""
-
-    group_gross_cap: Optional[float] = None
-    group_gross_cap_raise: bool = False
-    group_net_cap: Optional[float] = None
-    turnover_budget: Optional[float] = None
-    adv_participation: Optional[float] = None
-    raise_on_breach: bool = False
+from .backtest_config import ConstraintsConfig, CostModel
 
 
 def group_gross_cap(
@@ -177,9 +166,8 @@ def simulate(
     codes: np.ndarray,
     num_groups: int,
     cash: float,
-    commission: float,
-    slippage: float,
-    constraints: Constraints,
+    costs: CostModel,
+    constraints: ConstraintsConfig,
 ) -> Dict[str, np.ndarray]:
     """
     Run the bar scan over ``(T, n)`` inputs and return per-bar numpy arrays: ``equity``
@@ -187,18 +175,22 @@ def simulate(
     ``fill_size`` / ``fill_price`` ``(T, n)`` and ``breaches`` ``(T, 4)`` (gross cap, net
     cap, turnover, ADV).
     """
-    c = constraints
+    fr = (
+        constraints.sector_gross_cap_fraction,
+        constraints.group_net_cap_fraction,
+        constraints.turnover_budget_fraction,
+        constraints.adv_participation_fraction,
+    )
     f32 = lambda a: jnp.asarray(a, dtype=jnp.float32)  # noqa: E731
-    fracs = f32([c.group_gross_cap or 0.0, c.group_net_cap or 0.0, c.turnover_budget or 0.0, c.adv_participation or 0.0])
     out = _scan(
         f32(open_), f32(high), f32(low), f32(close), f32(volume), f32(weights),
         jnp.asarray(active, dtype=bool), jnp.asarray(rebalance, dtype=bool),
         jnp.asarray(codes, dtype=jnp.int32),
-        f32(cash), f32(commission), f32(slippage), fracs,
+        f32(cash), f32(costs.commission), f32(costs.slippage_frac), f32([f or 0.0 for f in fr]),
         num_groups=max(int(num_groups), 1),
-        gross_on=c.group_gross_cap is not None,
-        net_on=c.group_net_cap is not None,
-        turn_on=c.turnover_budget is not None,
-        adv_on=c.adv_participation is not None,
+        gross_on=fr[0] is not None,
+        net_on=fr[1] is not None,
+        turn_on=fr[2] is not None,
+        adv_on=fr[3] is not None,
     )
     return {k: np.asarray(v) for k, v in out.items()}

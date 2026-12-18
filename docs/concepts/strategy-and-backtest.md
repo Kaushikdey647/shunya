@@ -22,18 +22,18 @@ Each rebalance row has gross 1; multiply by capital for USD targets. The strateg
 ## `FinBT`: simulation
 
 ```python
-FinBT(fin_strat, cash=100_000, commission=0.0005, slippage_pct=0.0005).run()
+FinBT(fin_strat, cash=100_000, costs=CostModel(commission=0.0005, slippage_frac=0.0005)).run()
 ```
 
 - Computes `fin_strat.weights()` once, then runs one jitted `lax.scan` over bars (`shunya/algorithm/simulator.py`). Each rebalance bar sizes dollar targets as `weight × equity` at bar T's close; orders fill at bar T+1's open, the same timing as the live runner's market-on-open orders. Fills are **fractional shares** and there is no cash/margin rejection; orders placed on the last bar never fill.
-- `commission` is a fraction of traded value; `slippage_pct` moves the open fill adversely (buys `open × (1 + s)`, sells `open × (1 − s)`), capped at the bar's high / low.
+- `costs=CostModel(commission, slippage_frac)`: `commission` is a fraction of traded value; `slippage_frac` moves the open fill adversely (buys `open × (1 + s)`, sells `open × (1 − s)`), capped at the bar's high / low.
 - Every ticker needs finite OHLCV on the simulation calendar (the aligned calendar, or the dates all tickers share); otherwise `run()` raises and asks for `finTs.align_universe(...)`.
-- Optional post-pass constraints: `sector_gross_cap_fraction` (`sector_cap_mode`), `group_net_cap_fraction`, `turnover_budget_fraction`, `adv_participation_fraction`, combined by `constraints_mode` (`rescale` or `raise`). These are backtest-only; the live runner does not apply them.
+- Optional post-pass constraints go in `constraints=ConstraintsConfig(...)`: `sector_gross_cap_fraction` (`sector_cap_mode`), `group_net_cap_fraction`, `turnover_budget_fraction`, `adv_participation_fraction`, combined by `constraints_mode` (`rescale` or `raise`). These are backtest-only; the live runner does not apply them.
 - `run()` returns a `FinBTResults` (also kept on `FinBT.results`). `.metrics` and `.equity_curve` give the headline numbers, `.to_dict()` gives every view (metrics such as Sharpe, Sortino, max drawdown, CAGR and win rate, plus the equity curve, targets, exposures, turnover and trade events), and `.plot()` draws equity and drawdown. Views start at the first rebalance unless you pass `include_pre_execution=True`.
 
 ```python
 import jax.numpy as jnp
-from shunya import FinBT, FinStrat, TimescaleAlpacaProvider, finTs
+from shunya import CostModel, FinBT, FinStrat, TimescaleAlpacaProvider, finTs
 
 fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"], market_data=TimescaleAlpacaProvider())
 
@@ -41,7 +41,7 @@ def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
 fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
-results = FinBT(fs, cash=100_000.0, commission=0.0005).run()  # FinBTResults
+results = FinBT(fs, cash=100_000.0, costs=CostModel(commission=0.0005)).run()  # FinBTResults
 ```
 
 ## Backtests through the API

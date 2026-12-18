@@ -69,7 +69,7 @@ export default function BacktestConfigPanel({
     String(defaultFinBtConfig.commission),
   )
   const [finbtSlippage, setFinbtSlippage] = useState(
-    String(defaultFinBtConfig.slippage_pct),
+    String(defaultFinBtConfig.slippage_frac),
   )
   const [finbtSectorGroupCol, setFinbtSectorGroupCol] = useState(
     defaultFinBtConfig.sector_group_column ?? 'Sector',
@@ -170,7 +170,7 @@ export default function BacktestConfigPanel({
         ...defaultFinBtConfig,
         cash: Number(finbtCash),
         commission: Number(finbtCommission),
-        slippage_pct: Number(finbtSlippage),
+        slippage_frac: Number(finbtSlippage),
         sector_group_column: finbtSectorGroupCol,
         validate_finite_targets: finbtValidateFinite,
       }
@@ -351,7 +351,7 @@ export default function BacktestConfigPanel({
                     onChange={(e) => setFinbtCommission(e.target.value)}
                   />
                   <TextInput
-                    label="finbt.slippage_pct"
+                    label="finbt.slippage_frac"
                     type="number"
                     step="any"
                     value={finbtSlippage}

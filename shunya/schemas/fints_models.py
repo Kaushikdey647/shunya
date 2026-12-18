@@ -6,6 +6,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from ..algorithm.backtest_config import ConstraintsConfig, CostModel
 from ..enums import (
     BreachMode,
     DecayMode,
@@ -63,7 +64,7 @@ class FinBtConfig(BaseModel):
     """FinBT backtest cash, costs, and portfolio constraint settings."""
     cash: float = Field(default=100_000.0, gt=0.0)
     commission: float = Field(default=0.0, ge=0.0)
-    slippage_pct: float = Field(default=0.0, ge=0.0)
+    slippage_frac: float = Field(default=0.0, ge=0.0)
     group_column: Optional[str] = None
     sector_gross_cap_fraction: Optional[float] = Field(default=None, gt=0.0, le=1.0)
     sector_cap_mode: BreachMode = BreachMode.RESCALE
@@ -73,3 +74,19 @@ class FinBtConfig(BaseModel):
     adv_participation_fraction: Optional[float] = Field(default=None, gt=0.0, le=1.0)
     constraints_mode: BreachMode = BreachMode.RESCALE
     validate_finite_targets: bool = True
+
+    def costs(self) -> CostModel:
+        """Cost fields as the :class:`CostModel` that :class:`FinBT` takes."""
+        return CostModel(commission=self.commission, slippage_frac=self.slippage_frac)
+
+    def constraints(self) -> ConstraintsConfig:
+        """Constraint fields as the :class:`ConstraintsConfig` that :class:`FinBT` takes."""
+        return ConstraintsConfig(
+            sector_gross_cap_fraction=self.sector_gross_cap_fraction,
+            sector_cap_mode=self.sector_cap_mode,
+            sector_group_column=self.sector_group_column,
+            group_net_cap_fraction=self.group_net_cap_fraction,
+            turnover_budget_fraction=self.turnover_budget_fraction,
+            adv_participation_fraction=self.adv_participation_fraction,
+            constraints_mode=self.constraints_mode,
+        )

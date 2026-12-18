@@ -6,6 +6,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from shunya.algorithm.finstrat import FinStrat
 from shunya.data.fints import finTs
+from shunya.schemas.fints_models import FinBtConfig
 
 
 @runtime_checkable
@@ -17,7 +18,7 @@ class BacktestEngine(Protocol):
         fin_strat: FinStrat,
         fin_ts: finTs,
         *,
-        finbt_kwargs: dict[str, Any],
+        config: FinBtConfig,
     ) -> dict[str, Any]:
         """Execute one backtest; keys include ``metrics``, ``equity_curve``, ``turnover_history``, etc."""
         ...
