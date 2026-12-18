@@ -247,7 +247,7 @@ class finTs:
         # Provider contract: Date-like index per :class:`~shunya.data.timeframes.BarIndexPolicy`.
         try:
             pd.DatetimeIndex(pd.to_datetime(raw.index))
-        except Exception as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError(
                 "Provider output index must be DatetimeIndex-compatible."
             ) from exc

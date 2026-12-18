@@ -131,8 +131,9 @@ def patch_app_settings(body: RuntimeOverlayPatch, background_tasks: BackgroundTa
     clean = {k: merged[k] for k in TUNABLE_KEYS if k in merged}
     try:
         runtime_repo.save_runtime_payload(clean)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"Failed to save settings: {exc!s}") from exc
+    except Exception as exc:  # noqa: BLE001 — any DB failure maps to 503
+        _log.exception("runtime settings save failed")
+        raise HTTPException(status_code=503, detail="Failed to save settings to the database.") from exc
     clear_tunables_cache()
     eff = get_effective_tunables(force_refresh=True)
     keys = list(body.model_dump(exclude_unset=True).keys())

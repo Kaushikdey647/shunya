@@ -236,7 +236,7 @@ def default_fundamental_data_provider():
 
     try:
         get_database_url()
-    except Exception as exc:
+    except ValueError as exc:
         raise RuntimeError(
             "attach_fundamentals requires DATABASE_URL / SHUNYA_DATABASE_URL and "
             "sec_facts populated via shunya-timescale ingest-companyfacts"

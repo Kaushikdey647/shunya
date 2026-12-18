@@ -18,8 +18,8 @@ def read_control(store: "PostgresLiveStore") -> Control:
     """Fail closed: any error reading the flag reports ``halted``."""
     try:
         return store.get_control()
-    except Exception as exc:  # noqa: BLE001
-        _log.error("kill-switch state unreadable; treating as halted: %s", exc)
+    except Exception as exc:  # noqa: BLE001 — fail closed on any error
+        _log.exception("kill-switch state unreadable; treating as halted")
         return Control(state=ControlState.HALTED, level=KillLevel.HALT, reason=f"control unreadable: {exc}")
 
 
@@ -40,9 +40,9 @@ def engage_kill(
     try:
         store.set_control(state=ControlState.HALTED, level=level, reason=reason, actor=actor)
         out["flag_set"] = True
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — broker steps must still run
         out["flag_error"] = str(exc)
-        _log.error("kill switch flag write failed: %s", exc)
+        _log.exception("kill switch flag write failed")
     try:
         if level in (KillLevel.CANCEL, KillLevel.FLATTEN) and broker is not None:
             out["orders_cancelled"] = broker.cancel_all()
@@ -50,11 +50,11 @@ def engage_kill(
             out["positions_closed"] = broker.close_all()
     except Exception as exc:  # noqa: BLE001 — flag is already set; report broker failure
         out["broker_error"] = str(exc)
-        _log.error("kill switch broker step failed: %s", exc)
+        _log.exception("kill switch broker step failed")
     try:
         store.audit(actor, "kill", {"reason": reason, **out})
-    except Exception as exc:  # noqa: BLE001
-        _log.error("kill switch audit write failed: %s", exc)
+    except Exception:  # noqa: BLE001 — audit is best effort; the kill already happened
+        _log.exception("kill switch audit write failed")
     return out
 
 

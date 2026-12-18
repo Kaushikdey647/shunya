@@ -397,7 +397,7 @@ def _ping_heartbeat() -> None:
         return
     try:
         urllib.request.urlopen(url, timeout=5).close()  # noqa: S310 — operator-configured URL
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — monitoring ping must not fail the tick
         _log.warning("heartbeat ping failed: %s", exc)
 
 
@@ -465,7 +465,7 @@ def tick(
             TickStatus.ERROR if any("error" in b for b in result["books"].values()) else TickStatus.OK
         )
         return result
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — a tick always reports a status and heartbeats
         _log.exception("tick failed")
         result["status"] = TickStatus.ERROR
         result["error"] = str(exc)
@@ -475,5 +475,5 @@ def tick(
             store.write_heartbeat(result.get("status", TickStatus.ERROR))
             if result.get("status") in (TickStatus.OK, TickStatus.HALTED):
                 _ping_heartbeat()
-        except Exception as exc:  # noqa: BLE001
-            _log.error("heartbeat write failed: %s", exc)
+        except Exception:  # noqa: BLE001 — best effort after the tick
+            _log.exception("heartbeat write failed")

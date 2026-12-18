@@ -111,8 +111,6 @@ def create_alpha(body: AlphaCreate, background_tasks: BackgroundTasks) -> AlphaO
                 http_status=409,
             ) from exc
         raise
-    except Exception as exc:  # noqa: BLE001
-        raise ShunyaError(str(exc), code=ErrorCode.VALIDATION_ERROR, http_status=400) from exc
     schedule_notification(
         background_tasks,
         level="info",

@@ -106,9 +106,3 @@ async def post_data_summary(body: DataSummaryRequest) -> DataSummaryResponse:
             code=ErrorCode.VALIDATION_ERROR,
             http_status=400,
         ) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise ShunyaError(
-            str(exc),
-            code=ErrorCode.VALIDATION_ERROR,
-            http_status=400,
-        ) from exc

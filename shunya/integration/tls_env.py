@@ -6,6 +6,8 @@ import logging
 import os
 from typing import Final
 
+import urllib3
+
 _LOG = logging.getLogger(__name__)
 
 _TRUTHY: Final = frozenset({"1", "true", "yes", "on"})
@@ -43,10 +45,5 @@ def disable_insecure_request_warnings_once() -> None:
     global _urllib3_warnings_disabled
     if _urllib3_warnings_disabled:
         return
-    try:
-        import urllib3
-
-        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-    except Exception:
-        pass
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     _urllib3_warnings_disabled = True

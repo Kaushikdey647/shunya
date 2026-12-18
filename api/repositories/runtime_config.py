@@ -6,6 +6,8 @@ import json
 import logging
 from typing import Any, Mapping, Optional
 
+import psycopg
+
 from api.db import cursor_dict
 
 logger = logging.getLogger(__name__)
@@ -27,7 +29,7 @@ def fetch_runtime_payload() -> Optional[dict[str, Any]]:
             if isinstance(raw, str):
                 return dict(json.loads(raw))
             return dict(raw)  # type: ignore[arg-type]
-    except Exception as exc:  # noqa: BLE001
+    except (psycopg.Error, RuntimeError) as exc:  # DB down / table missing / no URL configured
         logger.debug("runtime_config fetch skipped: %s", exc)
         return None
 
