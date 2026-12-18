@@ -14,13 +14,13 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ## Backtest fidelity (`FinBT`, `FinStrat`, `finTs`)
 
-- [ ] **Document the simulation contract** — bar timestamps (open vs close), rebalance moment vs bar boundary, and how `FinStrat.weights()` rows map to fills (see `docs/concepts/pipeline-alpha-to-execution.md`, extend if gaps). Must cover both execution modes once they exist: `open` = signal on T's full bar, fill at T+1 open; `close` = signal on T's pre-close bar, fill at T's close ([#10](https://github.com/Kaushikdey647/shunya/issues/10), [#12](https://github.com/Kaushikdey647/shunya/issues/12)).
+- [x] **Document the simulation contract** — done for `open` mode in `docs/concepts/strategy-and-backtest.md` (targets sized at T's close, fills at T+1 open, fractional, no cash rejection, last-bar orders never fill). Extend with `close` mode alongside #12: `open` = signal on T's full bar, fill at T+1 open; `close` = signal on T's pre-close bar, fill at T's close ([#10](https://github.com/Kaushikdey647/shunya/issues/10), [#12](https://github.com/Kaushikdey647/shunya/issues/12)).
 - [ ] **Execution-mode contract** ([#10](https://github.com/Kaushikdey647/shunya/issues/10)) — per-alpha `execution: open|close` in `FinStrat` config, API/OpenAPI schema, UI and strategy versions; add the `ExecutionMode` enum to `shunya/enums.py` then (deferred in A below).
 - [ ] **Mode-aware fills in `FinBT`** ([#12](https://github.com/Kaushikdey647/shunya/issues/12)) — today the simulator only fills at the next bar's open; add same-bar close fills for `close` alphas, run on the matching dataset.
 - [ ] **Align default costs with Alpaca** — commission schedule, regulatory fees (SEC fee on sells, FINRA TAF per share; [#12](https://github.com/Kaushikdey647/shunya/issues/12)), and whether backtest uses the same assumptions as paper/live (configurable, versioned defaults). Add them to `CostModel`.
 - [ ] **Slippage model** — explicit model (fixed bps, spread fraction, volume participation) and sensitivity runs; avoid implicit “perfect mid” unless documented.
 - [ ] **Price basis** — define and test: last vs bid/ask vs bar close for notionals and fills; match what the live runner (`shunya/live/runner.py`) uses for `prices` inputs. For `close` mode the signal price is the pre-close bar, the fill is the closing auction ([#11](https://github.com/Kaushikdey647/shunya/issues/11)).
-- [ ] **Corporate actions** — document current behavior (none vs simplistic); if excluded, state impact on long-held backtests.
+- [x] **Corporate actions** — documented: raw bars + Alpaca corporate actions stored, prices adjusted at read time (`docs/how-to/load-market-data.md`, `docs/concepts/data-model.md`).
 - [ ] **Constraint semantics** — sector/group caps, turnover budget, ADV participation: unit tests for edge cases (empty universe, single name, all NaN scores).
 - [ ] **Determinism** — seed or fix any stochastic paths; record library versions in backtest job metadata for reproducibility.
 - [ ] **Benchmark path** — ensure benchmark series uses same calendar and return definition as portfolio equity (`api/runner.py` benchmark block).
@@ -29,7 +29,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ## Live & paper execution accuracy (`shunya/live/`, `alpaca-py` REST)
 
-- [ ] **Order idempotency** — client order IDs: uniqueness, retries, and worker restarts without duplicate submissions. Include the execution mode in the id once CLS exists ([#13](https://github.com/Kaushikdey647/shunya/issues/13)).
+- [x] **Order idempotency** — deterministic `client_order_id(book, session, symbol)` (`shunya/live/runner.py`) and an idempotent `tick`, so re-runs and restarts don't double-submit. Add the execution mode to the id with CLS ([#13](https://github.com/Kaushikdey647/shunya/issues/13)).
 - [ ] **CLS (market-on-close) path** ([#13](https://github.com/Kaushikdey647/shunya/issues/13)) — live runner aggregates all deployed alphas per mode, nets per mode, and submits CLS orders before Alpaca's close-auction cutoff on a close-mode schedule (OPG path unchanged). `needs-paper-verification`.
 - [ ] **Partial fills & cancels** — reconcile tests against every Alpaca order status the runner reads (partially filled, canceled, expired OPG/CLS).
 - [ ] **Fractional vs whole shares** — explicit policy per book (OPG/CLS orders must be whole shares); reject or round with documented rules before submit.
@@ -40,7 +40,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ## Reconciliation & observability
 
-- [ ] **Startup reconciliation** — on each tick: pull positions + open orders from Alpaca; diff vs the Postgres ledger; repair or alert.
+- [x] **Startup reconciliation** — `reconcile_book` records fills after the open and verifies sleeve ledgers sum to Alpaca positions; `shunya-live status` reports ledger drift.
 - [ ] **Periodic reconcile job** — optional cron/worker task: DB vs Alpaca positions for paper/live accounts.
 - [ ] **Structured execution audit log** — signal → target → order → fill chain per run id in one queryable shape.
 - [ ] **Metrics** — fill rate, cancel/reject counts, auction fill price vs signal price.
@@ -79,7 +79,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 - [ ] **“Truth table” doc** — one page: data source × environment (backtest / paper / live) × symbol type.
 - [ ] **Railway crons + runbook** ([#14](https://github.com/Kaushikdey647/shunya/issues/14)) — `deploy/railway/live-web.toml` / `live-cron.toml` and `docs/how-to/deploy-live-runner.md` exist. Missing: a daily ingest cron (`shunya-timescale update-daily`), a Postgres service definition, and runbook sections for a missed window, mass reject, reconcile drift and re-ingest.
-- [ ] **Config reference** — env vars affecting execution and backtest (`SHUNYA_ALPACA_*`, TLS, feeds) in single table.
+- [x] **Config reference** — `docs/reference/configuration.md` (Alpaca keys, paper flag, bar feed/adjustment, `SHUNYA_TLS_VERIFY`, API settings).
 
 ---
 
@@ -196,7 +196,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 1. ~~Delete dead code (intraday, `streaming/`)~~ — done.
 2. ~~`DateLike`/`DateRange` + enums (A)~~ — done.
 3. ~~Config objects (B)~~ — done; leftover splat/twins still open under B.
-4. `except Exception` audit (D) on `live/` first; scrub ghost `oms`/`ems` refs + dead `examples` import_ref + #28 leftovers.
+4. ~~`except Exception` audit (D) on `live/` first; scrub ghost `oms`/`ems` refs + dead `examples` import_ref + #28 leftovers~~ — done (UI `tradeDeskStore` naming still open).
 5. Delete or re-wire CrossSection adapters; isolate `Future_1d_Ret`; public calendar API.
 6. Tooling + golden/property pins (G) before structural splits.
 7. `finTs` split + viz move + other god-module shrinks + ports/Settings (C). The `api/` repository split and `live/store.py` shrink ride on the ORM port (M6).
