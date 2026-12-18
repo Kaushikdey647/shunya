@@ -76,10 +76,10 @@ These are enforced in review. Existing code that breaks them is tracked in `TODO
 
 ### Structure and dependencies
 
-- **Dependency direction:** `api → shunya`, never the reverse. `shunya/live/` depends on `shunya/algorithm` and `shunya/ports`, not on `shunya/data/timescale`. Concrete providers are injected through `Protocol`s in `shunya/ports/`, not constructed as fallbacks inside library classes.
+- **Dependency direction:** `api → shunya`, never the reverse. `shunya/live/` depends on `shunya/algorithm` and `shunya/ports`, not on `shunya/data/timescale`. Layers run `shunya.live > shunya.algorithm > shunya.data`. These rules are `[tool.importlinter]` contracts in `pyproject.toml`, checked by `tests/test_import_contracts.py` (`uv run --extra dev lint-imports` for the full report); an `ignored_imports` entry needs a reason comment. Concrete providers are injected by the caller (the API factory, the `shunya-live` CLI), not constructed as fallbacks inside library classes. Environment variables are parsed once into a settings object (`AlpacaRuntimeSettings`, `MarketDataSettings`), not read ad hoc inside providers.
 - **One responsibility per module.** Aim for under ~500 lines per module and ~60 lines per function; split load / compute / present instead of growing a god class. In `api/`, keep SQL (repositories), computation (services) and response shaping (schemas) separate, and inject a connection or session instead of passing raw DSNs.
 - **No reaching into private attributes** of another object (`obj._calendar`); add a public accessor.
-- **No plotting in data or result models.** Plotting lives in a viz module that imports matplotlib lazily; the API and cron runner must not need it.
+- **No plotting in data or result models.** Plotting lives in `shunya.viz` (the `viz` extra); the API and cron runner must not import it.
 - **Keep imports at the top of the module.** An inline import needs a documented circular-dependency reason.
 - **Delete dead code** instead of keeping unused ports, adapters, compatibility aliases or shims for removed providers. Scheduling is daily at minimum: no intraday bar specs, streaming or OMS/EMS layers.
 - **No lookahead features** (anything using `shift(-n)`) in `finTs` feature engineering; labels for research belong in the research code that needs them.

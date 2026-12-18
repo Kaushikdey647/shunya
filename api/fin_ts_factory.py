@@ -13,7 +13,7 @@ from api.timescale_classifications import load_classifications_for_tickers
 
 def build_fin_ts(req: FinTsRequest) -> finTs:
     """Build the panel; provider resolution raises ``FinTsConfigurationError`` on missing DSN / keys."""
-    md: MarketDataProvider = resolve_market_data_provider(req)
+    md: MarketDataProvider = resolve_market_data_provider(req.market_data_provider, req.ticker_list)
     classifications = load_classifications_for_tickers(list(req.ticker_list)) if req.ticker_list else None
 
     fundamental_data = SecCompanyfactsFundamentalProvider() if req.attach_fundamentals else None

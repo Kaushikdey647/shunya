@@ -63,7 +63,14 @@ api = [
     "httpx>=0.28.0",
     "pyright>=1.1.350",
 ]
-dev = ["pytest>=8.0", "testcontainers[postgres]>=4.7.0", "twine>=6.0", "httpx>=0.28.0", "pyright>=1.1.350"]
+dev = [
+    "pytest>=8.0",
+    "testcontainers[postgres]>=4.7.0",
+    "twine>=6.0",
+    "httpx>=0.28.0",
+    "pyright>=1.1.350",
+    "import-linter>=2.1",
+]
 
 [project.scripts]
 shunya-timescale = "shunya.data.timescale.cli:main"
@@ -96,4 +103,29 @@ docs = [
     "mkdocs-material>=9.5.0",
     "mkdocs-mermaid2-plugin>=1.2.0",
     "mkdocstrings[python]>=0.26.0",
+]
+
+[tool.importlinter]
+root_packages = ["shunya", "api"]
+
+[[tool.importlinter.contracts]]
+name = "shunya never imports api"
+type = "forbidden"
+source_modules = ["shunya"]
+forbidden_modules = ["api"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: live > algorithm > data"
+type = "layers"
+layers = ["shunya.live", "shunya.algorithm", "shunya.data"]
+
+[[tool.importlinter.contracts]]
+name = "live does not touch Timescale (CLI is the composition root)"
+type = "forbidden"
+source_modules = ["shunya.live"]
+forbidden_modules = ["shunya.data.timescale"]
+ignored_imports = [
+    "shunya.live.cli -> shunya.data.timescale.sec_facts_provider",
+    # live_* migrations move to the ORM migration runner (#24).
+    "shunya.live.store -> shunya.data.timescale.dbutil",
 ]

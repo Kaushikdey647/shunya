@@ -1,6 +1,8 @@
-"""Map :class:`~shunya.schemas.fints_models.FinTsRequest` to :func:`resolve_market_route` + provider construction."""
+"""Map a FinTS market-data mode to :func:`resolve_market_route` + provider construction."""
 
 from __future__ import annotations
+
+from typing import Sequence
 
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.errors import (
@@ -11,12 +13,11 @@ from shunya.data.market_data.resolve import resolve_market_route
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider, MarketDataProvider
 from shunya.errors import ErrorCode, FinTsConfigurationError
-from shunya.schemas import FinTsRequest
 
 
-def _fints_route_context(req: FinTsRequest) -> MarketDataRouteContext:
-    """Build a :class:`MarketDataRouteContext` from a :class:`FinTsRequest`."""
-    syms = tuple(str(t).strip() for t in req.ticker_list if str(t).strip())
+def _fints_route_context(tickers: Sequence[str]) -> MarketDataRouteContext:
+    """Build a :class:`MarketDataRouteContext` for ``tickers``."""
+    syms = tuple(str(t).strip() for t in tickers if str(t).strip())
     return MarketDataRouteContext(symbols=syms)
 
 
@@ -28,13 +29,13 @@ def _route_mode_for_fints(provider: str) -> str:
     return p
 
 
-def resolve_market_data_provider(req: FinTsRequest) -> MarketDataProvider:
+def resolve_market_data_provider(mode: str, tickers: Sequence[str]) -> MarketDataProvider:
     """
     Same eligibility as HTTP OHLCV routing (:func:`resolve_market_route`), then pick the
     primary :class:`~shunya.data.providers.MarketDataProvider` (v1: no manifest TTL / writeback).
     """
-    mode_in = str(req.market_data_provider).strip().lower()
-    ctx = _fints_route_context(req)
+    mode_in = str(mode).strip().lower()
+    ctx = _fints_route_context(tickers)
     route_mode = _route_mode_for_fints(mode_in)
 
     try:

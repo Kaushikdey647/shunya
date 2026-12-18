@@ -92,17 +92,11 @@ def test_fints_bridge_stored_modes_use_timescale_alpaca_provider(monkeypatch) ->
     from shunya.data.market_data.fints_bridge import resolve_market_data_provider
     from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
     from shunya.errors import FinTsConfigurationError
-    from shunya.schemas import FinTsRequest
-
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:1/x")  # not connected at construction
     for mode in ("auto", "timescale", "best_effort"):
-        req = FinTsRequest(
-            start_date="2024-01-01", end_date="2024-02-01", ticker_list=["AAPL"], market_data_provider=mode
-        )
-        assert isinstance(resolve_market_data_provider(req), TimescaleAlpacaProvider)
+        assert isinstance(resolve_market_data_provider(mode, ["AAPL"]), TimescaleAlpacaProvider)
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SHUNYA_DATABASE_URL", raising=False)
-    req = FinTsRequest(start_date="2024-01-01", end_date="2024-02-01", ticker_list=["AAPL"])
     with pytest.raises(FinTsConfigurationError):
-        resolve_market_data_provider(req)
+        resolve_market_data_provider("auto", ["AAPL"])
