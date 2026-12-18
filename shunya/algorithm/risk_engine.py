@@ -10,13 +10,12 @@ import inspect
 import logging
 import math
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import (
     Any,
     Callable,
     Dict,
     List,
-    Literal,
     Mapping,
     Optional,
     Sequence,
@@ -27,6 +26,7 @@ from typing import (
 
 import numpy as np
 
+from ..enums import BreachMode
 from .execution import OrderAttempt
 from .targets import (
     apply_group_gross_cap,
@@ -67,7 +67,7 @@ def ledoit_wolf_available() -> bool:
         return False
 
 
-class ShortabilityMode(str, Enum):
+class ShortabilityMode(StrEnum):
     """How to treat symbols that are not shortable when targets imply more short."""
 
     ZERO_NEW_SHORT = "zero_new_short"
@@ -97,7 +97,7 @@ class RiskVetConfig:
 
     sector_gross_cap_fraction: Optional[float] = None
     sector_net_cap_fraction: Optional[float] = None
-    constraints_on_breach: Literal["rescale", "raise"] = "rescale"
+    constraints_on_breach: BreachMode = BreachMode.RESCALE
 
     vol_target_annual: Optional[float] = None
     """Annualized vol target for scaling when realized vol is computed."""

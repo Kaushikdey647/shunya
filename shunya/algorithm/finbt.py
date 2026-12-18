@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from ..enums import BreachMode, Neutralization
 from .finbt_results import FinBTResults
 from .finstrat import FinStrat
 from .simulator import Constraints, simulate
@@ -45,12 +46,12 @@ class FinBT:
         slippage_pct: float = 0.0,
         group_column: Optional[str] = None,
         sector_gross_cap_fraction: Optional[float] = None,
-        sector_cap_mode: str = "rescale",
+        sector_cap_mode: BreachMode = BreachMode.RESCALE,
         sector_group_column: str = "Sector",
         group_net_cap_fraction: Optional[float] = None,
         turnover_budget_fraction: Optional[float] = None,
         adv_participation_fraction: Optional[float] = None,
-        constraints_mode: str = "rescale",
+        constraints_mode: BreachMode = BreachMode.RESCALE,
         validate_finite_targets: bool = True,
     ) -> None:
         fin_ts = fin_strat.fin_ts
@@ -71,7 +72,7 @@ class FinBT:
             raise ValueError("slippage_pct must be non-negative")
         self._group_column = group_column
         n = fin_strat.neutralization
-        if n == "group":
+        if n is Neutralization.GROUP:
             if not self._group_column:
                 self._group_column = "Sector"
             if self._group_column not in df.columns:
@@ -80,30 +81,28 @@ class FinBT:
                     "Expected one of {'Sector', 'Industry'} "
                     "or a custom column added per (Ticker, Date)."
                 )
-        elif n == "sector":
+        elif n is Neutralization.SECTOR:
             if "Sector" not in df.columns:
                 raise KeyError(
                     "neutralization='sector' requires a 'Sector' column on fin_ts.df "
                     "(e.g. attach classifications or equivalent)."
                 )
-        elif n == "industry":
+        elif n is Neutralization.INDUSTRY:
             if "Industry" not in df.columns:
                 raise KeyError(
                     "neutralization='industry' requires an 'Industry' column on fin_ts.df "
                     "(e.g. attach classifications or equivalent)."
                 )
         self._sector_gross_cap_fraction = sector_gross_cap_fraction
-        self._sector_cap_mode = str(sector_cap_mode)
+        self._sector_cap_mode = BreachMode(sector_cap_mode)
         self._sector_group_column = str(sector_group_column)
         self._group_net_cap_fraction = group_net_cap_fraction
         self._turnover_budget_fraction = turnover_budget_fraction
         self._adv_participation_fraction = adv_participation_fraction
-        self._constraints_mode = str(constraints_mode)
+        self._constraints_mode = BreachMode(constraints_mode)
         if self._sector_gross_cap_fraction is not None:
             if not (0.0 < float(self._sector_gross_cap_fraction) <= 1.0):
                 raise ValueError("sector_gross_cap_fraction must be in (0, 1]")
-            if self._sector_cap_mode not in ("rescale", "raise"):
-                raise ValueError("sector_cap_mode must be 'rescale' or 'raise'")
             if self._sector_group_column not in df.columns:
                 raise KeyError(
                     f"sector_group_column {self._sector_group_column!r} not found in fin_ts.df"
@@ -114,8 +113,6 @@ class FinBT:
             raise ValueError("turnover_budget_fraction must be in (0, 2]")
         if self._adv_participation_fraction is not None and not (0.0 < float(self._adv_participation_fraction) <= 1.0):
             raise ValueError("adv_participation_fraction must be in (0, 1]")
-        if self._constraints_mode not in ("rescale", "raise"):
-            raise ValueError("constraints_mode must be 'rescale' or 'raise'")
         self._validate_finite_targets = bool(validate_finite_targets)
         self._results: Optional[FinBTResults] = None
 
@@ -251,7 +248,7 @@ class FinBT:
         )
         for k, mode in enumerate(modes):
             hit = np.flatnonzero(breaches[:, k])
-            if mode == "raise" and len(hit):
+            if mode is BreachMode.RAISE and len(hit):
                 raise ValueError(f"{_BREACH_NAMES[k]} breached at {dates[hit[0]]}")
 
     def _build_results(

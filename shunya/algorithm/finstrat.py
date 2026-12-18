@@ -5,22 +5,19 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, List, Literal, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
+from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode
 from ..data.fints import ContextOhlcvTensorBundle, finTs
 from ..data.timeframes import normalize_bar_timestamp
 from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 
-Neutralization = Literal["none", "market", "group", "sector", "industry"]
-DecayMode = Literal["ema", "linear"]
-NanPolicy = Literal["strict", "zero_fill"]
-TemporalMode = Literal["bar_step", "elapsed_trading_time"]
 STANDARD_GROUP_COLUMNS: Tuple[str, ...] = ("Sector", "Industry")
 
 
@@ -54,10 +51,10 @@ def _post_alpha_pipeline(
     decay: jnp.ndarray,
     max_weight: jnp.ndarray,
     *,
-    decay_mode: str,
+    decay_mode: DecayMode,
     decay_window: int,
     truncation: float,
-    neutralization: str,
+    neutralization: Neutralization,
     num_groups: int,
 ) -> jnp.ndarray:
     """
@@ -68,7 +65,7 @@ def _post_alpha_pipeline(
     """
     n = raw.shape[1]
 
-    if decay_mode == "ema":
+    if decay_mode is DecayMode.EMA:
 
         def ema_step(state, row):
             prev, has = state
@@ -105,9 +102,9 @@ def _post_alpha_pipeline(
     s = jnp.where(active, s, nan)
     if truncation > 0.0:
         s = jnp.where(active, cross_section.winsorize(s, truncation), nan)
-    if neutralization == "market":
+    if neutralization is Neutralization.MARKET:
         s = jnp.where(active, cross_section.neutralize_market(s), nan)
-    elif neutralization in ("group", "sector", "industry"):
+    elif neutralization.is_grouped:
         s = jnp.where(active, cross_section.neutralize_group_codes(s, codes, num_groups), nan)
     w = cross_section.scale(s)
     clipped = jnp.clip(w, -max_weight, max_weight)
@@ -134,13 +131,13 @@ class FinStrat:
         fin_ts: finTs,
         algorithm: Callable[[AlphaContext], Union[AlphaSeries, jnp.ndarray]],
         *,
-        decay_mode: DecayMode = "ema",
+        decay_mode: DecayMode = DecayMode.EMA,
         decay: float = 0.0,
         decay_window: int = 1,
         signal_delay: int = 0,
-        nan_policy: NanPolicy = "strict",
-        temporal_mode: TemporalMode = "bar_step",
-        neutralization: Neutralization = "market",
+        nan_policy: NanPolicy = NanPolicy.STRICT,
+        temporal_mode: TemporalMode = TemporalMode.BAR_STEP,
+        neutralization: Neutralization = Neutralization.MARKET,
         truncation: float = 0.0,
         max_single_weight: Optional[float] = None,
     ) -> None:
@@ -161,9 +158,11 @@ class FinStrat:
             truncation: Symmetric winsor fraction in ``[0, 0.5)``.
             max_single_weight: Optional per-name gross cap as fraction of gross.
         """
-        if decay_mode not in ("ema", "linear"):
-            raise ValueError(f"decay_mode must be 'ema' or 'linear', got {decay_mode!r}")
-        if decay_mode == "ema":
+        decay_mode = DecayMode(decay_mode)
+        nan_policy = NanPolicy(nan_policy)
+        temporal_mode = TemporalMode(temporal_mode)
+        neutralization = Neutralization(neutralization)
+        if decay_mode is DecayMode.EMA:
             if not (0.0 <= decay < 1.0):
                 raise ValueError(f"decay must be in [0, 1) for ema mode, got {decay}")
         else:
@@ -171,17 +170,6 @@ class FinStrat:
                 raise ValueError(f"decay_window must be >= 1 for linear mode, got {decay_window}")
         if signal_delay < 0:
             raise ValueError(f"signal_delay must be non-negative, got {signal_delay}")
-        if nan_policy not in ("strict", "zero_fill"):
-            raise ValueError(f"nan_policy must be 'strict' or 'zero_fill', got {nan_policy!r}")
-        if temporal_mode not in ("bar_step", "elapsed_trading_time"):
-            raise ValueError(
-                f"temporal_mode must be 'bar_step' or 'elapsed_trading_time', got {temporal_mode!r}"
-            )
-        if neutralization not in ("none", "market", "group", "sector", "industry"):
-            raise ValueError(
-                "neutralization must be 'none', 'market', 'group', 'sector', or 'industry', "
-                f"got {neutralization!r}"
-            )
         if truncation < 0 or truncation >= 0.5:
             raise ValueError(f"truncation must be in [0, 0.5), got {truncation}")
         if max_single_weight is not None and not (0.0 < max_single_weight <= 1.0):
@@ -333,8 +321,10 @@ class FinStrat:
 
         codes = np.zeros((t_len, n), dtype=np.int32)
         num_groups = 1
-        if self._neutralization in ("group", "sector", "industry"):
-            col = {"sector": "Sector", "industry": "Industry"}.get(self._neutralization, group_column)
+        if self._neutralization.is_grouped:
+            col = {Neutralization.SECTOR: "Sector", Neutralization.INDUSTRY: "Industry"}.get(
+                self._neutralization, group_column
+            )
             if not col:
                 raise ValueError("group_column is required when neutralization='group'")
             codes, known, labels = self.group_codes(col)
@@ -345,7 +335,7 @@ class FinStrat:
                 t, j = map(int, np.argwhere(missing)[0])
                 raise ValueError(f"Missing group label for {tickers[j]!r} at {cal[src[t]]}")
 
-        if self._nan_policy == "strict":
+        if self._nan_policy is NanPolicy.STRICT:
             bad = tradable & ~np.isfinite(raw_exec)
             if bad.any():
                 t = int(np.argwhere(bad)[0][0])
@@ -398,7 +388,7 @@ class FinStrat:
     def _decay_gaps(self, cal: pd.DatetimeIndex, rebalance: np.ndarray) -> np.ndarray:
         """Bars since the previous rebalance, for decay (1 unless ``elapsed_trading_time``)."""
         gaps = np.ones(len(cal), dtype=np.int32)
-        if self._temporal_mode != "elapsed_trading_time":
+        if self._temporal_mode is not TemporalMode.ELAPSED_TRADING_TIME:
             return gaps
         last: Optional[pd.Timestamp] = None
         for t in np.flatnonzero(rebalance):
