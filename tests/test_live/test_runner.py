@@ -8,7 +8,6 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock
 
-import jax.numpy as jnp
 import pandas as pd
 import pytest
 

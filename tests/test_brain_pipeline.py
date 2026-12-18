@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import jax.numpy as jnp
 import numpy as np
-import pandas as pd
 import pytest
 
 from shunya.algorithm.cross_section import neutralize_market, rank, winsorize
