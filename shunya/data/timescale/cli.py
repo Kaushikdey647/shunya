@@ -1,4 +1,4 @@
-"""CLI: apply migrations and bootstrap TimescaleDB from live providers."""
+"""CLI: apply Alembic migrations and bootstrap TimescaleDB from live providers."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from datetime import date
 from pathlib import Path
 from typing import List, Sequence
 
-from .dbutil import apply_migrations, get_database_url
+from shunya.db.migrate import upgrade
+
+from .dbutil import get_database_url
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
 
 
@@ -140,8 +142,8 @@ def cmd_update_daily(args: argparse.Namespace) -> int:
 
 
 def cmd_migrate(_: argparse.Namespace) -> int:
-    """Apply packaged SQL migrations via :func:`apply_migrations`."""
-    apply_migrations()
+    """Upgrade the schema to the latest Alembic revision."""
+    upgrade()
     return 0
 
 
@@ -225,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("migrate", help="Apply packaged SQL migrations (shunya/data/timescale/migrations/*.sql)")
+    sub.add_parser("migrate", help="Upgrade the schema to the latest Alembic revision (shunya/db/alembic)")
 
     sub.add_parser(
         "sync-index-memberships",

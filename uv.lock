@@ -2515,6 +2515,7 @@ notebook = [
     { name = "ipykernel" },
 ]
 timescale = [
+    { name = "alembic" },
     { name = "psycopg", extra = ["binary"] },
     { name = "rich" },
 ]
@@ -2537,6 +2538,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
+    { name = "alembic", marker = "extra == 'timescale'", specifier = ">=1.18.4" },
     { name = "alpaca-py", specifier = ">=0.43.2" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115.0" },
     { name = "finta", specifier = ">=1.3" },

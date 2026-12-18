@@ -91,9 +91,9 @@ def test_alphas_crud_and_backtest_job(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", api_database_url_queue_isolated)
-    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.db.migrate import upgrade
 
-    apply_migrations()
+    upgrade()
 
     import psycopg
 
@@ -185,9 +185,9 @@ def test_delete_backtest_jobs_single_batch_and_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", api_database_url_queue_isolated)
-    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.db.migrate import upgrade
 
-    apply_migrations()
+    upgrade()
 
     import psycopg
 

@@ -22,7 +22,7 @@ from .timeframes import (
     trading_time_distance,
 )
 
-from .timescale.dbutil import apply_migrations, get_database_url
+from .timescale.dbutil import get_database_url
 from .timescale.alpaca_provider import TimescaleAlpacaProvider
 
 __all__ = [
@@ -38,7 +38,6 @@ __all__ = [
     "PanelAlignReport",
     "PanelQADiagnostics",
     "TimescaleAlpacaProvider",
-    "apply_migrations",
     "get_database_url",
     "build_trading_calendar",
     "default_bar_index_policy",

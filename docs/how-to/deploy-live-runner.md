@@ -32,7 +32,7 @@ Set these variables on **both** services:
 
 Real-money keys are refused unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
 
-The web service creates the `live_*` tables on startup (`RUN_MIGRATIONS=1`, the default). From a shell you can run `shunya-live migrate` instead.
+The web service upgrades the schema (Alembic `upgrade head`, which includes the `live_*` tables) on startup (`RUN_MIGRATIONS=1`, the default). From a shell you can run `shunya-live migrate` instead.
 
 The repo-root `railway.toml` is the separate **research API** service (`uvicorn api.main:app`, health check `/healthz`); it needs `DATABASE_URL`, a one-off `shunya-timescale migrate`, and `SHUNYA_CORS_ORIGINS` if the UI is hosted elsewhere. The live runner does not depend on it.
 

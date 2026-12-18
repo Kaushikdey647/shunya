@@ -31,7 +31,7 @@ Then keep it current with `update-daily` (below).
 
 ### 1. Migrate
 
-`shunya-timescale migrate` applies every SQL file in `shunya/data/timescale/migrations/` in order. Files are idempotent and re-applied on each run. Docker Compose runs it automatically (`bootstrap` and `api` with `RUN_MIGRATIONS=1`).
+`shunya-timescale migrate` upgrades the schema to the latest Alembic revision (a no-op when already current). Docker Compose runs it automatically (`bootstrap` and `api` with `RUN_MIGRATIONS=1`).
 
 ### 2. Symbol master: `sync-reference`
 

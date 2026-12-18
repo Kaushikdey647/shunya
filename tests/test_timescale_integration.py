@@ -5,6 +5,13 @@ from __future__ import annotations
 import os
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine
+
+from shunya.db.engine import sqlalchemy_url
+from shunya.db.migrate import include_object, upgrade
+from shunya.db.models import Base
 
 pytestmark = pytest.mark.timescale
 
@@ -37,9 +44,8 @@ def test_sec_reference_flag_and_view(timescale_dsn: str, monkeypatch: pytest.Mon
 
     monkeypatch.setenv("DATABASE_URL", timescale_dsn)
     from shunya.data.timescale import reference_sync as rs
-    from shunya.data.timescale.dbutil import apply_migrations
 
-    apply_migrations()
+    upgrade()
     with psycopg.connect(timescale_dsn) as conn:
         try:
             with conn.cursor() as cur:
@@ -77,9 +83,8 @@ def test_alpaca_bars_coverage_refresh(timescale_dsn: str, monkeypatch: pytest.Mo
     import psycopg
 
     monkeypatch.setenv("DATABASE_URL", timescale_dsn)
-    from shunya.data.timescale.dbutil import apply_migrations
 
-    apply_migrations()
+    upgrade()
     with psycopg.connect(timescale_dsn) as conn:
         try:
             with conn.cursor() as cur:
@@ -121,9 +126,8 @@ def test_alpaca_bar_upsert_and_action_factors(timescale_dsn: str, monkeypatch: p
 
     monkeypatch.setenv("DATABASE_URL", timescale_dsn)
     from shunya.data.timescale import alpaca_ingest as ai
-    from shunya.data.timescale.dbutil import apply_migrations
 
-    apply_migrations()
+    upgrade()
     with psycopg.connect(timescale_dsn) as conn:
         try:
             with conn.cursor() as cur:
@@ -154,11 +158,10 @@ def test_timescale_alpaca_provider_reads_gaps_and_adjusts(timescale_dsn: str, mo
     from shunya.data.timescale.alpaca_provider import (
         _BARS_SQL, _CALENDAR_SQL, _EVENTS_SQL, _LAST_SESSION_SQL, assemble_panel,
     )
-    from shunya.data.timescale.dbutil import apply_migrations
     from shunya.data.adjustments import AdjustmentEvent
     import pandas as pd
 
-    apply_migrations()
+    upgrade()
     with psycopg.connect(timescale_dsn) as conn:
         try:
             with conn.cursor() as cur:
@@ -200,10 +203,9 @@ def test_latest_market_caps_shares_times_close(timescale_dsn: str, monkeypatch: 
     import psycopg
 
     monkeypatch.setenv("DATABASE_URL", timescale_dsn)
-    from shunya.data.timescale.dbutil import apply_migrations
     from shunya.data.timescale.sec_facts_provider import latest_market_caps
 
-    apply_migrations()
+    upgrade()
     with psycopg.connect(timescale_dsn) as conn:
         try:
             with conn.cursor() as cur:
@@ -228,3 +230,11 @@ def test_latest_market_caps_shares_times_close(timescale_dsn: str, monkeypatch: 
                 assert latest_market_caps(cur, ["__SHY_MC__"], feed="iex") == {}
         finally:
             conn.rollback()
+
+
+def test_baseline_matches_models(timescale_dsn: str) -> None:
+    """After ``upgrade()``, autogenerate finds no difference between the DB and ``Base.metadata``."""
+    upgrade(timescale_dsn)
+    with create_engine(sqlalchemy_url(timescale_dsn)).connect() as conn:
+        ctx = MigrationContext.configure(conn, opts={"include_object": include_object})
+        assert compare_metadata(ctx, Base.metadata) == []

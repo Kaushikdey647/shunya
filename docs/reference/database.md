@@ -2,11 +2,10 @@
 
 Shunya stores everything in one Postgres database with the [TimescaleDB](https://www.timescale.com/) extension.
 
-- `shunya-timescale migrate` applies `shunya/data/timescale/migrations/001…022_*.sql` in filename order. Every run re-applies every file (statements are idempotent); migration `020_drop_legacy.sql` removes the Yahoo-era tables that earlier files still create; `022_drop_alpha_import_ref.sql` drops the legacy `import_ref` column on `api_alphas`.
-- `shunya-live migrate` applies `shunya/live/migrations/001_live.sql` (the `live_*` tables).
-
-!!! note
-    Issue #20 moves the schema to SQLAlchemy models with an Alembic baseline. Until then the SQL files are the source of truth.
+- The schema is defined once in SQLAlchemy models (`shunya/db/models.py`). Alembic revisions live in `shunya/db/alembic/versions/`; `0001_baseline` creates every table plus what the models cannot express: the `timescaledb` extension, the `alpaca_bars_daily` hypertable, the `symbol_reference` view, the `refresh_symbol_data_coverage` function and the seed rows (20 `equity_indexes`, the `api_runtime_config` singleton, the empty `SP100` universe, `live_control` / `live_heartbeat`).
+- `shunya-timescale migrate` and `shunya-live migrate` both run `shunya.db.migrate.upgrade()` (Alembic `upgrade head`). The live API runs it on startup when `RUN_MIGRATIONS=1`.
+- Schema changes: edit the models, then `uv run alembic revision --autogenerate -m "..."` from the repo root (uses `alembic.ini` and `DATABASE_URL`) and review the generated file.
+- There is no upgrade path from databases created by the pre-Alembic SQL migrations; create a new database.
 
 The tables below are the state after all migrations. FKs cascade on delete unless noted.
 
@@ -65,7 +64,7 @@ A fact becomes visible on the first session after `filed`; restatements (later `
 
 ## Live runner
 
-Created by `shunya-live migrate`.
+Created by the Alembic baseline (`shunya-live migrate` or `shunya-timescale migrate`).
 
 | Table | Key | Notable columns |
 |-------|-----|-----------------|

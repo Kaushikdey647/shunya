@@ -12,7 +12,7 @@ shunya-timescale <command> [options] [--database-url postgresql://postgres:postg
 
 ### `migrate`
 
-Apply the packaged SQL migrations (`shunya/data/timescale/migrations/*.sql`) in filename order. No options. See [Database schema](database.md).
+Upgrade the schema to the latest Alembic revision (`shunya/db/alembic`). No options. See [Database schema](database.md).
 
 ### `sync-reference`
 

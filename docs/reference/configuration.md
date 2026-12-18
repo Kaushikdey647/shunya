@@ -10,7 +10,6 @@ Every variable below is read by current code. The API loads a repo-root `.env` (
 | `SHUNYA_DATABASE_URL` | — | same | Fallback when `DATABASE_URL` is unset. |
 | `SHUNYA_API_DATABASE_URL` | — | API (`api/db.py`) | API-only override, checked before `DATABASE_URL`. |
 | `SHUNYA_LIVE_DATABASE_URL` | `DATABASE_URL` | `shunya-live`, `api.live_main` | Live runner database. |
-| `SHUNYA_MIGRATIONS_DIR` | packaged `shunya/data/timescale/migrations` | `shunya-timescale migrate` | Alternate SQL migrations directory. |
 | `RUN_MIGRATIONS` | `1` | Docker `api` entrypoint, `api.live_main` | `1` runs migrations at startup; `0` skips. |
 
 ## Alpaca

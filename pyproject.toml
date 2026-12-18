@@ -53,7 +53,7 @@ dependencies = [
 [project.optional-dependencies]
 notebook = ["ipykernel>=7.2.0"]
 viz = ["matplotlib>=3.10.8", "seaborn>=0.13.2"]
-timescale = ["psycopg[binary]>=3.2", "rich>=13.9"]
+timescale = ["psycopg[binary]>=3.2", "rich>=13.9", "alembic>=1.18.4"]
 api = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
@@ -126,6 +126,4 @@ source_modules = ["shunya.live"]
 forbidden_modules = ["shunya.data.timescale"]
 ignored_imports = [
     "shunya.live.cli -> shunya.data.timescale.sec_facts_provider",
-    # live_* migrations move to the ORM migration runner (#24).
-    "shunya.live.store -> shunya.data.timescale.dbutil",
 ]

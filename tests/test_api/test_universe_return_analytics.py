@@ -35,9 +35,9 @@ def test_return_analytics_invalid_period() -> None:
 @pytest.mark.timescale
 def test_return_analytics_not_found(api_database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", api_database_url)
-    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.db.migrate import upgrade
 
-    apply_migrations()
+    upgrade()
     client = TestClient(create_app())
     uid = "00000000-0000-4000-8000-00000000dead"
     r = client.get(

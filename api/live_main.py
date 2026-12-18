@@ -30,10 +30,11 @@ def create_live_app(*, store: Optional[Any] = None, broker: Optional[Any] = None
             from shunya.integration.alpaca_settings import build_trading_client, load_alpaca_settings_from_env
             from shunya.live.broker import AlpacaBroker
             from shunya.live.control import read_control
-            from shunya.live.store import PostgresLiveStore, apply_live_migrations
+            from shunya.db.migrate import upgrade
+            from shunya.live.store import PostgresLiveStore, live_database_url
 
             if os.environ.get("RUN_MIGRATIONS", "1") == "1":
-                apply_live_migrations()
+                upgrade(live_database_url())
             s = PostgresLiveStore()
             settings = load_alpaca_settings_from_env()
             if not settings.paper and os.environ.get("SHUNYA_LIVE_ALLOW_REAL_MONEY") != "1":

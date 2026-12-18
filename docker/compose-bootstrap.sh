@@ -10,7 +10,7 @@ if [ "${SHUNYA_COMPOSE_AUTO_BOOTSTRAP:-1}" = "0" ]; then
   exit 0
 fi
 
-echo "Running SQL migrations (shunya-timescale migrate)…"
+echo "Running Alembic migrations (shunya-timescale migrate)…"
 uv run shunya-timescale migrate
 
 echo "Checking whether Timescale data is already populated…"

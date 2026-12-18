@@ -100,7 +100,10 @@ def sync_symbol_index_memberships(
     membership_sets: dict[str, set[str]],
     ticker_display_names: dict[str, str],
 ) -> None:
-    """``ensure_symbols`` + replace ``symbol_index_membership`` rows for ``tickers``."""
+    """``ensure_symbols`` + replace ``symbol_index_membership`` rows for ``tickers``.
+
+    Also adds the SP100 index members to the seeded ``SP100`` saved universe (existing members stay).
+    """
     tickers_list = list(tickers)
     if not tickers_list:
         return
@@ -130,5 +133,15 @@ def sync_symbol_index_memberships(
                         """,
                         (sid, code),
                     )
+            cur.execute(
+                """
+                INSERT INTO api_universe_members (universe_id, symbol_id)
+                SELECT u.id, m.symbol_id
+                FROM api_universes u
+                JOIN symbol_index_membership m ON m.index_code = 'SP100'
+                WHERE u.name = 'SP100'
+                ON CONFLICT (universe_id, symbol_id) DO NOTHING
+                """
+            )
         conn.commit()
     _LOG.info("Synced symbol_index_membership for %d tickers", len(tickers_list))

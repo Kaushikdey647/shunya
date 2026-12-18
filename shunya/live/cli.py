@@ -20,7 +20,8 @@ from shunya.live.broker import AlpacaBroker
 from shunya.live.control import engage_kill, read_control, resume
 from shunya.live.runner import FinTsLoader, RunnerConfig, plan_book, plan_sessions, tick
 from shunya.live.status import build_status
-from shunya.live.store import PostgresLiveStore, apply_live_migrations
+from shunya.db.migrate import upgrade
+from shunya.live.store import PostgresLiveStore, live_database_url
 
 
 def _fin_ts_loader() -> FinTsLoader:
@@ -51,7 +52,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     """Dispatch ``shunya-live`` subcommands."""
     p = argparse.ArgumentParser(prog="shunya-live", description="Shunya daily live runner (Alpaca)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("migrate", help="Apply live_* table migrations")
+    sub.add_parser("migrate", help="Upgrade the schema to the latest Alembic revision")
     t = sub.add_parser("tick", help="One scheduler firing (run from cron every ~15 min)")
     t.add_argument("--now", default=None, help="Override current time (ISO 8601, for testing)")
     d = sub.add_parser("plan", help="Dry-run: compute targets and orders for a book without submitting")
@@ -66,7 +67,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     if args.cmd == "migrate":
-        apply_live_migrations()
+        upgrade(live_database_url())
         return 0
 
     broker, store = _broker_and_store()

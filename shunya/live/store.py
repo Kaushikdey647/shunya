@@ -6,13 +6,9 @@ import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
 from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
-
-LIVE_MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
-
 
 def live_database_url() -> str:
     """``SHUNYA_LIVE_DATABASE_URL`` or ``DATABASE_URL``; raise ``RuntimeError`` when neither is set."""
@@ -20,13 +16,6 @@ def live_database_url() -> str:
     if not url:
         raise RuntimeError("Set SHUNYA_LIVE_DATABASE_URL or DATABASE_URL for the live runner.")
     return url
-
-
-def apply_live_migrations(dsn: str | None = None) -> None:
-    """Apply ``shunya/live/migrations/*.sql`` (idempotent)."""
-    from shunya.data.timescale.dbutil import apply_migrations
-
-    apply_migrations(dsn or live_database_url(), LIVE_MIGRATIONS_DIR)
 
 
 @dataclass(frozen=True)

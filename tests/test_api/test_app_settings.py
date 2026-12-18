@@ -159,7 +159,7 @@ def test_patch_app_settings_persists_merge(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.timescale
 def test_settings_patch_roundtrip_database(api_database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    from shunya.data.timescale.dbutil import apply_migrations
+    from shunya.db.migrate import upgrade
 
     monkeypatch.setenv("DATABASE_URL", api_database_url)
     monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "integration-secret")
@@ -167,7 +167,7 @@ def test_settings_patch_roundtrip_database(api_database_url: str, monkeypatch: p
     get_settings.cache_clear()
     clear_tunables_cache()
 
-    apply_migrations()
+    upgrade()
 
     from api.main import create_app
 
