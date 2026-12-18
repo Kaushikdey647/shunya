@@ -8,13 +8,23 @@ nodes:
     kind: interface
     title: MarketDataProvider
     symbol: shunya.data.providers.MarketDataProvider
+    rank: 0
     members:
       - "+ download(tickers, start, end, ...): DataFrame"
+
+  - id: FundamentalDataProvider
+    kind: interface
+    title: FundamentalDataProvider
+    symbol: shunya.data.fundamentals.FundamentalDataProvider
+    rank: 0
+    members:
+      - "+ fetch(tickers, start, end, ...): DataFrame"
 
   - id: TimescaleAlpacaProvider
     kind: class
     title: TimescaleAlpacaProvider
     symbol: shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider
+    rank: 1
     members:
       - "+ download(...)  # Timescale SIP/IEX bars"
       - "adjusts prices at read time"
@@ -23,20 +33,15 @@ nodes:
     kind: class
     title: AlpacaHistoricalMarketDataProvider
     symbol: shunya.data.providers.AlpacaHistoricalMarketDataProvider
+    rank: 1
     members:
       - "+ download(...)  # Alpaca REST"
-
-  - id: FundamentalDataProvider
-    kind: interface
-    title: FundamentalDataProvider
-    symbol: shunya.data.fundamentals.FundamentalDataProvider
-    members:
-      - "+ fetch(tickers, start, end, ...): DataFrame"
 
   - id: SecCompanyfactsFundamentalProvider
     kind: class
     title: SecCompanyfactsFundamentalProvider
     symbol: shunya.data.timescale.sec_facts_provider.SecCompanyfactsFundamentalProvider
+    rank: 1
     members:
       - "+ fetch(...)  # point-in-time fun.*"
 
@@ -45,6 +50,7 @@ nodes:
     stereotype: frozen dataclass
     title: BarIndexPolicy
     symbol: shunya.data.timeframes.BarIndexPolicy
+    rank: 2
     members:
       - "+ naive: bool = True"
       - "+ daily_anchor: timezone | utc"
@@ -53,6 +59,7 @@ nodes:
     kind: class
     title: finTs
     symbol: shunya.data.fints.finTs
+    rank: 3
     members:
       - "+ config: FinTsConfig"
       - "+ market_data: MarketDataProvider"
@@ -68,6 +75,7 @@ nodes:
     stereotype: dataclass
     title: ContextOhlcvTensorBundle
     symbol: shunya.data.panel_tensors.ContextOhlcvTensorBundle
+    rank: 4
     members:
       - "+ calendar / ticker_order"
       - "+ open/high/low/close/volume"
@@ -79,6 +87,8 @@ nodes:
     stereotype: frozen dataclass
     title: PanelAlignReport
     symbol: shunya.data.panel_align.PanelAlignReport
+    rank: 4
+    band: below
     members:
       - "+ kept_tickers / dropped_tickers"
       - "+ drop_reasons / as_dict()"
@@ -88,6 +98,8 @@ nodes:
     stereotype: frozen dataclass
     title: PanelQADiagnostics
     symbol: shunya.data.panel_align.PanelQADiagnostics
+    rank: 4
+    band: below
     members:
       - "+ duplicate_rows / missing_ticker_dates"
       - "+ invalid_ohlcv_rows / warnings"

@@ -7,12 +7,23 @@ nodes:
   - id: web
     kind: component
     title: Web UI / clients
+    rank: 0
     members:
       - "Vite + React (ui/)"
+
+  - id: schemas
+    kind: component
+    title: api/schemas/
+    rank: 0
+    band: below
+    members:
+      - "Pydantic request/response"
+      - "reuses shunya.schemas / enums"
 
   - id: main
     kind: component
     title: api/main.py (FastAPI)
+    rank: 1
     members:
       - "exception_handlers"
       - "health_checks / settings"
@@ -20,22 +31,17 @@ nodes:
   - id: routers
     kind: component
     title: routers/
+    rank: 2
     members:
       - "alphas · backtests · data"
       - "universes · indices · instruments"
       - "market · downloads · app_settings"
       - "live · live_bridge"
 
-  - id: schemas
-    kind: component
-    title: api/schemas/
-    members:
-      - "Pydantic request/response"
-      - "reuses shunya.schemas / enums"
-
   - id: repos
     kind: component
     title: repositories/
+    rank: 3
     members:
       - "alphas · backtests · universes"
       - "ingest_jobs · runtime_config"
@@ -43,6 +49,7 @@ nodes:
   - id: services
     kind: component
     title: services/
+    rank: 3
     members:
       - "instrument_* · market_*"
       - "universe_return_analytics"
@@ -50,6 +57,8 @@ nodes:
   - id: worker
     kind: component
     title: worker.py / worker_job.py
+    rank: 3
+    band: below
     members:
       - "claim_next_queued_job"
       - "backtest queue loop"
@@ -57,20 +66,41 @@ nodes:
   - id: ingest
     kind: component
     title: ingest_worker.py
+    rank: 3
+    band: below
     members:
       - "Timescale ingest jobs"
+
+  - id: db
+    kind: component
+    title: Postgres / Timescale
+    palette: external
+    rank: 4
+    members:
+      - "bars · reference · jobs · live_*"
 
   - id: runner
     kind: component
     title: runner.py
+    rank: 4
     members:
       - "run_backtest via BacktestEngine"
       - "fin_ts_factory · serializer"
+
+  - id: livemain
+    kind: component
+    title: api/live_main.py
+    rank: 4
+    band: below
+    members:
+      - "hosted live service"
+      - "shunya.live runner + store"
 
   - id: port
     kind: interface
     title: BacktestEngine
     symbol: shunya.ports.backtest_engine.BacktestEngine
+    rank: 5
     members:
       - "+ run_backtest(...)"
 
@@ -78,45 +108,31 @@ nodes:
     kind: class
     title: FinBTBacktestEngine
     symbol: shunya.adapters.finbt_engine.FinBTBacktestEngine
+    rank: 5
     members:
       - "FinStrat.weights() + FinBT.run()"
-
-  - id: db
-    kind: component
-    title: Postgres / Timescale
-    palette: external
-    members:
-      - "bars · reference · jobs · live_*"
-
-  - id: livemain
-    kind: component
-    title: api/live_main.py
-    members:
-      - "hosted live service"
-      - "shunya.live runner + store"
 
   - id: alpaca
     kind: component
     title: Alpaca (REST only)
     palette: external
+    rank: 5
+    band: below
     members:
       - "trading + SIP bars"
 
 edges:
   - {source: web, target: main, kind: assoc}
   - {source: main, target: routers, kind: assoc}
+  - {source: routers, target: schemas, kind: dep}
   - {source: routers, target: repos, kind: assoc}
   - {source: routers, target: services, kind: assoc}
-  - {source: routers, target: schemas, kind: dep}
-  - {source: worker, target: repos, kind: dep}
   - {source: worker, target: runner, kind: assoc}
-  - {source: ingest, target: repos, kind: assoc}
   - {source: ingest, target: db, kind: assoc}
   - {source: repos, target: db, kind: assoc}
   - {source: services, target: db, kind: assoc}
   - {source: runner, target: port, kind: assoc}
   - {source: engine, target: port, kind: inherit}
   - {source: runner, target: engine, kind: dep}
-  - {source: livemain, target: alpaca, kind: assoc}
   - {source: livemain, target: db, kind: assoc}
-  - {source: services, target: alpaca, kind: dep}
+  - {source: livemain, target: alpaca, kind: assoc}

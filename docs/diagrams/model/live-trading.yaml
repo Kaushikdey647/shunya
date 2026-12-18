@@ -20,6 +20,7 @@ nodes:
     title: AlpacaBroker
     symbol: shunya.live.broker.AlpacaBroker
     rank: 0
+    band: below
     members:
       - "alpaca-py TradingClient (REST)"
 
@@ -57,7 +58,7 @@ nodes:
     stereotype: frozen dataclass
     title: Control
     symbol: shunya.live.store.Control
-    rank: 1
+    rank: 2
     members:
       - "+ state / level / reason / actor"
       - "+ halted: bool"
@@ -78,7 +79,7 @@ nodes:
     stereotype: frozen dataclass
     title: Book
     symbol: shunya.live.store.Book
-    rank: 2
+    rank: 3
     members:
       - "+ id / name / capital / active"
       - "+ equity / high_water_mark"
@@ -109,6 +110,7 @@ nodes:
     title: Run
     symbol: shunya.live.store.Run
     rank: 3
+    band: below
     members:
       - "+ book_id / session_date / signal_date"
       - "+ status / submitted_at"
@@ -147,7 +149,8 @@ nodes:
     stereotype: dataclass
     title: OrderIntent
     symbol: shunya.live.runner.OrderIntent
-    rank: 5
+    rank: 4
+    band: below
     members:
       - "+ symbol / side / qty / client_order_id"
 
@@ -166,6 +169,7 @@ nodes:
     title: signals (module)
     symbol: shunya.live.signals
     rank: 5
+    band: below
     members:
       - "load_daily_fin_ts"
       - "build_strategy → FinStrat"
@@ -178,16 +182,13 @@ edges:
   - {source: Broker, target: OrderView, kind: assoc}
   - {source: PostgresLiveStore, target: Control, kind: assoc}
   - {source: PostgresLiveStore, target: Book, kind: assoc}
-  - {source: PostgresLiveStore, target: Sleeve, kind: assoc}
-  - {source: PostgresLiveStore, target: StrategyVersion, kind: assoc}
   - {source: PostgresLiveStore, target: Run, kind: assoc}
   - {source: Book, target: Sleeve, kind: compose, label: "1 .. *"}
   - {source: Sleeve, target: StrategyVersion, kind: assoc}
+  - {source: BookPlan, target: OrderIntent, kind: compose}
   - {source: LiveRunner, target: Broker, kind: assoc}
   - {source: LiveRunner, target: PostgresLiveStore, kind: assoc}
   - {source: LiveRunner, target: RunnerConfig, kind: compose}
   - {source: LiveRunner, target: SessionPlan, kind: assoc}
   - {source: LiveRunner, target: BookPlan, kind: assoc}
-  - {source: BookPlan, target: OrderIntent, kind: compose}
   - {source: LiveRunner, target: LiveSignals, kind: dep}
-  - {source: LiveSignals, target: StrategyVersion, kind: dep}

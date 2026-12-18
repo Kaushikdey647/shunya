@@ -1,4 +1,5 @@
 # Curated UML for AlphaContext → FinStrat → FinBT (algorithm layer).
+# Spine left→right; FinStrat param enums sit in an above-band row; cost/constraints below FinBT.
 id: alpha-and-backtest
 name: Alpha and backtest
 palette: algorithm
@@ -51,16 +52,45 @@ nodes:
       - "+ fun: FunNamespace"
       - "+ feature(name): AlphaSeries"
 
-  - id: SignalPanel
-    kind: class
-    stereotype: frozen dataclass
-    title: SignalPanel
-    symbol: shunya.algorithm.finstrat.SignalPanel
+  - id: DecayMode
+    kind: enum
+    title: DecayMode
+    symbol: shunya.enums.DecayMode
     rank: 2
+    band: above
     members:
-      - "+ dates: pd.DatetimeIndex"
-      - "+ tickers: Tuple[str, ...]"
-      - "+ weights / tradable / rebalance"
+      - 'EMA = "ema"'
+      - 'LINEAR = "linear"'
+
+  - id: NanPolicy
+    kind: enum
+    title: NanPolicy
+    symbol: shunya.enums.NanPolicy
+    rank: 2
+    band: above
+    members:
+      - 'STRICT = "strict"'
+      - 'ZERO_FILL = "zero_fill"'
+
+  - id: TemporalMode
+    kind: enum
+    title: TemporalMode
+    symbol: shunya.enums.TemporalMode
+    rank: 2
+    band: above
+    members:
+      - 'BAR_STEP = "bar_step"'
+      - 'ELAPSED_TRADING_TIME'
+
+  - id: Neutralization
+    kind: enum
+    title: Neutralization
+    symbol: shunya.enums.Neutralization
+    rank: 2
+    band: above
+    members:
+      - 'NONE / MARKET / GROUP'
+      - 'SECTOR / INDUSTRY'
 
   - id: FinStrat
     kind: class
@@ -74,41 +104,17 @@ nodes:
       - "+ weights(...): SignalPanel"
       - "+ panel_context(...): AlphaContext"
 
-  - id: DecayMode
-    kind: enum
-    title: DecayMode
-    symbol: shunya.enums.DecayMode
-    rank: 3
+  - id: SignalPanel
+    kind: class
+    stereotype: frozen dataclass
+    title: SignalPanel
+    symbol: shunya.algorithm.finstrat.SignalPanel
+    rank: 2
+    band: below
     members:
-      - 'EMA = "ema"'
-      - 'LINEAR = "linear"'
-
-  - id: NanPolicy
-    kind: enum
-    title: NanPolicy
-    symbol: shunya.enums.NanPolicy
-    rank: 3
-    members:
-      - 'STRICT = "strict"'
-      - 'ZERO_FILL = "zero_fill"'
-
-  - id: TemporalMode
-    kind: enum
-    title: TemporalMode
-    symbol: shunya.enums.TemporalMode
-    rank: 3
-    members:
-      - 'BAR_STEP = "bar_step"'
-      - 'ELAPSED_TRADING_TIME'
-
-  - id: Neutralization
-    kind: enum
-    title: Neutralization
-    symbol: shunya.enums.Neutralization
-    rank: 3
-    members:
-      - 'NONE / MARKET / GROUP'
-      - 'SECTOR / INDUSTRY'
+      - "+ dates: pd.DatetimeIndex"
+      - "+ tickers: Tuple[str, ...]"
+      - "+ weights / tradable / rebalance"
 
   - id: CostModel
     kind: class
@@ -116,6 +122,7 @@ nodes:
     title: CostModel
     symbol: shunya.algorithm.backtest_config.CostModel
     rank: 3
+    band: below
     members:
       - "+ commission: float"
       - "+ slippage_frac: float"
@@ -126,6 +133,7 @@ nodes:
     title: ConstraintsConfig
     symbol: shunya.algorithm.backtest_config.ConstraintsConfig
     rank: 3
+    band: below
     members:
       - "+ sector_gross_cap_fraction"
       - "+ sector_cap_mode: BreachMode"
@@ -138,7 +146,8 @@ nodes:
     kind: enum
     title: BreachMode
     symbol: shunya.enums.BreachMode
-    rank: 4
+    rank: 3
+    band: below
     members:
       - 'RESCALE = "rescale"'
       - 'RAISE = "raise"'
@@ -147,7 +156,7 @@ nodes:
     kind: class
     title: FinBT
     symbol: shunya.algorithm.finbt.FinBT
-    rank: 4
+    rank: 3
     members:
       - "+ fin_strat: FinStrat"
       - "+ cash: float"
@@ -159,7 +168,7 @@ nodes:
     kind: class
     title: FinBTResults
     symbol: shunya.algorithm.finbt_results.FinBTResults
-    rank: 5
+    rank: 4
     members:
       - "+ equity_curve: pd.DataFrame"
       - "+ metrics: BacktestMetrics"
@@ -169,23 +178,27 @@ nodes:
     kind: class
     title: PortfolioRiskEngine
     symbol: shunya.algorithm.risk_engine.PortfolioRiskEngine
-    rank: 5
+    rank: 4
     members:
       - "+ config: RiskVetConfig"
       - "+ vet(targets, ...): RiskVetResult"
 
 edges:
+  # Composition into AlphaContext (fan-out west → shared trunk, then branch)
   - {source: AlphaContext, target: AlphaSeries, kind: compose, label: "1 .. *"}
   - {source: AlphaContext, target: TimeSeriesOps, kind: compose, label: "1"}
   - {source: AlphaContext, target: CrossSectionNamespace, kind: compose, label: "1"}
+  # Spine
   - {source: FinStrat, target: AlphaContext, kind: dep, label: builds}
   - {source: FinStrat, target: SignalPanel, kind: assoc, label: produces}
+  # Param enums sit above FinStrat — short north fan-out
   - {source: FinStrat, target: DecayMode, kind: dep}
   - {source: FinStrat, target: NanPolicy, kind: dep}
   - {source: FinStrat, target: TemporalMode, kind: dep}
   - {source: FinStrat, target: Neutralization, kind: dep}
+  # FinBT column
   - {source: FinBT, target: FinStrat, kind: assoc, label: "1"}
   - {source: FinBT, target: CostModel, kind: compose}
   - {source: FinBT, target: ConstraintsConfig, kind: compose}
-  - {source: FinBT, target: FinBTResults, kind: assoc, label: produces}
   - {source: ConstraintsConfig, target: BreachMode, kind: dep}
+  - {source: FinBT, target: FinBTResults, kind: assoc, label: produces}

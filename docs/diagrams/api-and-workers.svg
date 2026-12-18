@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1390" height="680" viewBox="0 0 1390 680">
+<svg xmlns="http://www.w3.org/2000/svg" width="1980" height="670" viewBox="0 0 1980 670">
 <defs>
 <marker id="m-open" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6" fill="none" stroke="#555" stroke-width="1.2"/></marker>
 <marker id="m-hollow" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto"><path d="M0,0 L11,5 L0,10 Z" fill="#fff" stroke="#555" stroke-width="1.2"/></marker>
@@ -6,78 +6,73 @@
 </defs>
 <rect width="100%" height="100%" fill="#fafafa"/>
 <text x="24" y="28" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#222">API and workers</text>
-<path d="M 1200.0,358.0 L 1174.0,358.0 L 1174.0,361.0 L 1148.0,361.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 960.0,361.0 L 931.5,361.0 L 931.5,467.0 L 903.0,467.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 650.0,467.0 L 616.0,467.0 L 616.0,471.0 L 582.0,471.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 650.0,467.0 L 598.0,467.0 L 598.0,591.0 L 546.0,591.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 650.0,467.0 L 462.0,467.0 L 462.0,221.0 L 274.0,221.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
-<path d="M 650.0,221.0 L 616.0,221.0 L 616.0,471.0 L 582.0,471.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
-<path d="M 650.0,221.0 L 619.5,221.0 L 619.5,131.0 L 589.0,131.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 650.0,328.0 L 616.0,328.0 L 616.0,471.0 L 582.0,471.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 650.0,328.0 L 473.0,328.0 L 473.0,428.0 L 296.0,428.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,471.0 L 323.0,471.0 L 323.0,428.0 L 296.0,428.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,591.0 L 323.0,591.0 L 323.0,428.0 L 296.0,428.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,131.0 L 276.0,131.0 L 276.0,328.0 L 202.0,328.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,238.0 L 276.0,238.0 L 276.0,328.0 L 202.0,328.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-hollow)"/>
-<path d="M 589.0,131.0 L 469.5,131.0 L 469.5,238.0 L 350.0,238.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
-<path d="M 350.0,351.0 L 272.5,351.0 L 272.5,518.0 L 195.0,518.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,351.0 L 323.0,351.0 L 323.0,428.0 L 296.0,428.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
-<path d="M 350.0,591.0 L 272.5,591.0 L 272.5,518.0 L 195.0,518.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
-<rect x="50" y="180" width="224" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="162.0" y="202" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/schemas/</text>
-<text x="162.0" y="218" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Pydantic request/response</text>
-<text x="162.0" y="234" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">reuses shunya.schemas / enums</text>
-<rect x="50" y="300" width="152" height="56" rx="4" ry="4" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/>
-<rect x="50" y="300" width="152" height="30" rx="4" ry="4" fill="#f5f5f5" stroke="none"/>
-<line x1="50" y1="330" x2="202" y2="330" stroke="#666666" stroke-width="1"/>
-<text x="126.0" y="312" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="10" fill="#444">«interface»</text>
-<text x="126.0" y="324" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">BacktestEngine</text>
-<text x="58" y="348" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" fill="#222">+ run_backtest(...)</text>
-<rect x="50" y="400" width="246" height="56" rx="6" ry="6" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/>
-<text x="173.0" y="422" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Postgres / Timescale</text>
-<text x="173.0" y="438" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">bars · reference · jobs · live_*</text>
-<rect x="50" y="490" width="145" height="56" rx="6" ry="6" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/>
-<text x="122.5" y="512" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Alpaca (REST only)</text>
-<text x="122.5" y="528" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">trading + SIP bars</text>
-<rect x="350" y="90" width="239" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="469.5" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">runner.py</text>
-<text x="469.5" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">run_backtest via BacktestEngine</text>
-<text x="469.5" y="144" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">fin_ts_factory · serializer</text>
-<rect x="350" y="210" width="246" height="56" rx="4" ry="4" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<rect x="350" y="210" width="246" height="30" rx="4" ry="4" fill="#dae8fc" stroke="none"/>
-<line x1="350" y1="240" x2="596" y2="240" stroke="#6c8ebf" stroke-width="1"/>
-<text x="473.0" y="228" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">FinBTBacktestEngine</text>
-<text x="358" y="258" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" fill="#222">FinStrat.weights() + FinBT.run()</text>
-<rect x="350" y="310" width="203" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="451.5" y="332" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/live_main.py</text>
-<text x="451.5" y="348" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">hosted live service</text>
-<text x="451.5" y="364" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">shunya.live runner + store</text>
-<rect x="350" y="430" width="232" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="466.0" y="452" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">repositories/</text>
-<text x="466.0" y="468" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">alphas · backtests · universes</text>
-<text x="466.0" y="484" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">ingest_jobs · runtime_config</text>
-<rect x="350" y="550" width="196" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="448.0" y="572" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">services/</text>
-<text x="448.0" y="588" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">instrument_* · market_*</text>
-<text x="448.0" y="604" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">universe_return_analytics</text>
-<rect x="650" y="180" width="196" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="748.0" y="202" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">worker.py / worker_job.py</text>
-<text x="748.0" y="218" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">claim_next_queued_job</text>
-<text x="748.0" y="234" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">backtest queue loop</text>
-<rect x="650" y="300" width="167" height="56" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="733.5" y="322" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">ingest_worker.py</text>
-<text x="733.5" y="338" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Timescale ingest jobs</text>
-<rect x="650" y="400" width="253" height="134" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="776.5" y="422" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">routers/</text>
-<text x="776.5" y="438" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">alphas · backtests · data</text>
-<text x="776.5" y="454" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">universes · indices · instruments</text>
-<text x="776.5" y="470" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">market · downloads · app_settings</text>
-<text x="776.5" y="486" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">live · live_bridge</text>
-<rect x="960" y="320" width="188" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="1054.0" y="342" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/main.py (FastAPI)</text>
-<text x="1054.0" y="358" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">exception_handlers</text>
-<text x="1054.0" y="374" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">health_checks / settings</text>
-<rect x="1200" y="330" width="145" height="56" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="1272.5" y="352" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Web UI / clients</text>
-<text x="1272.5" y="368" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Vite + React (ui/)</text>
+<path d="M 195.0,118.0 L 280.0,120.0 L 280.0,130.0 L 370.0,131.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 558.0,131.0 L 610.0,130.0 L 610.0,160.0 L 660.0,157.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 786.5,224.0 L 790.0,210.0 L 160.0,210.0 L 162.0,282.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
+<path d="M 913.0,134.7 L 940.0,130.0 L 940.0,130.0 L 1010.0,131.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 913.0,179.3 L 940.0,180.0 L 940.0,260.0 L 1010.0,261.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1108.0,442.0 L 1110.0,610.0 L 1460.0,610.0 L 1459.5,272.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1093.5,546.0 L 1090.0,620.0 L 1460.0,620.0 L 1463.0,146.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1242.0,131.0 L 1290.0,130.0 L 1290.0,120.0 L 1340.0,118.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1206.0,261.0 L 1270.0,260.0 L 1270.0,120.0 L 1340.0,118.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1579.0,231.0 L 1630.0,230.0 L 1630.0,120.0 L 1690.0,118.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1813.0,190.0 L 1810.0,170.0 L 1770.0,170.0 L 1766.0,146.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-hollow)"/>
+<path d="M 1579.0,231.0 L 1630.0,230.0 L 1630.0,220.0 L 1690.0,218.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
+<path d="M 1441.5,330.0 L 1440.0,240.0 L 1460.0,240.0 L 1463.0,146.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<path d="M 1543.0,371.0 L 1620.0,370.0 L 1620.0,330.0 L 1690.0,328.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
+<rect x="50" y="90" width="145" height="56" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="122.5" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Web UI / clients</text>
+<text x="122.5" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Vite + React (ui/)</text>
+<rect x="50" y="200" width="224" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="162.0" y="222" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/schemas/</text>
+<text x="162.0" y="238" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Pydantic request/response</text>
+<text x="162.0" y="254" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">reuses shunya.schemas / enums</text>
+<rect x="370" y="90" width="188" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="464.0" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/main.py (FastAPI)</text>
+<text x="464.0" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">exception_handlers</text>
+<text x="464.0" y="144" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">health_checks / settings</text>
+<rect x="660" y="90" width="253" height="134" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="786.5" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">routers/</text>
+<text x="786.5" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">alphas · backtests · data</text>
+<text x="786.5" y="144" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">universes · indices · instruments</text>
+<text x="786.5" y="160" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">market · downloads · app_settings</text>
+<text x="786.5" y="176" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">live · live_bridge</text>
+<rect x="1010" y="90" width="232" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1126.0" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">repositories/</text>
+<text x="1126.0" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">alphas · backtests · universes</text>
+<text x="1126.0" y="144" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">ingest_jobs · runtime_config</text>
+<rect x="1010" y="220" width="196" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1108.0" y="242" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">services/</text>
+<text x="1108.0" y="258" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">instrument_* · market_*</text>
+<text x="1108.0" y="274" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">universe_return_analytics</text>
+<rect x="1010" y="360" width="196" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1108.0" y="382" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">worker.py / worker_job.py</text>
+<text x="1108.0" y="398" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">claim_next_queued_job</text>
+<text x="1108.0" y="414" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">backtest queue loop</text>
+<rect x="1010" y="490" width="167" height="56" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1093.5" y="512" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">ingest_worker.py</text>
+<text x="1093.5" y="528" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Timescale ingest jobs</text>
+<rect x="1340" y="90" width="246" height="56" rx="6" ry="6" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/>
+<text x="1463.0" y="112" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Postgres / Timescale</text>
+<text x="1463.0" y="128" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">bars · reference · jobs · live_*</text>
+<rect x="1340" y="190" width="239" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1459.5" y="212" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">runner.py</text>
+<text x="1459.5" y="228" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">run_backtest via BacktestEngine</text>
+<text x="1459.5" y="244" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">fin_ts_factory · serializer</text>
+<rect x="1340" y="330" width="203" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<text x="1441.5" y="352" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/live_main.py</text>
+<text x="1441.5" y="368" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">hosted live service</text>
+<text x="1441.5" y="384" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">shunya.live runner + store</text>
+<rect x="1690" y="90" width="152" height="56" rx="4" ry="4" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/>
+<line x1="1690" y1="120" x2="1842" y2="120" stroke="#666666" stroke-width="1"/>
+<text x="1766.0" y="102" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="10" fill="#444">«interface»</text>
+<text x="1766.0" y="114" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">BacktestEngine</text>
+<text x="1698" y="138" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" fill="#222">+ run_backtest(...)</text>
+<rect x="1690" y="190" width="246" height="56" rx="4" ry="4" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
+<line x1="1690" y1="220" x2="1936" y2="220" stroke="#6c8ebf" stroke-width="1"/>
+<text x="1813.0" y="208" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">FinBTBacktestEngine</text>
+<text x="1698" y="238" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" fill="#222">FinStrat.weights() + FinBT.run()</text>
+<rect x="1690" y="300" width="145" height="56" rx="6" ry="6" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/>
+<text x="1762.5" y="322" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">Alpaca (REST only)</text>
+<text x="1762.5" y="338" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">trading + SIP bars</text>
 </svg>
