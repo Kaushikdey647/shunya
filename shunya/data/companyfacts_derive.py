@@ -10,10 +10,12 @@ Design locks (issue #17):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from typing import Literal, Mapping, Optional, Sequence
 
 import pandas as pd
+
+from ..time.types import DateLike, to_session_date
 
 DurationBucket = Literal["Q", "YTD6", "YTD9", "FY"]
 
@@ -111,9 +113,9 @@ def duration_bucket(period_start: Optional[date], period_end: date) -> Optional[
     return None
 
 
-def next_session_after(filed: date | datetime | pd.Timestamp) -> pd.Timestamp:
+def next_session_after(filed: DateLike) -> pd.Timestamp:
     """First business session strictly after ``filed`` (safe rule when ``filed`` is date-only)."""
-    d = pd.Timestamp(filed).normalize()
+    d = to_session_date(filed)
     return d + pd.offsets.BDay(1)
 
 

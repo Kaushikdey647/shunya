@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import List, Optional, Protocol, Union
+from typing import List, Optional, Protocol
 
 import pandas as pd
 from alpaca.data.enums import Adjustment, DataFeed
@@ -22,6 +22,7 @@ from shunya.integration.alpaca_settings import (
     load_alpaca_settings_from_env,
 )
 
+from ..time.types import DateLike, to_session_date
 from .timeframes import (
     BarIndexPolicy,
     default_bar_index_policy,
@@ -85,8 +86,8 @@ class MarketDataProvider(Protocol):
     def download(
         self,
         ticker_list: List[str],
-        start: Union[str, pd.Timestamp],
-        end: Union[str, pd.Timestamp],
+        start: DateLike,
+        end: DateLike,
         *,
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:
@@ -138,8 +139,8 @@ class AlpacaHistoricalMarketDataProvider:
     def download(
         self,
         ticker_list: List[str],
-        start: Union[str, pd.Timestamp],
-        end: Union[str, pd.Timestamp],
+        start: DateLike,
+        end: DateLike,
         *,
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:
@@ -155,8 +156,8 @@ class AlpacaHistoricalMarketDataProvider:
         req = StockBarsRequest(
             symbol_or_symbols=list(ticker_list),
             timeframe=TimeFrame.Day,
-            start=pd.Timestamp(start).normalize().to_pydatetime(),
-            end=pd.Timestamp(end).normalize().to_pydatetime(),
+            start=to_session_date(start).to_pydatetime(),
+            end=to_session_date(end).to_pydatetime(),
             feed=self._data_feed,
             adjustment=self._adjustment,
         )

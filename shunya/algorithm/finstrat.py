@@ -12,6 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
+from ..time.types import to_session_date
 from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode
 from ..data.fints import ContextOhlcvTensorBundle, finTs
 from . import cross_section
@@ -391,7 +392,7 @@ class FinStrat:
             return gaps
         last: Optional[pd.Timestamp] = None
         for t in np.flatnonzero(rebalance):
-            ts = pd.Timestamp(cal[t]).normalize()
+            ts = to_session_date(cal[t])
             if last is not None:
                 bars, _ = self._ts.trading_distance(last, ts, mode="canonical")
                 gaps[t] = max(1, int(abs(bars)))

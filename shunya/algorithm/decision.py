@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Literal, Optional, Tuple, Union
+from typing import List, Literal, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+
+from ..time.types import DateLike, to_session_date
 
 DataSource = Literal["alpaca_bars"]
 
@@ -32,13 +34,13 @@ class DecisionContext:
 
     def as_of_date(self) -> pd.Timestamp:
         """Calendar-normalized timestamp for ``panel_at``."""
-        return pd.Timestamp(self.as_of).normalize()
+        return to_session_date(self.as_of)
 
 
 def resolve_panel_timestamp(
     *,
     decision: Optional[DecisionContext],
-    explicit_as_of: Optional[Union[str, pd.Timestamp]],
+    explicit_as_of: Optional[DateLike],
     index_max_date: pd.Timestamp,
 ) -> pd.Timestamp:
     """
@@ -50,8 +52,8 @@ def resolve_panel_timestamp(
     if decision is not None:
         return decision.as_of_date()
     if explicit_as_of is not None:
-        return pd.Timestamp(explicit_as_of).normalize()
-    return pd.Timestamp(index_max_date).normalize()
+        return to_session_date(explicit_as_of)
+    return to_session_date(index_max_date)
 
 
 def validate_panel_timestamp(
@@ -69,8 +71,8 @@ def validate_panel_timestamp(
 
     Returns normalized timestamp plus warning list.
     """
-    dt = pd.Timestamp(resolved_as_of).normalize()
-    idx_max = pd.Timestamp(index_max_date).normalize()
+    dt = to_session_date(resolved_as_of)
+    idx_max = to_session_date(index_max_date)
     warnings: List[str] = []
 
     if enforce_weekday and dt.weekday() >= 5:

@@ -63,3 +63,13 @@ def test_trading_time_distance_ignores_weekend_wall_clock_gap() -> None:
 def test_trading_time_distance_rejects_off_grid() -> None:
     with pytest.raises(ValueError, match="not on trading grid"):
         trading_time_distance("2024-01-06", "2024-01-08")
+
+
+def test_date_range_normalizes_and_rejects_reversed() -> None:
+    from shunya.time.types import DateRange, to_session_date
+
+    r = DateRange.of("2024-01-02 15:30", pd.Timestamp("2024-01-05"))
+    assert (r.start, r.end) == (pd.Timestamp("2024-01-02"), pd.Timestamp("2024-01-05"))
+    assert to_session_date("2024-01-02 09:30") == pd.Timestamp("2024-01-02")
+    with pytest.raises(ValueError, match="after end"):
+        DateRange.of("2024-01-05", "2024-01-02")

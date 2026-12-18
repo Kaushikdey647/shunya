@@ -9,3 +9,12 @@ Generated from the public `shunya.data` package: panels, calendars, market-data 
       members_order: source
       filters:
         - "!^_"
+
+## Date values
+
+Public loaders accept any `DateLike` (`str`, `date`, `datetime`, `pd.Timestamp`) and convert once at the boundary with `to_session_date`; a reversed `DateRange` raises before any download.
+
+::: shunya.time.types
+    options:
+      heading_level: 3
+      members_order: source

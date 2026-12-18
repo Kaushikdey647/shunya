@@ -7,6 +7,7 @@ from typing import Optional, Sequence
 
 import pandas as pd
 
+from ...time.types import DateLike, to_session_date
 from ..companyfacts_derive import (
     INSTANT_FIELDS,
     SEC_FIELD_CONCEPTS,
@@ -82,8 +83,8 @@ class SecCompanyfactsFundamentalProvider:
     def fetch(
         self,
         ticker_list: Sequence[str],
-        start: str | pd.Timestamp,
-        end: str | pd.Timestamp,
+        start: DateLike,
+        end: DateLike,
         *,
         fields: Optional[Sequence[str]] = None,
         quarterly: bool = True,
@@ -129,8 +130,8 @@ class SecCompanyfactsFundamentalProvider:
         panel = panel.loc[:, want]
 
         # Optional window trim on visibility date (keep history before start for ffill)
-        start_ts = pd.Timestamp(start).normalize()
-        end_ts = pd.Timestamp(end).normalize()
+        start_ts = to_session_date(start)
+        end_ts = to_session_date(end)
         if len(panel.index):
             dates = pd.DatetimeIndex(panel.index.get_level_values("Date"))
             # Keep rows at or before end; keep pre-start for ffill continuity

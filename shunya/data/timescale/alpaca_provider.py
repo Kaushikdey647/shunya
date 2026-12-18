@@ -10,11 +10,12 @@ where Alpaca served bars.
 from __future__ import annotations
 
 from datetime import date
-from typing import Dict, List, Mapping, Optional, Sequence, Union
+from typing import Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
+from ...time.types import DateLike
 from ..adjustments import AdjustmentEvent, AdjustmentMode, adjust_bars
 from ..timeframes import (
     BarIndexPolicy,
@@ -123,8 +124,8 @@ class TimescaleAlpacaProvider:
     def download(
         self,
         ticker_list: List[str],
-        start: Union[str, pd.Timestamp],
-        end: Union[str, pd.Timestamp],
+        start: DateLike,
+        end: DateLike,
         *,
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:

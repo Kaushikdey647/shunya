@@ -4,11 +4,12 @@ Strict checks on provider OHLCV frames before feature engineering.
 
 from __future__ import annotations
 
-from typing import List, Union
+from typing import List
 
 import numpy as np
 import pandas as pd
 
+from ..time.types import DateLike, DateRange, to_session_date
 from .timeframes import (
     BarIndexPolicy,
     build_trading_calendar,
@@ -20,10 +21,10 @@ _OHLCV = ("Open", "High", "Low", "Close", "Volume")
 
 
 def _midnight_in_policy_zone(
-    day: Union[str, pd.Timestamp], policy: BarIndexPolicy
+    day: DateLike, policy: BarIndexPolicy
 ) -> pd.Timestamp:
     """Start of the calendar day ``day`` in ``policy.timezone``, naive or aware per policy."""
-    d = pd.Timestamp(day).normalize()
+    d = to_session_date(day)
     t = pd.Timestamp(d.date(), tz=policy.timezone)
     if policy.naive:
         return t.tz_localize(None)
@@ -31,12 +32,11 @@ def _midnight_in_policy_zone(
 
 
 def bounds_for_validation(
-    start: Union[str, pd.Timestamp],
-    end: Union[str, pd.Timestamp],
+    window: DateRange,
     policy: BarIndexPolicy,
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """Return inclusive ``(t0, t1)`` session labels in ``policy.timezone`` for alignment."""
-    return _midnight_in_policy_zone(start, policy), _midnight_in_policy_zone(end, policy)
+    return _midnight_in_policy_zone(window.start, policy), _midnight_in_policy_zone(window.end, policy)
 
 
 def validate_core_ohlcv_coverage(

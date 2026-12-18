@@ -13,6 +13,8 @@ from typing import Dict, Literal, Optional, Protocol, Sequence, runtime_checkabl
 
 import pandas as pd
 
+from ..time.types import DateLike
+
 
 FundamentalSource = Literal[
     "income_statement",
@@ -182,8 +184,8 @@ class FundamentalDataProvider(Protocol):
     def fetch(
         self,
         ticker_list: Sequence[str],
-        start: str | pd.Timestamp,
-        end: str | pd.Timestamp,
+        start: DateLike,
+        end: DateLike,
         *,
         fields: Optional[Sequence[str]] = None,
         quarterly: bool = True,

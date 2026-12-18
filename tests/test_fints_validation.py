@@ -216,3 +216,12 @@ def test_strict_empty_raises() -> None:
             market_data=_Empty(),
             feature_mode="ohlcv_only",
         )
+
+
+def test_finTs_rejects_reversed_dates_before_download() -> None:
+    class _NeverCalled:
+        def download(self, *args, **kwargs):
+            raise AssertionError("download must not run for a reversed window")
+
+    with pytest.raises(ValueError, match="after end"):
+        finTs("2024-02-01", "2024-01-01", ["AAPL"], market_data=_NeverCalled())

@@ -10,6 +10,7 @@ import pandas as pd
 import seaborn as sns
 from finta import TA
 
+from ..time.types import DateLike, DateRange, to_session_date
 from .providers import MarketDataProvider
 from .fundamentals import (
     default_fundamental_data_provider,
@@ -154,8 +155,8 @@ class finTs:
 
     def __init__(
         self,
-        start_date: Union[str, pd.Timestamp],
-        end_date: Union[str, pd.Timestamp],
+        start_date: DateLike,
+        end_date: DateLike,
         ticker_list: Union[str, List[str]],
         market_data: MarketDataProvider,
         classifications: Optional[Mapping[str, Mapping[str, str]]] = None,
@@ -175,6 +176,7 @@ class finTs:
         trading_axis_mode: TradingAxisMode = "observed",
         strict_trading_grid: bool = False,
     ) -> None:
+        DateRange.of(start_date, end_date)  # reject start > end before any download
         self.start_date = start_date
         self.end_date = end_date
         if isinstance(ticker_list, str):
@@ -590,8 +592,8 @@ class finTs:
 
     def trading_distance(
         self,
-        start: Union[str, pd.Timestamp],
-        end: Union[str, pd.Timestamp],
+        start: DateLike,
+        end: DateLike,
         *,
         mode: TradingAxisMode = "canonical",
     ) -> tuple[int, float]:
@@ -625,8 +627,8 @@ class finTs:
         self,
         required_columns: Sequence[str],
         *,
-        start: Optional[Union[str, pd.Timestamp]] = None,
-        end: Optional[Union[str, pd.Timestamp]] = None,
+        start: Optional[DateLike] = None,
+        end: Optional[DateLike] = None,
         reference_ticker: Optional[str] = None,
         on_bad_ticker: Literal["drop", "raise"] = "drop",
     ) -> PanelAlignReport:
@@ -652,9 +654,11 @@ class finTs:
         if missing_cols:
             raise KeyError(f"required_columns missing from dataframe: {missing_cols}")
 
-        raw_start = pd.Timestamp(start) if start is not None else pd.Timestamp(self.start_date)
-        raw_end = pd.Timestamp(end) if end is not None else pd.Timestamp(self.end_date)
-        t0, t1 = bounds_for_validation(raw_start, raw_end, self._bar_index_policy)
+        window = DateRange.of(
+            start if start is not None else self.start_date,
+            end if end is not None else self.end_date,
+        )
+        t0, t1 = bounds_for_validation(window, self._bar_index_policy)
 
         level_tickers = df.index.get_level_values(0).unique().tolist()
         ticker_candidates = [t for t in self.ticker_list if t in level_tickers]
@@ -756,7 +760,7 @@ class finTs:
 
     def execution_lag_calendar_date(
         self,
-        execution_date: Union[str, pd.Timestamp],
+        execution_date: DateLike,
         *,
         lag: int,
         calendar_mode: Optional[TradingAxisMode] = None,
@@ -770,7 +774,7 @@ class finTs:
         """
         if lag < 0:
             raise ValueError("lag must be non-negative")
-        dt = pd.Timestamp(execution_date).normalize()
+        dt = to_session_date(execution_date)
         cal = self.get_trading_calendar(mode=calendar_mode).sort_values()
         if lag == 0:
             pos = int(cal.searchsorted(dt, side="left"))
@@ -789,7 +793,7 @@ class finTs:
 
     def execution_lag_bars(
         self,
-        execution_date: Union[str, pd.Timestamp],
+        execution_date: DateLike,
         *,
         lag: int,
         calendar_mode: Optional[TradingAxisMode] = None,
@@ -804,7 +808,7 @@ class finTs:
     def qa_diagnostics(
         self,
         *,
-        as_of: Optional[Union[str, pd.Timestamp]] = None,
+        as_of: Optional[DateLike] = None,
         max_stale_days: int = 7,
     ) -> PanelQADiagnostics:
         """

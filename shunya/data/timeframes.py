@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
+from ..time.types import DateLike
+
 DailyAnchor = Literal["timezone", "utc"]
 US_EQUITIES_SESSION_SECONDS = 6.5 * 60.0 * 60.0
 
@@ -82,8 +84,8 @@ def _from_policy_zone(ts: pd.Timestamp, policy: BarIndexPolicy) -> pd.Timestamp:
 
 
 def build_trading_calendar(
-    start: pd.Timestamp | str,
-    end: pd.Timestamp | str,
+    start: DateLike,
+    end: DateLike,
     *,
     policy: BarIndexPolicy | None = None,
 ) -> pd.DatetimeIndex:
@@ -102,7 +104,7 @@ def build_trading_calendar(
 
 
 def timestamp_is_on_trading_grid(
-    ts: pd.Timestamp | str,
+    ts: DateLike,
     *,
     policy: BarIndexPolicy | None = None,
 ) -> bool:
@@ -115,8 +117,8 @@ def timestamp_is_on_trading_grid(
 
 
 def trading_time_distance(
-    start: pd.Timestamp | str,
-    end: pd.Timestamp | str,
+    start: DateLike,
+    end: DateLike,
     *,
     policy: BarIndexPolicy | None = None,
 ) -> tuple[int, float]:
