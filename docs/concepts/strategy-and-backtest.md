@@ -29,7 +29,7 @@ FinBT(fin_strat, cash=100_000, costs=CostModel(commission=0.0005, slippage_frac=
 - `costs=CostModel(commission, slippage_frac)`: `commission` is a fraction of traded value; `slippage_frac` moves the open fill adversely (buys `open × (1 + s)`, sells `open × (1 − s)`), capped at the bar's high / low.
 - Every ticker needs finite OHLCV on the simulation calendar (the aligned calendar, or the dates all tickers share); otherwise `run()` raises and asks for `finTs.align_universe(...)`.
 - Optional post-pass constraints go in `constraints=ConstraintsConfig(...)`: `sector_gross_cap_fraction` (`sector_cap_mode`), `group_net_cap_fraction`, `turnover_budget_fraction`, `adv_participation_fraction`, combined by `constraints_mode` (`rescale` or `raise`). These are backtest-only; the live runner does not apply them.
-- `run()` returns a `FinBTResults` (also kept on `FinBT.results`). `.metrics` and `.equity_curve` give the headline numbers, `.to_dict()` gives every view (metrics such as Sharpe, Sortino, max drawdown, CAGR and win rate, plus the equity curve, targets, exposures, turnover and trade events), and `.plot()` draws equity and drawdown. Views start at the first rebalance unless you pass `include_pre_execution=True`.
+- `run()` returns a `FinBTResults` (also kept on `FinBT.results`). `.metrics` and `.equity_curve` give the headline numbers, `.to_dict()` gives every view (metrics such as Sharpe, Sortino, max drawdown, CAGR and win rate, plus the equity curve, targets, exposures, turnover and trade events), and `shunya.viz.plot_backtest(results)` draws equity and drawdown (needs the `viz` extra). Views start at the first rebalance unless you pass `include_pre_execution=True`.
 
 ```python
 import jax.numpy as jnp

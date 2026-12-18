@@ -82,47 +82,6 @@ class FinBTResults:
             self._cache[key] = self._build(include_pre_execution=key)
         return dict(self._cache[key])
 
-    def plot(self, *, include_pre_execution: bool = False, show: bool = True) -> Any:
-        """Equity, drawdown and a metrics panel as one matplotlib figure (returned)."""
-        import matplotlib.pyplot as plt
-
-        out = self.to_dict(include_pre_execution=include_pre_execution)
-        equity = out["equity_curve"]
-        metrics = out["metrics"]
-
-        fig, axes = plt.subplots(3, 1, figsize=(12, 10), gridspec_kw={"height_ratios": [2, 1, 1]})
-        ax_eq, ax_dd, ax_tbl = axes
-
-        equity["Equity"].plot(ax=ax_eq, color="C0", linewidth=1.2)
-        ax_eq.set_title("Portfolio equity")
-        ax_eq.set_ylabel("Value")
-        ax_eq.grid(True, alpha=0.3)
-
-        equity["DrawdownPct"].plot(ax=ax_dd, color="C3", linewidth=1.0)
-        ax_dd.set_title("Drawdown (%)")
-        ax_dd.set_ylabel("%")
-        ax_dd.grid(True, alpha=0.3)
-
-        ax_tbl.axis("off")
-        lines = [
-            f"End equity: {metrics['end_value']:,.2f}",
-            f"Total return: {metrics['total_return_pct']:.2f}%",
-            f"Avg return per bar: {metrics['avg_daily_return_pct']:.4f}%",
-            f"Max drawdown: {metrics['max_drawdown_pct']:.2f}%",
-            f"Sharpe (annualized): {metrics['sharpe_ratio']}",
-            f"Bar spec: {metrics['bar_unit']} x{metrics['bar_step']}",
-            f"Avg turnover: {metrics['avg_turnover_pct']:.2f}%",
-            f"Top-name gross share: {metrics['top_name_gross_share_pct']:.2f}%",
-        ]
-        if metrics["execution_start"] is not None:
-            lines.append(f"Execution start: {metrics['execution_start']}")
-        ax_tbl.text(0.02, 0.95, "\n".join(lines), transform=ax_tbl.transAxes, va="top", family="monospace")
-
-        plt.tight_layout()
-        if show:
-            plt.show()
-        return fig
-
     def _build(self, *, include_pre_execution: bool) -> Dict[str, Any]:
         equity_full = pd.DataFrame(self.raw_equity_curve, columns=["Date", "Equity"]).set_index("Date")
         execution_start = self.execution_start

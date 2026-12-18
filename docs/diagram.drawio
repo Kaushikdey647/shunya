@@ -485,7 +485,7 @@
         <mxCell id="finTs-r17" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ execution_lag_calendar_date(...) / execution_lag_bars(...)" vertex="1">
           <mxGeometry height="26" width="480" y="468" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r18" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ plot_correlation_heatmap() / plot_component_returns()" vertex="1">
+        <mxCell id="finTs-r18" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="(plots: shunya.viz)" vertex="1">
           <mxGeometry height="26" width="480" y="494" as="geometry" />
         </mxCell>
         <mxCell id="ContextOhlcvTensorBundle" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=26;fillColor=none;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="«dataclass»&lt;br&gt;&lt;b&gt;ContextOhlcvTensorBundle&lt;/b&gt;" vertex="1">

@@ -4,10 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 from finta import TA
 
 from ..enums import FeatureMode, TradingAxisMode
@@ -34,7 +32,6 @@ from ..utils import indicators as _indicators
 # Longest warm-up among default indicators in :meth:`finTs._add_features_full` (SMA_200).
 _FULL_FEATURE_MIN_BARS = 200
 
-_OHLCV_EXCLUDE_CORR = frozenset({"Open", "High", "Low", "Close", "Adj Close", "Volume"})
 _CLASSIFICATION_COLUMNS = ("Sector", "Industry")
 _CLASSIFICATION_FALLBACKS = {
     "Sector": "UnknownSector",
@@ -865,120 +862,3 @@ class finTs:
             invalid_ohlcv_rows=invalid_ohlcv_rows,
             warnings=tuple(warnings),
         )
-
-    def plot_correlation_heatmap(
-        self,
-        *,
-        columns: Optional[Sequence[str]] = None,
-        title: str = "S&P 500 Universe — Stationary Feature Correlation Matrix",
-        save_path: Optional[str] = "chart_correlation_heatmap.png",
-        figsize: Tuple[float, float] = (11, 9),
-        show: bool = True,
-    ) -> Tuple[plt.Figure, plt.Axes]:
-        """Pearson correlation matrix as a masked seaborn heatmap; works in Jupyter."""
-        self._require_nonempty_df()
-
-        numeric = self.df.select_dtypes(include=[np.number])
-        if columns is None:
-            use_cols = [c for c in numeric.columns if c not in _OHLCV_EXCLUDE_CORR]
-        else:
-            missing = [c for c in columns if c not in self.df.columns]
-            if missing:
-                raise KeyError(f"Unknown columns: {missing}")
-            use_cols = list(columns)
-
-        if not use_cols:
-            raise ValueError("No columns left for correlation.")
-
-        sample = self.df.loc[:, use_cols].dropna(how="any")
-        if sample.empty:
-            raise ValueError("All rows dropped after NA removal; cannot compute correlation.")
-
-        corr = sample.corr()
-        fig, ax = plt.subplots(figsize=figsize)
-        mask = np.triu(np.ones_like(corr, dtype=bool))
-
-        sns.heatmap(
-            corr,
-            mask=mask,
-            ax=ax,
-            cmap="coolwarm",
-            vmin=-1,
-            vmax=1,
-            center=0,
-            annot=True,
-            fmt=".2f",
-            annot_kws={"size": 8},
-            square=True,
-            linewidths=0.4,
-            cbar_kws={"shrink": 0.8, "label": "Pearson r"},
-        )
-        ax.set_title(title, pad=14)
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right")
-        ax.set_yticklabels(ax.get_yticklabels(), rotation=0)
-
-        plt.tight_layout()
-        if save_path:
-            fig.savefig(save_path, bbox_inches="tight")
-        if show:
-            plt.show()
-        return fig, ax
-
-    def plot_component_returns(
-        self,
-        *,
-        title: str = "Normalized close by component (start = 1)",
-        save_path: Optional[str] = None,
-        figsize: Tuple[float, float] = (12, 6),
-        show: bool = True,
-        legend: bool = False,
-        ax: Optional[plt.Axes] = None,
-    ) -> Tuple[plt.Figure, plt.Axes]:
-        """
-        Plot each ticker's Close / first Close on shared axes.
-
-        Set ``legend=True`` to show per-ticker labels (many names clutter small figures).
-        Pass ``ax`` to draw into an existing axes (e.g. subplot); ``figsize`` is ignored then.
-        """
-        self._require_nonempty_df()
-        if "Close" not in self.df.columns:
-            raise KeyError("Column 'Close' is required.")
-
-        if ax is None:
-            fig, ax = plt.subplots(figsize=figsize)
-        else:
-            fig = ax.figure
-
-        if isinstance(self.df.index, pd.MultiIndex):
-            level_tickers = self.df.index.get_level_values(0).unique()
-            for ticker in level_tickers:
-                sub = self.df.xs(ticker, level=0, drop_level=True)
-                if sub.empty:
-                    continue
-                close = sub["Close"].sort_index()
-                denom = close.iloc[0]
-                if not np.isfinite(float(denom)) or float(denom) == 0.0:
-                    continue
-                norm = close / float(denom)
-                norm.plot(ax=ax, label=str(ticker) if legend else None, legend=False)
-        else:
-            label = self.ticker_list[0] if len(self.ticker_list) == 1 else "Close"
-            close = self.df["Close"].sort_index()
-            denom = close.iloc[0]
-            if not np.isfinite(float(denom)) or float(denom) == 0.0:
-                raise ValueError("First Close is missing or zero; cannot normalize.")
-            norm = close / float(denom)
-            norm.plot(ax=ax, label=label if legend else None, legend=False)
-
-        ax.set_title(title, pad=12)
-        ax.set_xlabel("Date")
-        ax.set_ylabel("Normalized close")
-        if legend:
-            ax.legend(loc="best", framealpha=0.9, ncol=2, fontsize=7)
-        ax.grid(True, alpha=0.3)
-        plt.tight_layout()
-        if save_path:
-            fig.savefig(save_path, bbox_inches="tight")
-        if show:
-            plt.show()
-        return fig, ax

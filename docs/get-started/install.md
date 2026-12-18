@@ -15,6 +15,7 @@ pip install shunya-py
 | `timescale` | Postgres/Timescale client (`psycopg`) and the `shunya-timescale` CLI: migrations, Alpaca bar ingest, SEC reference and companyfacts |
 | `api` | FastAPI + uvicorn to **run** the `api` HTTP service (the `api` package ships in the wheel; its runtime libraries are opt-in) |
 | `notebook` | Jupyter kernel |
+| `viz` | matplotlib + seaborn for `shunya.viz` plots |
 | `dev` | pytest, testcontainers, pyright |
 
 ```bash

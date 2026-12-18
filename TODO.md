@@ -139,7 +139,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 
 ### C. Structure & dependency direction
 - [ ] **Split `finTs` (~981 lines, god class).** Pieces: loading/validation (`_validate_provider_output`, `_ingest_raw_ohlcv`), feature engineering (`_add_features_*`), enrichment (`_attach_classifications`, `_attach_fundamentals`), calendar/alignment (`get_trading_calendar`, `align_universe` ~134 lines, `trading_distance`, `execution_lag_*`), tensor cache, QA (`qa_diagnostics` ~90), plotting. Make features/alignment pure functions on frames; keep `finTs` as thin facade.
-- [ ] **Move plotting out of the data model** (`plot_correlation_heatmap`, `plot_component_returns`; top-level `import matplotlib` / `seaborn` in `fints.py`; also `FinBTResults.plot`) → `shunya/viz/` (lazy import; matplotlib not required for API/cron runner).
+- [x] **Move plotting out of the data model** — `shunya/viz.py`, `viz` extra. (`plot_correlation_heatmap`, `plot_component_returns`; top-level `import matplotlib` / `seaborn` in `fints.py`; also `FinBTResults.plot`) → `shunya/viz/` (lazy import; matplotlib not required for API/cron runner).
 - [x] **Delete intraday support** (CLAUDE.md: daily minimum). `timeframes.py` (428 lines: `BarSpec`, units SECONDS/MINUTES/HOURS, `bar_spec_is_intraday`, session isolation, `__monthly_then_year_resample`), `BarUnitLiteral`, `intraday_session_isolated_lag`, `BarIndexPolicy` branches. Large simplification; do before introducing the new date types so they aren't built around dead cases.
 - [ ] **Shrink other kitchen-sink modules** (same SRP problem as `finTs`):
   - `data/timescale/alpaca_ingest.py` (~599) — clients, calendar, bars, inactive assets, corp actions, factors, multi-mode sync.
