@@ -10,6 +10,7 @@ import pandas as pd
 import seaborn as sns
 from finta import TA
 
+from ..enums import FeatureMode, TradingAxisMode
 from ..time.types import DateLike, DateRange, to_session_date
 from .providers import MarketDataProvider
 from .fundamentals import (
@@ -28,8 +29,6 @@ from .timeframes import (
 from .validation import bounds_for_validation, validate_core_ohlcv_coverage
 from ..utils import indicators as _indicators
 
-FeatureMode = Literal["full", "ohlcv_only"]
-TradingAxisMode = Literal["observed", "canonical"]
 
 # Longest warm-up among default indicators in :meth:`finTs._add_features_full` (SMA_200).
 _FULL_FEATURE_MIN_BARS = 200
@@ -171,9 +170,9 @@ class finTs:
         strict_provider_universe: bool = True,
         strict_ohlcv: bool = True,
         strict_empty: bool = True,
-        feature_mode: FeatureMode = "full",
+        feature_mode: FeatureMode | str = FeatureMode.FULL,
         require_history_bars: Optional[int] = None,
-        trading_axis_mode: TradingAxisMode = "observed",
+        trading_axis_mode: TradingAxisMode | str = TradingAxisMode.OBSERVED,
         strict_trading_grid: bool = False,
     ) -> None:
         DateRange.of(start_date, end_date)  # reject start > end before any download
@@ -195,15 +194,9 @@ class finTs:
         self._strict_provider_universe = bool(strict_provider_universe)
         self._strict_ohlcv = bool(strict_ohlcv)
         self._strict_empty = bool(strict_empty)
-        if trading_axis_mode not in ("observed", "canonical"):
-            raise ValueError(
-                f"trading_axis_mode must be 'observed' or 'canonical', got {trading_axis_mode!r}"
-            )
-        self._trading_axis_mode: TradingAxisMode = trading_axis_mode
+        self._trading_axis_mode = TradingAxisMode(trading_axis_mode)
         self._strict_trading_grid = bool(strict_trading_grid)
-        if feature_mode not in ("full", "ohlcv_only"):
-            raise ValueError(f"feature_mode must be 'full' or 'ohlcv_only', got {feature_mode!r}")
-        self._feature_mode: FeatureMode = feature_mode
+        self._feature_mode = FeatureMode(feature_mode)
         self._require_history_bars_opt: Optional[int] = (
             int(require_history_bars) if require_history_bars is not None else None
         )
@@ -259,7 +252,7 @@ class finTs:
     @property
     def trading_axis_mode(self) -> TradingAxisMode:
         """Default time axis mode used by calendar/lag helpers."""
-        return getattr(self, "_trading_axis_mode", "observed")
+        return getattr(self, "_trading_axis_mode", TradingAxisMode.OBSERVED)
 
     @property
     def fundamental_feature_columns(self) -> Tuple[str, ...]:
@@ -310,7 +303,7 @@ class finTs:
             raise ValueError(f"Provider output missing OHLCV columns: {missing}")
 
     def _featurize(self, part: pd.DataFrame) -> pd.DataFrame:
-        if self._feature_mode == "ohlcv_only":
+        if self._feature_mode is FeatureMode.OHLCV_ONLY:
             return finTs._add_features_ohlcv_only(part)
         return finTs._add_features_full(part)
 
@@ -357,7 +350,7 @@ class finTs:
     def _validate_feature_history_bars(self) -> None:
         if not isinstance(self.df, pd.DataFrame) or self.df.empty:
             return
-        if self._feature_mode == "ohlcv_only":
+        if self._feature_mode is FeatureMode.OHLCV_ONLY:
             need: Optional[int] = self._require_history_bars_opt
         else:
             need = (
@@ -506,10 +499,10 @@ class finTs:
         in the index.
         """
         self._require_nonempty_df()
-        use_mode = mode if mode is not None else getattr(self, "_trading_axis_mode", "observed")
-        if use_mode not in ("observed", "canonical"):
+        use_mode = mode if mode is not None else getattr(self, "_trading_axis_mode", TradingAxisMode.OBSERVED)
+        if use_mode not in tuple(TradingAxisMode):
             raise ValueError(f"mode must be 'observed' or 'canonical', got {use_mode!r}")
-        if use_mode == "canonical":
+        if use_mode == TradingAxisMode.CANONICAL:
             return build_trading_calendar(
                 self.start_date,
                 self.end_date,
@@ -543,7 +536,7 @@ class finTs:
         if not isinstance(df.index, pd.MultiIndex) or tuple(df.index.names) != ("Ticker", "Date"):
             return None
         self._require_nonempty_df()
-        cal = self.get_trading_calendar(mode="observed").sort_values()
+        cal = self.get_trading_calendar(mode=TradingAxisMode.OBSERVED).sort_values()
         if len(cal) == 0:
             return None
         ticker_order = tuple(self.ticker_list)
@@ -595,7 +588,7 @@ class finTs:
         start: DateLike,
         end: DateLike,
         *,
-        mode: TradingAxisMode = "canonical",
+        mode: TradingAxisMode = TradingAxisMode.CANONICAL,
     ) -> tuple[int, float]:
         """
         Trading-time distance between two timestamps as ``(bar_steps, trading_seconds)``.
@@ -603,9 +596,9 @@ class finTs:
         ``mode='canonical'`` uses the canonical US-equities grid, while
         ``mode='observed'`` measures distance on the panel's observed calendar.
         """
-        if mode == "canonical":
+        if mode == TradingAxisMode.CANONICAL:
             return trading_time_distance(start, end, policy=self._bar_index_policy)
-        if mode != "observed":
+        if mode != TradingAxisMode.OBSERVED:
             raise ValueError(f"mode must be 'observed' or 'canonical', got {mode!r}")
         t0 = pd.Timestamp(start)
         t1 = pd.Timestamp(end)
@@ -613,7 +606,7 @@ class finTs:
         if t1 < t0:
             t0, t1 = t1, t0
             sign = -1
-        cal = self.get_trading_calendar(mode="observed").sort_values()
+        cal = self.get_trading_calendar(mode=TradingAxisMode.OBSERVED).sort_values()
         p0 = int(cal.searchsorted(t0, side="left"))
         p1 = int(cal.searchsorted(t1, side="left"))
         if p0 >= len(cal) or cal[p0] != t0:

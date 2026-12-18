@@ -7,6 +7,7 @@ from typing import Optional, Sequence
 
 import pandas as pd
 
+from ...enums import Feed
 from ...time.types import DateLike, to_session_date
 from ..companyfacts_derive import (
     INSTANT_FIELDS,
@@ -161,7 +162,7 @@ WHERE s.ticker = ANY(%s) AND sh.val > 0 AND b.close > 0
 """
 
 
-def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: str) -> dict[str, float]:
+def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: Feed) -> dict[str, float]:
     """``ticker -> latest SEC shares outstanding × latest raw close``; tickers without either are omitted.
 
     Raw (unadjusted) close matches the reported share count, except across a split between the

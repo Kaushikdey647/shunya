@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Dict, List, Optional, Protocol, runtime_checkable
 
+from ..enums import OrderSide
+
 if TYPE_CHECKING:
     from .execution import OrderAttempt
 
@@ -28,13 +30,6 @@ class OrderVariety(Enum):
     AMO = "amo"
     ICEBERG = "iceberg"
     AUCTION = "auction"
-
-
-class OrderSide(Enum):
-    """Buy or sell side for :class:`OrderSpec`."""
-
-    BUY = "BUY"
-    SELL = "SELL"
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 from zoneinfo import ZoneInfo
 
 from shunya.data.adjustments import event_factors
+from shunya.enums import Feed
 
 NY = ZoneInfo("America/New_York")
 # SIP is delayed 15 minutes on the free plan; requests must end before that.
@@ -142,7 +143,7 @@ def fetch_daily_bars(
     start: date,
     end: date,
     *,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     now: Optional[datetime] = None,
     chunk: int = BAR_CHUNK,
 ) -> Iterable[tuple[Sequence[str], List[BarRow]]]:
@@ -279,7 +280,7 @@ def ingest_bars(
     start: date,
     end: date,
     *,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     now: Optional[datetime] = None,
     chunk: int = BAR_CHUNK,
     log: Callable[[str], None] = print,
@@ -392,7 +393,7 @@ def fetch_corporate_actions(
         lo = hi + timedelta(days=1)
 
 
-def recompute_factors(cur: Any, start: date, end: date, *, feed: str = "sip") -> int:
+def recompute_factors(cur: Any, start: date, end: date, *, feed: Feed = Feed.SIP) -> int:
     """Set ``price_factor`` / ``volume_factor`` for actions with ``ex_date`` in the range from stored raw bars.
 
     Run after bars are ingested: cash dividends need the raw close before the ex date.
@@ -414,7 +415,7 @@ def ingest_corporate_actions(
     start: date,
     end: date,
     *,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     symbols: Optional[Sequence[str]] = None,
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
@@ -442,7 +443,7 @@ def update_daily(
     corp_client: Any,
     *,
     sessions: int = 5,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     now: Optional[datetime] = None,
     log: Callable[[str], None] = print,
 ) -> dict[str, Any]:
@@ -482,7 +483,7 @@ def run_ingest(
     scope: str = "tradable",
     limit: Optional[int] = None,
     offset: int = 0,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     corporate_actions: bool = True,
     now: Optional[datetime] = None,
     log: Callable[[str], None] = print,
@@ -562,7 +563,7 @@ def missing_coverage(
     start: date,
     end: date,
     *,
-    feed: str = "sip",
+    feed: Feed = Feed.SIP,
     now: Optional[datetime] = None,
 ) -> Dict[str, List[tuple[date, date]]]:
     """``ticker -> uncovered ranges`` of ``[start, end]`` (clamped to SIP history and closed sessions).

@@ -15,6 +15,7 @@ from typing import Dict, List, Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from ...enums import Feed
 from ...time.types import DateLike
 from ..adjustments import AdjustmentEvent, AdjustmentMode, adjust_bars
 from ..timeframes import (
@@ -111,14 +112,14 @@ class TimescaleAlpacaProvider:
         self,
         *,
         dsn: Optional[str] = None,
-        feed: Optional[str] = None,
+        feed: Optional[Feed | str] = None,
         adjustment: AdjustmentMode = "all",
     ) -> None:
-        feed = feed or stored_bar_feed()
-        if feed not in ("sip", "iex"):
-            raise ValueError(f"feed must be 'sip' or 'iex', got {feed!r}")
+        try:
+            self._feed = Feed(feed) if feed else stored_bar_feed()
+        except ValueError:
+            raise ValueError(f"feed must be one of {[f.value for f in Feed]}, got {feed!r}") from None
         self._dsn = dsn or get_database_url()
-        self._feed = feed
         self._adjustment: AdjustmentMode = adjustment
 
     def download(

@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
 from api.schemas.models import BacktestCreate, BacktestJobOut
+from shunya.enums import JobStatus
 
 _DELETE_BATCH_MAX = 200
 
@@ -330,7 +331,7 @@ def get_result_payload(job_id: str) -> Optional[dict[str, Any]]:
                 (job_id,),
             )
             row = cur.fetchone()
-    if not row or row["status"] != "succeeded":
+    if not row or row["status"] != JobStatus.SUCCEEDED:
         return None
     rp = row.get("result_payload")
     if isinstance(rp, str):

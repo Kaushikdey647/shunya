@@ -9,22 +9,14 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Dict, Literal, Optional, Protocol, Sequence, runtime_checkable
+from typing import Dict, Optional, Protocol, Sequence, runtime_checkable
 
 import pandas as pd
 
+from ..enums import FundamentalSource
 from ..time.types import DateLike
 
 
-FundamentalSource = Literal[
-    "income_statement",
-    "balance_sheet_statement",
-    "cash_flow_statement",
-    "profitability_ratios",
-    "liquidity_ratios",
-    "solvency_ratios",
-    "valuation_ratios",
-]
 
 
 @dataclass(frozen=True)
@@ -41,66 +33,66 @@ class FundamentalFieldSpec:
 # When adding rows here, update docs/concepts/fundamentals-for-alphas.md and
 # ui/src/alphaEditor/alphaDslCatalog.ts so completions stay aligned.
 _FUNDAMENTAL_FIELD_SPECS: tuple[FundamentalFieldSpec, ...] = (
-    FundamentalFieldSpec("REVENUE", "Revenue", "income_statement", "Revenue"),
-    FundamentalFieldSpec("NET_INCOME", "Net_Income", "income_statement", "Net Income"),
-    FundamentalFieldSpec("EPS_DILUTED", "EPS_Diluted", "income_statement", "EPS Diluted"),
+    FundamentalFieldSpec("REVENUE", "Revenue", FundamentalSource.INCOME_STATEMENT, "Revenue"),
+    FundamentalFieldSpec("NET_INCOME", "Net_Income", FundamentalSource.INCOME_STATEMENT, "Net Income"),
+    FundamentalFieldSpec("EPS_DILUTED", "EPS_Diluted", FundamentalSource.INCOME_STATEMENT, "EPS Diluted"),
     FundamentalFieldSpec(
         "OPERATING_CASH_FLOW",
         "Operating_Cash_Flow",
-        "cash_flow_statement",
+        FundamentalSource.CASH_FLOW_STATEMENT,
         "Operating Cash Flow",
     ),
     FundamentalFieldSpec(
         "FREE_CASH_FLOW",
         "Free_Cash_Flow",
-        "cash_flow_statement",
+        FundamentalSource.CASH_FLOW_STATEMENT,
         "Free Cash Flow",
     ),
-    FundamentalFieldSpec("TOTAL_ASSETS", "Total_Assets", "balance_sheet_statement", "Total Assets"),
-    FundamentalFieldSpec("TOTAL_EQUITY", "Total_Equity", "balance_sheet_statement", "Total Equity"),
-    FundamentalFieldSpec("TOTAL_DEBT", "Total_Debt", "balance_sheet_statement", "Total Debt"),
-    FundamentalFieldSpec("CURRENT_RATIO", "Current_Ratio", "liquidity_ratios", "Current Ratio"),
-    FundamentalFieldSpec("GROSS_MARGIN", "Gross_Margin", "profitability_ratios", "Gross Margin"),
+    FundamentalFieldSpec("TOTAL_ASSETS", "Total_Assets", FundamentalSource.BALANCE_SHEET_STATEMENT, "Total Assets"),
+    FundamentalFieldSpec("TOTAL_EQUITY", "Total_Equity", FundamentalSource.BALANCE_SHEET_STATEMENT, "Total Equity"),
+    FundamentalFieldSpec("TOTAL_DEBT", "Total_Debt", FundamentalSource.BALANCE_SHEET_STATEMENT, "Total Debt"),
+    FundamentalFieldSpec("CURRENT_RATIO", "Current_Ratio", FundamentalSource.LIQUIDITY_RATIOS, "Current Ratio"),
+    FundamentalFieldSpec("GROSS_MARGIN", "Gross_Margin", FundamentalSource.PROFITABILITY_RATIOS, "Gross Margin"),
     FundamentalFieldSpec(
         "OPERATING_MARGIN",
         "Operating_Margin",
-        "profitability_ratios",
+        FundamentalSource.PROFITABILITY_RATIOS,
         "Operating Margin",
     ),
     FundamentalFieldSpec(
         "RETURN_ON_ASSETS",
         "Return_On_Assets",
-        "profitability_ratios",
+        FundamentalSource.PROFITABILITY_RATIOS,
         "Return on Assets",
     ),
     FundamentalFieldSpec(
         "RETURN_ON_EQUITY",
         "Return_On_Equity",
-        "profitability_ratios",
+        FundamentalSource.PROFITABILITY_RATIOS,
         "Return on Equity",
     ),
     FundamentalFieldSpec(
         "DEBT_TO_EQUITY",
         "Debt_To_Equity",
-        "solvency_ratios",
+        FundamentalSource.SOLVENCY_RATIOS,
         "Debt-to-Equity Ratio",
     ),
     FundamentalFieldSpec(
         "FREE_CASH_FLOW_YIELD",
         "Free_Cash_Flow_Yield",
-        "solvency_ratios",
+        FundamentalSource.SOLVENCY_RATIOS,
         "Free Cash Flow Yield",
     ),
     FundamentalFieldSpec(
         "PRICE_TO_EARNINGS",
         "Price_To_Earnings",
-        "valuation_ratios",
+        FundamentalSource.VALUATION_RATIOS,
         "Price-to-Earnings",
     ),
     FundamentalFieldSpec(
         "SHARES_OUTSTANDING",
         "Shares_Outstanding",
-        "balance_sheet_statement",
+        FundamentalSource.BALANCE_SHEET_STATEMENT,
         "Shares Outstanding",
     ),
 )

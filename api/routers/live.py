@@ -8,11 +8,12 @@ from __future__ import annotations
 import hmac
 import os
 from dataclasses import asdict
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from shunya.enums import BookStatus, KillLevel, SleeveStatus
 from shunya.live.control import engage_kill, resume
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 from shunya.live.status import build_status
@@ -45,7 +46,7 @@ def _broker(request: Request) -> Any:
 class KillIn(BaseModel):
     """Kill-switch request."""
 
-    level: Literal["halt", "cancel", "flatten"] = "cancel"
+    level: KillLevel = KillLevel.CANCEL
     reason: str = Field(min_length=1, max_length=500)
     actor: str = Field(default="dashboard", max_length=100)
 
@@ -73,7 +74,7 @@ class BookIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     capital_fraction: float = Field(default=1.0, gt=0, le=1)
     risk_config: Dict[str, Any] = Field(default_factory=dict)
-    status: Literal["active", "inactive"] = "active"
+    status: BookStatus = BookStatus.ACTIVE
 
 
 class BookPatch(BaseModel):
@@ -82,7 +83,7 @@ class BookPatch(BaseModel):
     name: Optional[str] = None
     capital_fraction: Optional[float] = Field(default=None, gt=0, le=1)
     risk_config: Optional[Dict[str, Any]] = None
-    status: Optional[Literal["active", "inactive"]] = None
+    status: Optional[BookStatus] = None
 
 
 class SleeveIn(BaseModel):
@@ -97,12 +98,12 @@ class SleevePatch(BaseModel):
     """Sleeve update."""
 
     weight: Optional[float] = Field(default=None, ge=0, le=1)
-    status: Optional[Literal["active", "paused", "draining", "retired"]] = None
+    status: Optional[SleeveStatus] = None
     ramp_days: Optional[int] = Field(default=None, ge=1, le=60)
 
 
 def _check_weights(store: Any, book_id: str, *, sleeve_id: Optional[str], new_weight: float) -> None:
-    others = sum(s.weight for s in store.list_sleeves(book_id) if s.id != sleeve_id and s.status != "draining")
+    others = sum(s.weight for s in store.list_sleeves(book_id) if s.id != sleeve_id and s.status is not SleeveStatus.DRAINING)
     if others + new_weight > 1.0 + 1e-9:
         raise HTTPException(status_code=422, detail=f"sleeve weights would sum to {others + new_weight:.3f} > 1")
 
@@ -173,7 +174,7 @@ def list_books(request: Request) -> List[Dict[str, Any]]:
 def create_book(body: BookIn, request: Request) -> Dict[str, str]:
     """Create a book (v1: at most one active)."""
     store = _store(request)
-    if body.status == "active" and store.list_books(active_only=True):
+    if body.status is BookStatus.ACTIVE and store.list_books(active_only=True):
         raise HTTPException(status_code=409, detail="an active book already exists (one per account in v1)")
     return {"id": store.create_book(**body.model_dump())}
 

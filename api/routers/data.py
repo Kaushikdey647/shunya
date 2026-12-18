@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Literal
 
 from fastapi import APIRouter, Query
 
@@ -20,6 +19,7 @@ from api.schemas.models import (
     DataSummaryResponse,
 )
 from shunya.data.market_data.constants import stored_bar_feed
+from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
 
 _log = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ router = APIRouter(prefix="/data", tags=["data"])
     ),
 )
 async def get_data_dashboard(
-    feed: Literal["sip", "iex"] | None = Query(
+    feed: Feed | None = Query(
         None, description="Stored bar feed (default SHUNYA_STORED_BAR_FEED)."
     ),
     bucket: DashboardBucketParamLiteral = Query(

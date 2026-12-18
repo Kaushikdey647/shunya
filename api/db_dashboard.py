@@ -20,6 +20,7 @@ from api.schemas.models import (
 )
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 from shunya.data.timescale.dbutil import get_database_url
+from shunya.enums import Feed
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
 
@@ -187,7 +188,7 @@ def _bucket_meta_from_starts(bucket_starts: list[pd.Timestamp], gran: Literal["d
 
 def compute_data_dashboard(
     *,
-    feed: str,
+    feed: Feed,
     bucket: BucketLiteral = "auto",
     max_buckets: int = _MAX_BUCKETS_DEFAULT,
 ) -> DataDashboardResponse:

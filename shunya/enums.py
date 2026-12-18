@@ -50,3 +50,120 @@ class BreachMode(StrEnum):
 
     RESCALE = "rescale"
     RAISE = "raise"
+
+
+class OrderSide(StrEnum):
+    """Order direction; values match Alpaca and the ``live_orders.side`` column."""
+
+    BUY = "buy"
+    SELL = "sell"
+
+
+class Feed(StrEnum):
+    """Alpaca stock bar feed stored in Timescale."""
+
+    SIP = "sip"
+    IEX = "iex"
+
+
+class FeatureMode(StrEnum):
+    """Feature columns ``finTs`` builds."""
+
+    FULL = "full"
+    OHLCV_ONLY = "ohlcv_only"
+
+
+class TradingAxisMode(StrEnum):
+    """Which calendar ``finTs`` uses: observed panel dates or the canonical trading calendar."""
+
+    OBSERVED = "observed"
+    CANONICAL = "canonical"
+
+
+class MarketDataMode(StrEnum):
+    """How a ``FinTsRequest`` picks its market data provider."""
+
+    AUTO = "auto"
+    TIMESCALE = "timescale"
+    ALPACA = "alpaca"
+    BEST_EFFORT = "best_effort"
+
+
+class JobStatus(StrEnum):
+    """Lifecycle of API backtest and ingest jobs (``api_backtest_jobs`` / ``api_ingest_jobs``)."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class KillLevel(StrEnum):
+    """Kill-switch severity: halt new orders, also cancel open ones, or also flatten positions."""
+
+    HALT = "halt"
+    CANCEL = "cancel"
+    FLATTEN = "flatten"
+
+
+class ControlState(StrEnum):
+    """Kill-switch state in ``live_control``."""
+
+    ARMED = "armed"
+    HALTED = "halted"
+
+
+class BookStatus(StrEnum):
+    """``live_books.status``."""
+
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+class SleeveStatus(StrEnum):
+    """``live_sleeves.status``."""
+
+    ACTIVE = "active"
+    PAUSED = "paused"
+    DRAINING = "draining"
+    RETIRED = "retired"
+
+
+class RunStatus(StrEnum):
+    """``live_runs.status`` for one book-session cycle."""
+
+    RUNNING = "running"
+    SUBMITTED = "submitted"
+    RECONCILING = "reconciling"
+    RECONCILED = "reconciled"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class TickStatus(StrEnum):
+    """Overall result of one ``shunya-live tick`` (also written to the heartbeat)."""
+
+    OK = "ok"
+    HALTED = "halted"
+    ERROR = "error"
+
+
+class DurationBucket(StrEnum):
+    """SEC companyfacts reporting-period bucket."""
+
+    Q = "Q"
+    YTD6 = "YTD6"
+    YTD9 = "YTD9"
+    FY = "FY"
+
+
+class FundamentalSource(StrEnum):
+    """Statement family a fundamental field comes from."""
+
+    INCOME_STATEMENT = "income_statement"
+    BALANCE_SHEET_STATEMENT = "balance_sheet_statement"
+    CASH_FLOW_STATEMENT = "cash_flow_statement"
+    PROFITABILITY_RATIOS = "profitability_ratios"
+    LIQUIDITY_RATIOS = "liquidity_ratios"
+    SOLVENCY_RATIOS = "solvency_ratios"
+    VALUATION_RATIOS = "valuation_ratios"

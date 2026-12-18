@@ -9,13 +9,11 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api.alpha_validation import validate_import_ref
+from shunya.enums import Feed, JobStatus
 from shunya.schemas import (
-    FeatureModeLiteral,
     FinBtConfig,
     FinStratConfig,
     FinTsRequest,
-    MarketDataProviderLiteral,
-    TradingAxisModeLiteral,
 )
 
 _SOURCE_MAX = 524_288  # 512 KiB, aligned with api.inline_alpha
@@ -338,7 +336,7 @@ class BacktestJobOut(BaseModel):
     index_code: Optional[str] = None
     universe_id: Optional[str] = None
     include_test_period_in_results: bool = False
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatus
     error_message: Optional[str] = None
     error_code: Optional[str] = None
     result_summary: Optional[dict[str, Any]] = None
@@ -374,11 +372,11 @@ class DownloadCreate(BaseModel):
 class IngestJobOut(BaseModel):
     """Download / ingest job with progress counters."""
     id: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatus
     tickers: list[str]
     start: date
     end: date
-    feed: str
+    feed: Feed
     phase: str
     total_symbols: int
     done_symbols: int

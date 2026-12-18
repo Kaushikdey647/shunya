@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..enums import BreachMode, DecayMode, NanPolicy, Neutralization, TemporalMode
+from ..enums import (
+    BreachMode,
+    DecayMode,
+    FeatureMode,
+    MarketDataMode,
+    NanPolicy,
+    Neutralization,
+    TemporalMode,
+    TradingAxisMode,
+)
 
-FeatureModeLiteral = Literal["full", "ohlcv_only"]
-TradingAxisModeLiteral = Literal["observed", "canonical"]
-MarketDataProviderLiteral = Literal["auto", "timescale", "alpaca", "best_effort"]
 
 
 class FinTsRequest(BaseModel):
@@ -19,12 +25,12 @@ class FinTsRequest(BaseModel):
     start_date: str
     end_date: str
     ticker_list: list[str] = Field(default_factory=list)
-    market_data_provider: MarketDataProviderLiteral = "auto"
+    market_data_provider: MarketDataMode = MarketDataMode.AUTO
     attach_fundamentals: bool = False
     attach_fundamentals_annual: bool = False
-    feature_mode: FeatureModeLiteral = "full"
+    feature_mode: FeatureMode = FeatureMode.FULL
     require_history_bars: Optional[int] = Field(default=None, ge=1)
-    trading_axis_mode: TradingAxisModeLiteral = "observed"
+    trading_axis_mode: TradingAxisMode = TradingAxisMode.OBSERVED
     strict_trading_grid: bool = False
     strict_provider_universe: bool = True
     strict_ohlcv: bool = True

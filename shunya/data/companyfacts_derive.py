@@ -11,13 +11,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal, Mapping, Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import pandas as pd
 
+from ..enums import DurationBucket
 from ..time.types import DateLike, to_session_date
 
-DurationBucket = Literal["Q", "YTD6", "YTD9", "FY"]
 
 # Canonical fun.* column → ordered (taxonomy, concept) fallbacks.
 SEC_FIELD_CONCEPTS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -103,13 +103,13 @@ def duration_bucket(period_start: Optional[date], period_end: date) -> Optional[
         return None
     days = (period_end - period_start).days
     if 70 <= days <= 110:
-        return "Q"
+        return DurationBucket.Q
     if 160 <= days <= 200:
-        return "YTD6"
+        return DurationBucket.YTD6
     if 250 <= days <= 290:
-        return "YTD9"
+        return DurationBucket.YTD9
     if 350 <= days <= 400:
-        return "FY"
+        return DurationBucket.FY
     return None
 
 
@@ -179,10 +179,10 @@ def _quarter_series_from_versions(versions: Sequence[VersionedValue]) -> list[Ve
             by_key[key] = v
     rows = list(by_key.values())
 
-    q_rows = [v for v in rows if v.bucket == "Q"]
-    ytd6 = [v for v in rows if v.bucket == "YTD6"]
-    ytd9 = [v for v in rows if v.bucket == "YTD9"]
-    fy = [v for v in rows if v.bucket == "FY"]
+    q_rows = [v for v in rows if v.bucket is DurationBucket.Q]
+    ytd6 = [v for v in rows if v.bucket is DurationBucket.YTD6]
+    ytd9 = [v for v in rows if v.bucket is DurationBucket.YTD9]
+    fy = [v for v in rows if v.bucket is DurationBucket.FY]
 
     by_end: dict[date, VersionedValue] = {v.period_end: v for v in q_rows}
 
@@ -201,7 +201,7 @@ def _quarter_series_from_versions(versions: Sequence[VersionedValue]) -> list[Ve
                 period_end=v9.period_end,
                 val=v9.val - v6.val,
                 first_filed=max(v9.first_filed, v6.first_filed),
-                bucket="Q",
+                bucket=DurationBucket.Q,
             )
         ytd9_by_start = {v.period_start: v for v in ytd9 if v.period_start is not None}
         for vf in fy:
@@ -214,7 +214,7 @@ def _quarter_series_from_versions(versions: Sequence[VersionedValue]) -> list[Ve
                 period_end=vf.period_end,
                 val=vf.val - v9.val,
                 first_filed=max(vf.first_filed, v9.first_filed),
-                bucket="Q",
+                bucket=DurationBucket.Q,
             )
     else:
         # Prefer Q; still keep FY (and prior-year) annual points whose end is not already a Q.
@@ -233,11 +233,11 @@ def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[Version
         if prev is None or v.first_filed >= prev.first_filed:
             by_key[key] = v
     rows = list(by_key.values())
-    ytd6 = sorted([v for v in rows if v.bucket == "YTD6"], key=lambda x: x.period_end)
-    ytd9 = sorted([v for v in rows if v.bucket == "YTD9"], key=lambda x: x.period_end)
-    fy = sorted([v for v in rows if v.bucket == "FY"], key=lambda x: x.period_end)
+    ytd6 = sorted([v for v in rows if v.bucket is DurationBucket.YTD6], key=lambda x: x.period_end)
+    ytd9 = sorted([v for v in rows if v.bucket is DurationBucket.YTD9], key=lambda x: x.period_end)
+    fy = sorted([v for v in rows if v.bucket is DurationBucket.FY], key=lambda x: x.period_end)
     # Also treat ~3m as Q1 when present
-    q = [v for v in rows if v.bucket == "Q"]
+    q = [v for v in rows if v.bucket is DurationBucket.Q]
 
     out: list[VersionedValue] = []
     out.extend(q)
@@ -258,7 +258,7 @@ def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[Version
                     period_end=v6.period_end,
                     val=v6.val - q1.val,
                     first_filed=max(v6.first_filed, q1.first_filed),
-                    bucket="Q",
+                    bucket=DurationBucket.Q,
                 )
             )
         else:
@@ -275,7 +275,7 @@ def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[Version
                 period_end=v9.period_end,
                 val=v9.val - v6.val,
                 first_filed=max(v9.first_filed, v6.first_filed),
-                bucket="Q",
+                bucket=DurationBucket.Q,
             )
         )
 
@@ -291,7 +291,7 @@ def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[Version
                 period_end=vf.period_end,
                 val=vf.val - v9.val,
                 first_filed=max(vf.first_filed, v9.first_filed),
-                bucket="Q",
+                bucket=DurationBucket.Q,
             )
         )
 

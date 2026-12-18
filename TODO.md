@@ -103,14 +103,8 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 
 ### A. Typed value objects & enums
 - [x] **`DateLike` → one parser.** 34 signatures take `str | pd.Timestamp` (`fints.py`, `providers.py`, `validation.py`, `timeframes.py`, `fundamentals.py`, `sec_facts_provider.py`, `decision.py`). Add `shunya/time/types.py`: `DateLike` alias + `to_session_date(x) -> pd.Timestamp` (normalized, tz-naive) and a frozen `DateRange(start, end)` that validates `start <= end` once. Public APIs accept `DateLike`, convert at the boundary, and internals take `DateRange`. Removes scattered `pd.Timestamp(x).normalize()` (`decision.py`, `companyfacts_derive.py`).
-- [ ] **`StrEnum`s replacing `Literal`/bare `str`** (new `shunya/algorithm/enums.py`, `shunya/data/enums.py`) — *partial: `Neutralization`, `DecayMode`, `NanPolicy`, `TemporalMode`, `BreachMode` done in `shunya/enums.py`; rest open:*
-  - `Neutralization` (none/market/group/sector/industry), `DecayMode`, `NanPolicy`, `TemporalMode` — currently `Literal`s in `finstrat.py` and duplicated in `schemas/fints_models.py`.
-  - `BreachMode` (rescale/raise) — replaces `sector_cap_mode`, `constraints_mode`, `on_breach` (`targets.py` ×4), `constraints_on_breach` (`risk_engine.py`), `SectorCapModeLiteral`, `ConstraintsModeLiteral` (5 copies of one concept).
-  - `GroupColumn` (Sector/Industry/custom) for `group_column` / `sector_group_column`; DataFrame column names (`"Ticker"`, `"Date"`, `"Sector"`, …) as constants in one module.
-  - `Feed` (sip/iex) — `feed: str = "sip"` repeated ~20× in `alpaca_ingest.py`, `benchmark.py`, `api/`.
-  - `OrderStatus`, `OrderSide`, `TimeInForce`, `RunStatus`, `BookStatus`, `JobStatus` — `live/store.py`, `live/broker.py`, `live/runner.py` (15 status literals), `api/routers/live.py`. `orders.py` already has `OrderSide(Enum)`; live code ignores it and uses `str`.
-  - `ExecutionMode` (open/close) per CLAUDE.md agenda #3; `LiquidityTier` (100/200/500/1000) for scenarios (#6) — introduce as enums from day one.
-  - `KillLevel`, `DurationBucket`, `MarketDataProvider`, `FundamentalSource` → enums for `.value`/iteration/exhaustive-match.
+- [x] **`StrEnum`s replacing `Literal`/bare `str`** — all closed vocabularies live in `shunya/enums.py`: `Neutralization`, `DecayMode`, `NanPolicy`, `TemporalMode`, `BreachMode`, `OrderSide` (lowercase, shared by `orders.py` and live), `Feed`, `FeatureMode`, `TradingAxisMode`, `MarketDataMode`, `JobStatus`, `KillLevel`, `ControlState`, `BookStatus`, `SleeveStatus`, `RunStatus`, `TickStatus`, `DurationBucket`, `FundamentalSource`. Live row dataclasses coerce DB strings in `__post_init__`.
+  - Not done on purpose: `GroupColumn` (group columns are user-named, not a closed set); `OrderStatus` / `TimeInForce` (Alpaca-owned values stored verbatim; only OPG is used); `ExecutionMode` / `LiquidityTier` (add with the close-mode and scenario features, not before).
 - [x] **Single source of truth for enums** — API schemas (`api/schemas/models.py`) and `fints_models.py` import the core enums instead of redefining Literals. Note existing drift: `NeutralizationLiteral` omits `"group"` while `finstrat.Neutralization` has it.
 - [x] **Parse, don't validate** — drop the repeated `if x not in ("rescale","raise")` blocks (`finbt.py`, `finstrat.py`); `Enum(x)` raises on construction.
 

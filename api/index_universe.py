@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
 from shunya.data.market_data.constants import stored_bar_feed
+from shunya.enums import Feed
 
 
 def index_exists(index_code: str) -> bool:
@@ -69,7 +70,7 @@ def ohlcv_bar_counts_in_window(
     *,
     start_date: str,
     end_date: str,
-    feed: str | None = None,
+    feed: Feed | None = None,
 ) -> dict[str, int]:
     """Return ``ticker -> valid daily bar count`` in ``alpaca_bars_daily`` for ``[start_date, end_date)``.
 
@@ -120,7 +121,7 @@ def tickers_with_ohlcv_in_window(
     *,
     start_date: str,
     end_date: str,
-    feed: str | None = None,
+    feed: Feed | None = None,
 ) -> list[str]:
     """Constituents that have at least one daily bar in the window (stable sort)."""
     counts = ohlcv_bar_counts_in_window(tickers, start_date=start_date, end_date=end_date, feed=feed)
@@ -132,7 +133,7 @@ def validate_ohlcv_window(
     *,
     start_date: str,
     end_date: str,
-    feed: str | None = None,
+    feed: Feed | None = None,
 ) -> None:
     """
     Ensure each ticker has at least one daily bar in [start, end).

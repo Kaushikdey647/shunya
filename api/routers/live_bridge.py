@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import asdict
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 import httpx
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from api.repositories import alphas as alphas_repo
 from api.repositories import universes as universes_repo
 from api.settings import get_settings
+from shunya.enums import ControlState, KillLevel
 from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 
@@ -104,7 +105,7 @@ def bridge_status(request: Request) -> Dict[str, Any]:
             from shunya.live.broker import AlpacaBroker
             from shunya.live.store import Control
 
-            b = AlpacaBroker(client, lambda: Control(state="halted", reason="read-only bridge"))
+            b = AlpacaBroker(client, lambda: Control(state=ControlState.HALTED, reason="read-only bridge"))
             try:
                 out["account"] = asdict(b.account())
                 out["positions"] = [asdict(p) for p in b.positions()]
@@ -118,7 +119,7 @@ def bridge_status(request: Request) -> Dict[str, Any]:
 class KillIn(BaseModel):
     """Kill request from the dashboard."""
 
-    level: Literal["halt", "cancel", "flatten"] = "cancel"
+    level: KillLevel = KillLevel.CANCEL
     reason: str = Field(min_length=1, max_length=500)
 
 
@@ -139,12 +140,12 @@ def bridge_kill(body: KillIn, request: Request) -> Dict[str, Any]:
             detail=f"Hosted kill failed ({hosted_error}) and local Alpaca is disabled "
             "(SHUNYA_API_ALPACA_ENABLED). Cancel in the Alpaca dashboard now.",
         )
-    if body.level == "halt":
+    if body.level is KillLevel.HALT:
         out["warning"] = "hosted flag not set; level 'halt' has no broker action — use 'cancel' or 'flatten'"
         return out
     try:
         out["orders_cancelled"] = len(client.cancel_orders() or [])
-        if body.level == "flatten":
+        if body.level is KillLevel.FLATTEN:
             out["positions_closed"] = len(client.close_all_positions(cancel_orders=True) or [])
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"direct Alpaca kill failed: {e}") from e

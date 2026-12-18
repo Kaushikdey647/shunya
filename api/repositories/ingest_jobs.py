@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
 from api.schemas.models import IngestJobOut
+from shunya.enums import Feed
 
 _COLUMNS = """
     id, status, tickers, start_date, end_date, feed, phase, total_symbols, done_symbols, bars_written,
@@ -36,7 +37,7 @@ def _row_to_out(row: dict[str, Any]) -> IngestJobOut:
     )
 
 
-def find_active_job(tickers: list[str], start: date, end: date, feed: str) -> Optional[IngestJobOut]:
+def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> Optional[IngestJobOut]:
     """A queued / running job whose tickers and range contain the request, if any."""
     with psycopg.connect(resolve_database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
@@ -53,7 +54,7 @@ def find_active_job(tickers: list[str], start: date, end: date, feed: str) -> Op
     return _row_to_out(row) if row else None
 
 
-def insert_job(tickers: list[str], start: date, end: date, feed: str) -> IngestJobOut:
+def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> IngestJobOut:
     """Enqueue a download with status ``queued``."""
     with psycopg.connect(resolve_database_url()) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
