@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 from shunya.data.fints import finTs
 from shunya.data.fints_config import FinTsConfig
 from shunya.data.fundamentals import align_fundamental_panel_to_panel_index
@@ -139,8 +139,8 @@ def test_context_exposes_fundamental_features_and_respects_signal_delay() -> Non
     fs = FinStrat(
         fts,
         alpha,
-        signal_delay=1,
-        neutralization="none",
+        FinStratParams(signal_delay=1,
+        neutralization="none"),
     )
     ctx = fs.panel_context()
 
@@ -163,7 +163,7 @@ def test_feature_and_fun_accept_fundamental_name_aliases() -> None:
     def alpha(ctx) -> jnp.ndarray:
         return ctx.feature("revenue")
 
-    fs = FinStrat(fts, alpha, signal_delay=1, neutralization="none")
+    fs = FinStrat(fts, alpha, FinStratParams(signal_delay=1, neutralization="none"))
     ctx = fs.panel_context()
     np.testing.assert_allclose(np.asarray(ctx.fun.revenue.data), np.array([[100.0, 200.0], [150.0, 250.0]]))
 

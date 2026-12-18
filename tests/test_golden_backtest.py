@@ -12,7 +12,7 @@ import pytest
 
 from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 
 from tests.conftest import make_stub_fints
 
@@ -51,7 +51,7 @@ def _alpha(ctx):
 
 
 def _run():
-    fs = FinStrat(_panel(), _alpha, neutralization="group", decay=0.5, truncation=0.3, nan_policy="zero_fill")
+    fs = FinStrat(_panel(), _alpha, FinStratParams(neutralization="group", decay=0.5, truncation=0.3, nan_policy="zero_fill"))
     bt = FinBT(
         fs,
         cash=100_000.0,

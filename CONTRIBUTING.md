@@ -171,8 +171,8 @@ Use this sequence to avoid regressions:
   - `trading_time_distance(...)`
 - For stricter provider contracts, use `strict_trading_grid=True` in `FinTsConfig` to reject off-grid timestamps and missing in-session bars.
 - For strategy decay semantics:
-  - `FinStrat(..., temporal_mode="bar_step")` = one-step-per-bar.
-  - `FinStrat(..., temporal_mode="elapsed_trading_time")` = advance decay by trading-time distance.
+  - `FinStratParams(temporal_mode="bar_step")` = one-step-per-bar.
+  - `FinStratParams(temporal_mode="elapsed_trading_time")` = advance decay by trading-time distance.
   - `FinStrat.weights()` computes the decay gaps from the panel calendar; no caller wiring needed.
 
 ## Documentation site (MkDocs)

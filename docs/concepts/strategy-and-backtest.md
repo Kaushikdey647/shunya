@@ -5,8 +5,10 @@
 ## `FinStrat`: scores to targets
 
 ```python
-FinStrat(fin_ts, alpha, neutralization="market", truncation=0.0, decay=0.0, ...)
+FinStrat(fin_ts, alpha, FinStratParams(neutralization="market", truncation=0.0, decay=0.0, ...))
 ```
+
+`FinStratParams` is a frozen, validated dataclass; the HTTP API accepts the same fields as `finstrat_config` JSON.
 
 `weights()` builds one `AlphaContext` over the whole panel, calls `alpha(ctx)` once (it returns a `(time, n_tickers)` panel), then runs the steps below over every bar in one jitted function. It returns a `SignalPanel` (`dates`, `tickers`, `weights`, `tradable`, `rebalance`). `weights(tickers=...)` restricts the universe, so the alpha and every cross-section see only those names.
 
@@ -33,7 +35,7 @@ FinBT(fin_strat, cash=100_000, costs=CostModel(commission=0.0005, slippage_frac=
 
 ```python
 import jax.numpy as jnp
-from shunya import CostModel, FinBT, FinStrat, FinTsConfig, TimescaleAlpacaProvider, finTs
+from shunya import CostModel, FinBT, FinStrat, FinStratParams, FinTsConfig, TimescaleAlpacaProvider, finTs
 
 cfg = FinTsConfig(start_date="2023-01-01", end_date="2024-01-01", ticker_list=["AAPL", "MSFT", "NVDA"])
 fts = finTs(cfg, TimescaleAlpacaProvider())
@@ -41,7 +43,7 @@ fts = finTs(cfg, TimescaleAlpacaProvider())
 def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
-fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
+fs = FinStrat(fts, alpha, FinStratParams(neutralization="market", truncation=0.02))
 results = FinBT(fs, cash=100_000.0, costs=CostModel(commission=0.0005)).run()  # FinBTResults
 ```
 

@@ -66,13 +66,13 @@ export default function BacktestConfigPanel({
   const [finstratOverrideJson, setFinstratOverrideJson] = useState('')
   const [finbtCash, setFinbtCash] = useState(String(defaultFinBtConfig.cash))
   const [finbtCommission, setFinbtCommission] = useState(
-    String(defaultFinBtConfig.commission),
+    String(defaultFinBtConfig.costs?.commission ?? 0),
   )
   const [finbtSlippage, setFinbtSlippage] = useState(
-    String(defaultFinBtConfig.slippage_frac),
+    String(defaultFinBtConfig.costs?.slippage_frac ?? 0),
   )
   const [finbtSectorGroupCol, setFinbtSectorGroupCol] = useState(
-    defaultFinBtConfig.sector_group_column ?? 'Sector',
+    defaultFinBtConfig.constraints?.sector_group_column ?? 'Sector',
   )
   const [finbtValidateFinite, setFinbtValidateFinite] = useState(
     defaultFinBtConfig.validate_finite_targets ?? true,
@@ -169,9 +169,8 @@ export default function BacktestConfigPanel({
       const finbt: FinBtConfig = {
         ...defaultFinBtConfig,
         cash: Number(finbtCash),
-        commission: Number(finbtCommission),
-        slippage_frac: Number(finbtSlippage),
-        sector_group_column: finbtSectorGroupCol,
+        costs: { commission: Number(finbtCommission), slippage_frac: Number(finbtSlippage) },
+        constraints: { ...defaultFinBtConfig.constraints, sector_group_column: finbtSectorGroupCol },
         validate_finite_targets: finbtValidateFinite,
       }
 
@@ -344,21 +343,21 @@ export default function BacktestConfigPanel({
                     onChange={(e) => setFinbtCash(e.target.value)}
                   />
                   <TextInput
-                    label="finbt.commission"
+                    label="finbt.costs.commission"
                     type="number"
                     step="any"
                     value={finbtCommission}
                     onChange={(e) => setFinbtCommission(e.target.value)}
                   />
                   <TextInput
-                    label="finbt.slippage_frac"
+                    label="finbt.costs.slippage_frac"
                     type="number"
                     step="any"
                     value={finbtSlippage}
                     onChange={(e) => setFinbtSlippage(e.target.value)}
                   />
                   <TextInput
-                    label="finbt.sector_group_column"
+                    label="finbt.constraints.sector_group_column"
                     value={finbtSectorGroupCol}
                     onChange={(e) => setFinbtSectorGroupCol(e.target.value)}
                   />

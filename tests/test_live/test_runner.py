@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from shunya.algorithm.finbt import FinBT
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 from shunya.live.broker import AlpacaBroker, KillSwitchEngaged
 from shunya.live.control import engage_kill, read_control
 from shunya.live.runner import (
@@ -236,12 +236,12 @@ def test_sleeve_weights_replay_matches_finbt_with_decay() -> None:
     def algo(ctx):
         return ctx.close
 
-    fs_bt = FinStrat(fts, algo, neutralization="market", decay_mode="ema", decay=0.6)
+    fs_bt = FinStrat(fts, algo, FinStratParams(neutralization="market", decay_mode="ema", decay=0.6))
     hist = FinBT(fs_bt, cash=1_000_000.0).run().to_dict()["target_history"]
     last_dt, last_targets = hist[-1]
     gross = sum(abs(v) for v in last_targets.values())
 
-    fs_live = FinStrat(fts, algo, neutralization="market", decay_mode="ema", decay=0.6)
+    fs_live = FinStrat(fts, algo, FinStratParams(neutralization="market", decay_mode="ema", decay=0.6))
     w = sleeve_weights(fs_live, pd.Timestamp(last_dt).date(), universe=TICKERS, long_only=False)
     for t in TICKERS:
         assert w[t] == pytest.approx(last_targets[t] / gross, abs=1e-5)
@@ -249,7 +249,7 @@ def test_sleeve_weights_replay_matches_finbt_with_decay() -> None:
 
 def test_sleeve_weights_rejects_stale_panel() -> None:
     fts, _ = _panel(date(2026, 11, 2))
-    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="none")
+    fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="none"))
     with pytest.raises(StaleDataError):
         sleeve_weights(fs, date(2026, 11, 3), universe=TICKERS)
 

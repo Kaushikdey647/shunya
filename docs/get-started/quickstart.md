@@ -19,7 +19,7 @@ export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/shunya
 
 ```python
 import jax.numpy as jnp
-from shunya import CostModel, FinBT, FinStrat, FinTsConfig, TimescaleAlpacaProvider, finTs
+from shunya import CostModel, FinBT, FinStrat, FinStratParams, FinTsConfig, TimescaleAlpacaProvider, finTs
 
 cfg = FinTsConfig(start_date="2023-01-01", end_date="2024-01-01", ticker_list=["AAPL", "MSFT", "NVDA"])
 fts = finTs(cfg, TimescaleAlpacaProvider())
@@ -27,7 +27,7 @@ fts = finTs(cfg, TimescaleAlpacaProvider())
 def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
 
-fs = FinStrat(fts, alpha, neutralization="market", truncation=0.02)
+fs = FinStrat(fts, alpha, FinStratParams(neutralization="market", truncation=0.02))
 res = FinBT(fs, cash=100_000.0, costs=CostModel(commission=0.0005, slippage_frac=0.0005)).run()
 print(res.metrics)
 ```

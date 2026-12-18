@@ -10,7 +10,7 @@ import pytest
 from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finbt_results import FinBTResults
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 from shunya.algorithm.simulator import simulate
 
 from tests.conftest import make_stub_fints
@@ -27,7 +27,7 @@ def test_finbt_runs_and_returns_metrics():
     fs = FinStrat(
         fts,
         _close_algo,
-        neutralization="market",
+        FinStratParams(neutralization="market"),
     )
     bt = FinBT(fs, cash=50_000.0)
     with pytest.raises(RuntimeError):
@@ -61,7 +61,7 @@ def test_finbt_sector_neutralization_uses_sector_column():
     fs = FinStrat(
         fts,
         _close_algo,
-        neutralization="sector",
+        FinStratParams(neutralization="sector"),
     )
     out = FinBT(fs, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
@@ -76,8 +76,8 @@ def test_finbt_results_trim_pre_execution_by_default() -> None:
     fs = FinStrat(
         fts,
         _close_algo,
-        neutralization="none",
-        signal_delay=2,
+        FinStratParams(neutralization="none",
+        signal_delay=2),
     )
     res = FinBT(fs, cash=50_000.0).run()
     out_trim = res.to_dict()
@@ -107,7 +107,7 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
         seen.append((ctx.vwap.data[-1], ctx.trade_count.data[-1]))
         return ctx.cs.rank(ctx.close - ctx.vwap) * ctx.trade_count
 
-    fs = FinStrat(fts, alpha, neutralization="market")
+    fs = FinStrat(fts, alpha, FinStratParams(neutralization="market"))
     out = FinBT(fs, cash=50_000.0).run().to_dict()
     assert out["metrics"]["end_value"] > 0.0
     vwap, trades = seen[-1]
@@ -119,7 +119,7 @@ def test_alpha_using_vwap_and_trade_count_runs_in_backtest() -> None:
 def test_panel_context_keeps_gap_fields_nan() -> None:
     fts = _fts_with_alpaca_fields()
     fts.df.loc[("BBB", pd.Timestamp("2020-01-06")), ["VWAP", "TradeCount"]] = float("nan")
-    ctx = FinStrat(fts, _close_algo, neutralization="none").panel_context()
+    ctx = FinStrat(fts, _close_algo, FinStratParams(neutralization="none")).panel_context()
     assert ctx.close.shape == (4, 3)
     assert bool(jnp.isnan(ctx.trade_count.data[2, 1])) and bool(jnp.isnan(ctx.vwap.data[2, 1]))
     assert float(ctx.trade_count.data[3, 1]) == 2000.0
@@ -127,7 +127,7 @@ def test_panel_context_keeps_gap_fields_nan() -> None:
 
 def test_context_without_trade_count_column_is_nan() -> None:
     fts = make_stub_fints(["AAA", "BBB"], ["2020-01-02", "2020-01-03"])
-    ctx = FinStrat(fts, _close_algo, neutralization="none").panel_context()
+    ctx = FinStrat(fts, _close_algo, FinStratParams(neutralization="none")).panel_context()
     assert bool(jnp.all(jnp.isnan(ctx.trade_count.data)))
     assert bool(jnp.all(jnp.isnan(ctx.vwap.data)))  # the stub panel has no VWAP column either
 

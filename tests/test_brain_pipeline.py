@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from shunya.algorithm.cross_section import neutralize_market, rank, winsorize
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 
 from tests.conftest import make_stub_fints
 
@@ -34,8 +34,8 @@ def test_gross_scaling_invariants_after_market_neutral():
     fs = FinStrat(
         fts,
         algo,
-        neutralization="market",
-        truncation=0.0,
+        FinStratParams(neutralization="market",
+        truncation=0.0),
     )
     arr = fs.weights().weights[-1] * cap
     assert np.sum(arr) == pytest.approx(0.0, abs=1.0)
@@ -65,10 +65,10 @@ def test_linear_decay_matches_brain_weights():
     fs = FinStrat(
         fts,
         algo,
-        decay_mode="linear",
+        FinStratParams(decay_mode="linear",
         decay_window=3,
         decay=0.0,
-        neutralization="none",
+        neutralization="none"),
     )
     o1, o2, o3 = fs.weights().weights
     # constant raw 1 → linear smoothed stays 1 when neutralization none and L1 scale
@@ -86,7 +86,7 @@ def test_signal_delay_shifts_panel_date():
     def algo(ctx) -> jnp.ndarray:
         return ctx.close
 
-    sig = FinStrat(fts, algo, signal_delay=1, neutralization="none").weights()
+    sig = FinStrat(fts, algo, FinStratParams(signal_delay=1, neutralization="none")).weights()
     assert list(sig.rebalance) == [False, True]
     # Bar 2020-01-03 trades on 2020-01-02's closes.
     np.testing.assert_allclose(sig.weights[1], [0.25, 0.75], rtol=1e-6)
@@ -101,8 +101,8 @@ def test_elapsed_trading_time_decay_weights_missing_business_bar_gap() -> None:
         return ctx.close
 
     kw = dict(decay_mode="ema", decay=0.5, neutralization="none")
-    bar = FinStrat(fts, algo, temporal_mode="bar_step", **kw).weights().weights[1]
-    elapsed = FinStrat(fts, algo, temporal_mode="elapsed_trading_time", **kw).weights().weights[1]
+    bar = FinStrat(fts, algo, FinStratParams(temporal_mode="bar_step", **kw)).weights().weights[1]
+    elapsed = FinStrat(fts, algo, FinStratParams(temporal_mode="elapsed_trading_time", **kw)).weights().weights[1]
     # Smoothed A is 0.5 after one step, 0.25 after two; B stays 1.
     assert bar[0] == pytest.approx(0.5 / 1.5, rel=1e-5)
     assert elapsed[0] == pytest.approx(0.25 / 1.25, rel=1e-5)

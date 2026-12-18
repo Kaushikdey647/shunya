@@ -20,7 +20,7 @@ from shunya.algorithm.inline_alpha import resolve_alpha_from_source
 from shunya.data.fints import finTs
 from shunya.data.fints_config import FinTsConfig
 from shunya.data.providers import MarketDataProvider
-from shunya.schemas.transforms import merge_finstrat_runtime_dict
+from shunya.schemas.transforms import finstrat_params, finstrat_params_json
 
 # Sector / industry neutralization needs Timescale classifications the hosted runner lacks.
 LIVE_NEUTRALIZATIONS = ("none", "market")
@@ -39,13 +39,13 @@ class UnsupportedForLive(ValueError):
 
 def validate_live_strategy(alpha_source: str, finstrat_config: Mapping[str, Any]) -> Dict[str, Any]:
     """Compile the alpha and return the normalized FinStrat config; raise :class:`UnsupportedForLive`."""
-    cfg = merge_finstrat_runtime_dict(dict(finstrat_config or {}), None)
-    if cfg.get("neutralization", "market") not in LIVE_NEUTRALIZATIONS:
+    params = finstrat_params(finstrat_config or {})
+    if params.neutralization not in LIVE_NEUTRALIZATIONS:
         raise UnsupportedForLive(
-            f"neutralization={cfg.get('neutralization')!r} not supported live; use one of {LIVE_NEUTRALIZATIONS}"
+            f"neutralization={params.neutralization.value!r} not supported live; use one of {LIVE_NEUTRALIZATIONS}"
         )
     resolve_alpha_from_source(alpha_source)
-    return cfg
+    return finstrat_params_json(params)
 
 
 def load_daily_fin_ts(
@@ -89,8 +89,7 @@ def load_daily_fin_ts(
 def build_strategy(fts: finTs, alpha_source: str, finstrat_config: Mapping[str, Any]) -> FinStrat:
     """FinStrat over a (possibly shared) panel from a frozen snapshot."""
     algo = resolve_alpha_from_source(alpha_source)
-    cfg = merge_finstrat_runtime_dict(dict(finstrat_config or {}), None)
-    return FinStrat(fts, algo, **cfg)
+    return FinStrat(fts, algo, finstrat_params(finstrat_config or {}))
 
 
 def panel_dates(fts: finTs) -> List[pd.Timestamp]:

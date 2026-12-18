@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -15,14 +15,14 @@ from shunya.ports.backtest_engine import BacktestEngine
 
 from api.fin_ts_factory import build_fin_ts
 from api.result_tune_filter import apply_tune_only_to_finbt_results
-from api.schemas.models import BacktestCreate, FinStratConfig, FinTsRequest
+from api.schemas.models import BacktestCreate, FinTsRequest
 from api.serializer import (
     equity_curve_to_records,
     result_summary_from_metrics,
     serialize_backtest_result,
 )
 from api.tunable_config import get_effective_tunables
-from shunya.schemas import merge_finstrat_runtime_dict
+from shunya.schemas import finstrat_params
 
 _FUN_IN_ALPHA_SOURCE = re.compile(r"\b(?:ctx\.)?fun\.")
 
@@ -43,11 +43,6 @@ def _backtest_fin_ts_auto_fundamentals(body: BacktestCreate, source_code: str) -
     return body.model_copy(
         update={"fin_ts": ft.model_copy(update={"attach_fundamentals": True})}
     )
-
-
-def _merge_finstrat(stored: dict[str, Any], override: Optional[FinStratConfig]) -> dict[str, Any]:
-    """Merge stored finstrat dict with optional request override via ``merge_finstrat_runtime_dict``."""
-    return merge_finstrat_runtime_dict(stored, override)
 
 
 def _benchmark_equity_curve_records(
@@ -162,8 +157,7 @@ def run_backtest_job(
     body = _backtest_fin_ts_auto_fundamentals(body, source_code)
     algo = resolve_alpha_from_source(source_code)
     fts = build_fin_ts(body.fin_ts)
-    fs_kw = _merge_finstrat(finstrat_stored, body.finstrat_override)
-    fs = FinStrat(fts, algo, **fs_kw)
+    fs = FinStrat(fts, algo, finstrat_params(finstrat_stored, body.finstrat_override))
     eng = engine or _default_backtest_engine
     out = eng.run_backtest(fs, fts, config=body.finbt)
     out = apply_tune_only_to_finbt_results(

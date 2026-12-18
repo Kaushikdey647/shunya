@@ -9,10 +9,11 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from shunya.enums import Feed, JobStatus
+from shunya.algorithm.finstrat import FinStratParams
 from shunya.schemas import (
     FinBtConfig,
-    FinStratConfig,
     FinTsRequest,
+    finstrat_params,
 )
 
 _SOURCE_MAX = 524_288  # 512 KiB, aligned with shunya.algorithm.inline_alpha
@@ -29,7 +30,7 @@ class AlphaCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     description: Optional[str] = Field(default=None, max_length=2048)
     source_code: str = Field(max_length=_SOURCE_MAX)
-    finstrat_config: FinStratConfig = Field(default_factory=FinStratConfig)
+    finstrat_config: FinStratParams = FinStratParams()
     default_universe_id: Optional[str] = Field(default=None, max_length=64)
 
     _source = field_validator("source_code", mode="before")(_require_source)
@@ -47,7 +48,7 @@ class AlphaPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
     description: Optional[str] = Field(default=None, max_length=2048)
     source_code: Optional[str] = Field(default=None, max_length=_SOURCE_MAX)
-    finstrat_config: Optional[FinStratConfig] = None
+    finstrat_config: Optional[FinStratParams] = None
     default_universe_id: Optional[str] = Field(default=None, max_length=64)
 
     _source = field_validator("source_code", mode="before")(_require_source)
@@ -248,7 +249,9 @@ class BacktestCreate(BaseModel):
     index_code: Optional[str] = Field(default=None, max_length=64)
     universe_id: Optional[str] = Field(default=None, max_length=64)
     fin_ts: FinTsRequest
-    finstrat_override: Optional[FinStratConfig] = None
+    finstrat_override: Optional[dict[str, Any]] = Field(
+        default=None, description="Partial FinStrat params layered over the alpha's stored config."
+    )
     finbt: FinBtConfig = Field(default_factory=FinBtConfig)
     benchmark_ticker: Optional[str] = Field(
         default=None,
@@ -300,6 +303,13 @@ class BacktestCreate(BaseModel):
                 "fin_ts.ticker_list must be non-empty when neither index_code nor universe_id is set"
             )
         return self
+
+    @field_validator("finstrat_override")
+    @classmethod
+    def _override_is_valid(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if v is not None:
+            finstrat_params({}, v)
+        return v
 
 
 class EquityIndexOut(BaseModel):

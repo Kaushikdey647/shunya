@@ -27,7 +27,7 @@ def test_weights_market_neutral_sums_to_zero_and_hits_gross():
     for i, (t, d) in enumerate(fts.df.index):
         fts.df.loc[(t, d), "Close"] = 50.0 + float(i)
 
-    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="market", decay=0.0, truncation=0.0)
+    fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="market", decay=0.0, truncation=0.0))
     _, w = _row(fs, "2020-01-03")
     assert float(np.sum(w)) == pytest.approx(0.0, abs=1e-6)
     assert float(np.sum(np.abs(w))) == pytest.approx(1.0, rel=1e-5)
@@ -43,7 +43,7 @@ def test_group_codes_read_sector_and_industry_columns():
         fts.df.loc[(t, d), "Sector"] = mapping[t][0]
         fts.df.loc[(t, d), "Industry"] = mapping[t][1]
 
-    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="market")
+    fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="market"))
     codes, known, labels = fs.group_codes("Sector")
     assert codes.shape == (2, 3)
     assert [labels[c] for c in codes[1]] == ["Tech", "Tech", "Energy"]
@@ -61,7 +61,7 @@ def test_weights_sector_neutralization_reads_labels():
             fts.df.loc[(t, pd.Timestamp(d)), "Close"] = 50.0 + float(i)
             fts.df.loc[(t, pd.Timestamp(d)), "Sector"] = "Tech" if t != "CCC" else "Energy"
 
-    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="sector", decay=0.0, truncation=0.0)
+    fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="sector", decay=0.0, truncation=0.0))
     _, w = _row(fs, "2020-01-03")
     assert float(np.sum(np.abs(w))) == pytest.approx(1.0, rel=1e-5)
     assert float(w[0] + w[1]) == pytest.approx(0.0, abs=1e-6)
@@ -80,7 +80,7 @@ def test_weights_industry_demean_within_industry():
     def algo(ctx) -> jnp.ndarray:
         return jnp.broadcast_to(jnp.array([1.0, 3.0, 10.0], dtype=jnp.float32), ctx.close.shape)
 
-    fs = FinStrat(fts, algo, neutralization="industry", decay=0.0, truncation=0.0)
+    fs = FinStrat(fts, algo, FinStratParams(neutralization="industry", decay=0.0, truncation=0.0))
     _, w = _row(fs, "2020-01-03")
     assert w.shape == (3,)
     assert float(w[0] + w[1]) == pytest.approx(0.0, abs=1e-6)
@@ -88,7 +88,7 @@ def test_weights_industry_demean_within_industry():
 
 def test_weights_group_requires_group_column():
     fts = make_stub_fints(["AAA", "BBB"], ["2020-01-02", "2020-01-03"], base_price=50.0)
-    fs = FinStrat(fts, lambda ctx: ctx.close, neutralization="group")
+    fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="group"))
     with pytest.raises(ValueError, match="group_column"):
         fs.weights()
 
@@ -98,7 +98,7 @@ def test_weights_missing_group_label_raises():
     fts.df["Sector"] = "Tech"
     fts.df.loc[("BBB", pd.Timestamp("2020-01-03")), "Sector"] = None
     with pytest.raises(ValueError, match="Missing group label"):
-        FinStrat(fts, lambda ctx: ctx.close, neutralization="sector").weights()
+        FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="sector")).weights()
 
 
 def test_weights_universe_subset_restricts_alpha_columns():
@@ -109,7 +109,7 @@ def test_weights_universe_subset_restricts_alpha_columns():
         seen.append(ctx.n_tickers)
         return ctx.close
 
-    sig = FinStrat(fts, algo, neutralization="none").weights(tickers=["CCC", "AAA"])
+    sig = FinStrat(fts, algo, FinStratParams(neutralization="none")).weights(tickers=["CCC", "AAA"])
     assert sig.tickers == ("AAA", "CCC") and seen == [2]
 
 
@@ -132,7 +132,7 @@ def _reference_weights(fts, algo, *, neutralization="market", decay=0.0, decay_m
                        decay_window=1, truncation=0.0, signal_delay=0, max_single_weight=None,
                        temporal_mode="bar_step"):
     """Per-bar numpy re-implementation of the BRAIN pipeline (the pre-panel FinStrat.pass_)."""
-    fs = FinStrat(fts, algo, neutralization="none")
+    fs = FinStrat(fts, algo, FinStratParams(neutralization="none"))
     ctx = fs.panel_context()
     raw = np.asarray(algo(ctx).data, dtype=float)
     ohlcv = np.stack([np.asarray(getattr(ctx, f).data) for f in ("open", "high", "low", "close", "volume")])
@@ -195,7 +195,7 @@ def _reference_weights(fts, algo, *, neutralization="market", decay=0.0, decay_m
 def test_weights_panel_matches_per_bar_reference(kw) -> None:
     fts = _random_panel()
     algo = lambda ctx: ctx.cs.zscore(ctx.close - ctx.ts.delay(ctx.close, 1))  # noqa: E731
-    panel = FinStrat(fts, algo, nan_policy="zero_fill", **kw).weights()
+    panel = FinStrat(fts, algo, FinStratParams(nan_policy="zero_fill", **kw)).weights()
     np.testing.assert_allclose(panel.weights, _reference_weights(fts, algo, **kw), rtol=1e-4, atol=1e-5)
 
 

@@ -120,7 +120,19 @@ def _post_alpha_pipeline(
 
 @dataclass(frozen=True)
 class FinStratParams:
-    """Validated, immutable post-alpha settings of a :class:`FinStrat` (see its ``__init__``)."""
+    """Validated, immutable post-alpha settings of a :class:`FinStrat`.
+
+    Also the HTTP schema for ``finstrat_config`` (Pydantic validates it through ``__post_init__``).
+
+    - ``decay_mode`` / ``decay`` / ``decay_window``: ``ema`` with coefficient in ``[0, 1)``,
+      or ``linear`` (BRAIN integer window ``>= 1``).
+    - ``signal_delay``: lag in bars on the panel calendar (``1`` = prior bar).
+    - ``nan_policy``: ``strict`` raises on non-finite raw scores; ``zero_fill`` zeroes them.
+    - ``neutralization``: ``market`` (demean), ``none``, ``sector`` / ``industry``, or ``group``
+      (demean within the ``group_column`` passed to :meth:`FinStrat.weights`).
+    - ``truncation``: symmetric winsor fraction in ``[0, 0.5)``.
+    - ``max_single_weight``: optional per-name cap as a fraction of gross.
+    """
 
     decay_mode: DecayMode = DecayMode.EMA
     decay: float = 0.0
@@ -170,49 +182,21 @@ class FinStrat:
         self,
         fin_ts: finTs,
         algorithm: Callable[[AlphaContext], Union[AlphaSeries, jnp.ndarray]],
-        *,
-        decay_mode: DecayMode = DecayMode.EMA,
-        decay: float = 0.0,
-        decay_window: int = 1,
-        signal_delay: int = 0,
-        nan_policy: NanPolicy = NanPolicy.STRICT,
-        temporal_mode: TemporalMode = TemporalMode.BAR_STEP,
-        neutralization: Neutralization = Neutralization.MARKET,
-        truncation: float = 0.0,
-        max_single_weight: Optional[float] = None,
+        params: FinStratParams = FinStratParams(),
     ) -> None:
         """
         Args:
             fin_ts: Multi-ticker panel source.
             algorithm: ``f(ctx) -> (time, n_stocks)`` scores where ``ctx`` is the
                 whole-panel :class:`~shunya.algorithm.alpha_context.AlphaContext`.
-            decay_mode: ``\"ema\"`` or ``\"linear`` (BRAIN integer window).
-            decay: EMA coefficient in ``[0, 1)`` when ``decay_mode=\"ema\"``.
-            decay_window: BRAIN linear window ``n \\ge 1`` when ``decay_mode=\"linear\"``.
-            signal_delay: Signal lag in **bars** on the panel calendar (``1`` = prior bar;
-                for daily panels, typically the prior trading day).
-            nan_policy: ``strict`` or ``zero_fill`` for non-finite raw scores.
-            neutralization: ``\"market\"`` (cross-sectional demean), ``\"none\"``,
-                ``\"sector\"`` / ``\"industry\"`` (demean within ``Sector`` / ``Industry``),
-                or ``\"group\"`` (demean within the ``group_column`` passed to :meth:`weights`).
-            truncation: Symmetric winsor fraction in ``[0, 0.5)``.
-            max_single_weight: Optional per-name gross cap as fraction of gross.
+            params: Post-alpha settings (decay, delay, NaN policy, neutralization,
+                truncation, per-name cap); see :class:`FinStratParams`.
         """
         if not callable(algorithm):
             raise TypeError("algorithm must be callable and accept AlphaContext")
         self._ts = fin_ts
         self._algorithm = algorithm
-        self.params = FinStratParams(
-            decay_mode=decay_mode,
-            decay=decay,
-            decay_window=decay_window,
-            signal_delay=signal_delay,
-            nan_policy=nan_policy,
-            temporal_mode=temporal_mode,
-            neutralization=neutralization,
-            truncation=truncation,
-            max_single_weight=max_single_weight,
-        )
+        self.params = params
 
     @property
     def fin_ts(self) -> finTs:

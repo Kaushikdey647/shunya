@@ -2,14 +2,13 @@
 
 from .fints_models import (
     FinBtConfig,
-    FinStratConfig,
     FinTsRequest,
 )
-from .transforms import merge_finstrat_runtime_dict
+from .transforms import finstrat_params, finstrat_params_json
 
 __all__ = [
     "FinBtConfig",
-    "FinStratConfig",
     "FinTsRequest",
-    "merge_finstrat_runtime_dict",
+    "finstrat_params",
+    "finstrat_params_json",
 ]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from shunya.algorithm.finstrat import FinStratParams
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -98,7 +100,7 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
     fs = FinStrat(
         stub,
         algo,
-        neutralization="market",
+        FinStratParams(neutralization="market"),
     )
     with pytest.raises(ValueError, match="missing OHLCV"):
         FinBT(fs, cash=10_000.0).run()

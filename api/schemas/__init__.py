@@ -12,7 +12,6 @@ from api.schemas.models import (
     DataSummaryResponse,
     EquityIndexOut,
     FinBtConfig,
-    FinStratConfig,
     FinTsRequest,
 )
 
@@ -29,6 +28,5 @@ __all__ = [
     "DataSummaryResponse",
     "EquityIndexOut",
     "FinBtConfig",
-    "FinStratConfig",
     "FinTsRequest",
 ]

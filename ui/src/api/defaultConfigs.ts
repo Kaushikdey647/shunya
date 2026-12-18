@@ -15,16 +15,17 @@ export const defaultFinStratConfig: FinStratConfig = {
 
 export const defaultFinBtConfig: FinBtConfig = {
   cash: 100_000,
-  commission: 0,
-  slippage_frac: 0,
+  costs: { commission: 0, slippage_frac: 0 },
+  constraints: {
+    sector_gross_cap_fraction: undefined,
+    sector_cap_mode: 'rescale',
+    sector_group_column: 'Sector',
+    group_net_cap_fraction: undefined,
+    turnover_budget_fraction: undefined,
+    adv_participation_fraction: undefined,
+    constraints_mode: 'rescale',
+  },
   group_column: undefined,
-  sector_gross_cap_fraction: undefined,
-  sector_cap_mode: 'rescale',
-  sector_group_column: 'Sector',
-  group_net_cap_fraction: undefined,
-  turnover_budget_fraction: undefined,
-  adv_participation_fraction: undefined,
-  constraints_mode: 'rescale',
   validate_finite_targets: true,
 }
 

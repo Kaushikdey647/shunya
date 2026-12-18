@@ -1,18 +1,24 @@
-"""Transformations between Pydantic contract models and runtime Shunya types."""
+"""Build runtime FinStrat parameters from stored JSON plus an optional partial override."""
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
-from .fints_models import FinStratConfig
+from pydantic import TypeAdapter
+
+from ..algorithm.finstrat import FinStratParams
+
+_PARAMS = TypeAdapter(FinStratParams)
 
 
-def merge_finstrat_runtime_dict(
-    stored: dict[str, Any],
-    override: Optional[FinStratConfig],
-) -> dict[str, Any]:
-    """Merge stored alpha FinStrat JSON with an optional backtest override (validated round-trip)."""
-    base = FinStratConfig.model_validate(stored).model_dump(mode="json", exclude_none=True)
-    if override is not None:
-        base.update(override.model_dump(mode="json", exclude_none=True, exclude_unset=True))
-    return FinStratConfig.model_validate(base).model_dump(mode="json", exclude_none=True)
+def finstrat_params(
+    stored: Mapping[str, Any],
+    override: Optional[Mapping[str, Any]] = None,
+) -> FinStratParams:
+    """Validate stored FinStrat JSON with ``override`` keys layered on top."""
+    return _PARAMS.validate_python({**stored, **(override or {})})
+
+
+def finstrat_params_json(params: FinStratParams) -> dict[str, Any]:
+    """JSON-ready dict of ``params`` (for storage and API responses)."""
+    return _PARAMS.dump_python(params, mode="json")

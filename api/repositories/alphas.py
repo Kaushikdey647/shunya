@@ -9,7 +9,8 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.schemas.models import AlphaCreate, AlphaOut, AlphaPatch, FinStratConfig
+from api.schemas.models import AlphaCreate, AlphaOut, AlphaPatch
+from shunya.schemas import finstrat_params_json
 
 
 def _row_to_out(row: dict[str, Any]) -> AlphaOut:
@@ -35,7 +36,7 @@ def insert_alpha(body: AlphaCreate) -> AlphaOut:
     import psycopg
     from psycopg import errors as pg_errors
 
-    cfg = body.finstrat_config.model_dump(mode="json", exclude_none=True)
+    cfg = finstrat_params_json(body.finstrat_config)
     try:
         with psycopg.connect(resolve_database_url()) as conn:
             with conn.cursor(row_factory=dict_row) as cur:
@@ -122,15 +123,9 @@ def update_alpha(alpha_id: str, patch: AlphaPatch) -> Optional[AlphaOut]:
     if "source_code" in data:
         fields.append("source_code = %s")
         params.append(data["source_code"])
-    if "finstrat_config" in data and data["finstrat_config"] is not None:
+    if patch.finstrat_config is not None:
         fields.append("finstrat_config = %s::jsonb")
-        params.append(
-            json.dumps(
-                FinStratConfig.model_validate(data["finstrat_config"]).model_dump(
-                    mode="json", exclude_none=True
-                )
-            )
-        )
+        params.append(json.dumps(finstrat_params_json(patch.finstrat_config)))
     if "default_universe_id" in data:
         fields.append("default_universe_id = %s")
         params.append(data["default_universe_id"])

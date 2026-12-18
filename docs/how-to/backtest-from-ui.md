@@ -18,7 +18,7 @@ The backtest panel (same form in the workspace and on `/backtests/new`):
 | **Skip members with no OHLCV** | drop members without bars in the window instead of failing the job |
 | **Include test period** | show results through the test slice (see below) |
 | **Finstrat override** | optional JSON merged over the alpha's stored `finstrat_config` |
-| **finbt.*** | `cash`, `commission`, `slippage_frac`, `sector_group_column`, `validate_finite_targets` |
+| **finbt.*** | `cash`, `costs.commission`, `costs.slippage_frac`, `constraints.sector_group_column`, `validate_finite_targets` (nested `costs` / `constraints` objects mirror `CostModel` / `ConstraintsConfig`) |
 
 What the server does with the request (`POST /backtests`):
 

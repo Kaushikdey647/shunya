@@ -9,7 +9,7 @@ import pytest
 
 from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
 from shunya.algorithm.targets import (
     apply_group_gross_cap,
     apply_group_net_cap,
@@ -35,7 +35,7 @@ def test_constraint_helpers_emit_warnings_style_flags():
     fs = FinStrat(
         fts,
         lambda ctx: ctx.close,
-        neutralization="none",
+        FinStratParams(neutralization="none"),
     )
     sig = fs.weights()
     names = list(sig.tickers)
@@ -76,7 +76,7 @@ def test_finbt_accepts_full_constraint_parameters():
     fs = FinStrat(
         fts,
         lambda ctx: ctx.close,
-        neutralization="sector",
+        FinStratParams(neutralization="sector"),
     )
     bt = FinBT(
         fs,
@@ -146,10 +146,13 @@ def test_constraints_config_validates_and_parses_modes():
         ConstraintsConfig(turnover_budget_fraction=2.5)
     with pytest.raises(ValueError, match="slippage_frac"):
         CostModel(slippage_frac=-0.01)
-    cfg = FinBtConfig(
-        commission=0.001, slippage_frac=0.0002, group_net_cap_fraction=0.3, constraints_mode="raise"
+    cfg = FinBtConfig.model_validate(
+        {
+            "costs": {"commission": 0.001, "slippage_frac": 0.0002},
+            "constraints": {"group_net_cap_fraction": 0.3, "constraints_mode": "raise"},
+        }
     )
-    assert cfg.costs() == CostModel(0.001, 0.0002)
-    c = cfg.constraints()
+    assert cfg.costs == CostModel(0.001, 0.0002)
+    c = cfg.constraints
     assert c.breach_modes == (BreachMode.RESCALE, BreachMode.RAISE, BreachMode.RAISE, BreachMode.RAISE)
     assert c.group_caps_on

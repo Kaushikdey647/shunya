@@ -26,8 +26,8 @@ class FinBTBacktestEngine:
         return FinBT(
             fin_strat,
             cash=config.cash,
-            costs=config.costs(),
-            constraints=config.constraints(),
+            costs=config.costs,
+            constraints=config.constraints,
             group_column=config.group_column,
             validate_finite_targets=config.validate_finite_targets,
         ).run().to_dict()

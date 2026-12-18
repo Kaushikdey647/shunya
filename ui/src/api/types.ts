@@ -36,11 +36,12 @@ export interface FinStratConfig {
   max_single_weight?: number | null
 }
 
-export interface FinBtConfig {
-  cash?: number
+export interface CostModel {
   commission?: number
   slippage_frac?: number
-  group_column?: string | null
+}
+
+export interface ConstraintsConfig {
   sector_gross_cap_fraction?: number | null
   sector_cap_mode?: SectorCapMode
   sector_group_column?: string
@@ -48,6 +49,13 @@ export interface FinBtConfig {
   turnover_budget_fraction?: number | null
   adv_participation_fraction?: number | null
   constraints_mode?: ConstraintsMode
+}
+
+export interface FinBtConfig {
+  cash?: number
+  costs?: CostModel
+  constraints?: ConstraintsConfig
+  group_column?: string | null
   validate_finite_targets?: boolean
 }
 
