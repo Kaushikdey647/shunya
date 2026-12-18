@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+from uuid import UUID
 
-from shunya.db.engine import database_url
+from sqlalchemy import Integer, and_, delete, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
+
+from shunya.db.engine import connect, database_url
+from shunya.db.models import (
+    LiveAudit,
+    LiveBook,
+    LiveControl,
+    LiveHeartbeat,
+    LiveOrder,
+    LiveRun,
+    LiveSleeve,
+    LiveSleevePosition,
+    LiveSleeveSnapshot,
+    LiveSleeveTarget,
+    LiveStrategyVersion as V,
+)
 from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
 
 @dataclass(frozen=True)
@@ -164,84 +180,88 @@ def _order(r: Mapping[str, Any]) -> OrderRow:
     )
 
 
-_SLEEVE_SELECT = """
-    SELECT s.id, s.book_id, s.weight, s.status, s.ramp_days, s.runs_completed,
-           v.id AS v_id, v.name AS v_name, v.alpha_source, v.finstrat_config, v.tickers, v.lookback_days
-    FROM live_sleeves s JOIN live_strategy_versions v ON v.id = s.version_id
-"""
+def _uuid(v: str | UUID) -> UUID:
+    """Ids arrive as strings from the runner and API."""
+    return v if isinstance(v, UUID) else UUID(str(v))
+
+
+def _merge(col: Any, patch: Mapping[str, Any]) -> Any:
+    """``col || patch`` for a JSONB column."""
+    return col.op("||")(literal(dict(patch), JSONB))
+
+
+_SLEEVE_SELECT = select(
+    LiveSleeve.id,
+    LiveSleeve.book_id,
+    LiveSleeve.weight,
+    LiveSleeve.status,
+    LiveSleeve.ramp_days,
+    LiveSleeve.runs_completed,
+    V.id.label("v_id"),
+    V.name.label("v_name"),
+    V.alpha_source,
+    V.finstrat_config,
+    V.tickers,
+    V.lookback_days,
+).join(V, V.id == LiveSleeve.version_id)
 
 
 class PostgresLiveStore:
-    """Short-lived connection per call (daily cadence; no pool needed)."""
+    """One short transaction per call on the shared engine (daily cadence)."""
 
     def __init__(self, dsn: str | None = None) -> None:
         self._dsn = dsn or database_url()
 
-    @contextmanager
-    def _cur(self) -> Iterator[Any]:
-        import psycopg
-        from psycopg.rows import dict_row
+    def _execute(self, stmt: Any, params: Any = None) -> List[Any]:
+        """Run ``stmt`` in its own transaction; rows as mappings (empty for statements without rows)."""
+        with connect(self._dsn) as conn:
+            res = conn.execute(stmt, params)
+            return list(res.mappings()) if res.returns_rows else []
 
-        with psycopg.connect(self._dsn) as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                yield cur
-
-    @staticmethod
-    def _json(v: Any) -> Any:
-        from psycopg.types.json import Jsonb
-
-        return Jsonb(v)
+    def _first(self, stmt: Any) -> Optional[Any]:
+        """First row of ``stmt`` as a mapping, or ``None``."""
+        rows = self._execute(stmt)
+        return rows[0] if rows else None
 
     # --- control / audit / heartbeat -------------------------------------------------
 
     def get_control(self) -> Control:
         """Read the kill-switch row."""
-        with self._cur() as cur:
-            cur.execute("SELECT state, level, reason, actor, updated_at FROM live_control WHERE id = 1")
-            r = cur.fetchone()
+        C = LiveControl
+        r = self._first(select(C.state, C.level, C.reason, C.actor, C.updated_at).where(C.id == 1))
         if r is None:
             return Control(state=ControlState.HALTED, reason="live_control row missing")
         return Control(**r)
 
     def set_control(self, *, state: ControlState, level: Optional[KillLevel], reason: Optional[str], actor: str) -> None:
         """Upsert the kill-switch row."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_control (id, state, level, reason, actor, updated_at)
-                VALUES (1, %s, %s, %s, %s, now())
-                ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, level = EXCLUDED.level,
-                    reason = EXCLUDED.reason, actor = EXCLUDED.actor, updated_at = now()
-                """,
-                (state, level, reason, actor),
+        stmt = insert(LiveControl).values(id=1, state=state, level=level, reason=reason, actor=actor, updated_at=func.now())
+        self._execute(
+            stmt.on_conflict_do_update(
+                index_elements=[LiveControl.id],
+                set_={c: stmt.excluded[c] for c in ("state", "level", "reason", "actor")} | {"updated_at": func.now()},
             )
+        )
 
     def audit(self, actor: str, action: str, detail: Mapping[str, Any] | None = None) -> None:
         """Append an audit row."""
-        with self._cur() as cur:
-            cur.execute(
-                "INSERT INTO live_audit (actor, action, detail) VALUES (%s, %s, %s)",
-                (actor, action, self._json(dict(detail or {}))),
-            )
+        self._execute(insert(LiveAudit).values(actor=actor, action=action, detail=dict(detail or {})))
 
     def list_audit(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Most recent audit rows first."""
-        with self._cur() as cur:
-            cur.execute("SELECT ts, actor, action, detail FROM live_audit ORDER BY id DESC LIMIT %s", (limit,))
-            return list(cur.fetchall())
+        A = LiveAudit
+        return [dict(r) for r in self._execute(select(A.ts, A.actor, A.action, A.detail).order_by(A.id.desc()).limit(limit))]
 
     def write_heartbeat(self, result: str) -> None:
         """Record the latest tick time and outcome."""
-        with self._cur() as cur:
-            cur.execute(
-                "UPDATE live_heartbeat SET last_tick_at = now(), last_result = %s WHERE id = 1", (result,)
-            )
+        self._execute(
+            update(LiveHeartbeat).where(LiveHeartbeat.id == 1).values(last_tick_at=func.now(), last_result=result)
+        )
 
     def get_heartbeat(self) -> Dict[str, Any]:
         """Latest tick time and outcome."""
-        with self._cur() as cur:
-            cur.execute("SELECT last_tick_at, last_result FROM live_heartbeat WHERE id = 1")
-            return dict(cur.fetchone() or {})
+        H = LiveHeartbeat
+        return dict(self._first(select(H.last_tick_at, H.last_result).where(H.id == 1)) or {})
 
     # --- strategy versions / books / sleeves -----------------------------------------
 
@@ -255,122 +275,91 @@ class PostgresLiveStore:
         lookback_days: int,
     ) -> str:
         """Insert a frozen strategy snapshot; return its id."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_strategy_versions (name, alpha_source, finstrat_config, tickers, lookback_days)
-                VALUES (%s, %s, %s, %s, %s) RETURNING id
-                """,
-                (name, alpha_source, self._json(dict(finstrat_config)), list(tickers), lookback_days),
-            )
-            return str(cur.fetchone()["id"])
+        stmt = insert(V).values(
+            name=name,
+            alpha_source=alpha_source,
+            finstrat_config=dict(finstrat_config),
+            tickers=list(tickers),
+            lookback_days=lookback_days,
+        )
+        return str(self._execute(stmt.returning(V.id))[0]["id"])
 
     def list_versions(self) -> List[Dict[str, Any]]:
         """Version metadata (no source) newest first."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                SELECT id, name, finstrat_config, cardinality(tickers) AS n_tickers, lookback_days, created_at
-                FROM live_strategy_versions ORDER BY created_at DESC
-                """
-            )
-            return [dict(r, id=str(r["id"])) for r in cur.fetchall()]
+        stmt = select(
+            V.id, V.name, V.finstrat_config, func.cardinality(V.tickers).label("n_tickers"), V.lookback_days, V.created_at
+        ).order_by(V.created_at.desc())
+        return [dict(r, id=str(r["id"])) for r in self._execute(stmt)]
 
     def create_book(
         self, *, name: str, capital_fraction: float, risk_config: Mapping[str, Any], status: BookStatus = BookStatus.ACTIVE
     ) -> str:
         """Insert a book; return its id."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_books (name, capital_fraction, risk_config, status)
-                VALUES (%s, %s, %s, %s) RETURNING id
-                """,
-                (name, capital_fraction, self._json(dict(risk_config)), status),
-            )
-            return str(cur.fetchone()["id"])
+        stmt = insert(LiveBook).values(
+            name=name, capital_fraction=capital_fraction, risk_config=dict(risk_config), status=status
+        )
+        return str(self._execute(stmt.returning(LiveBook.id))[0]["id"])
 
     def update_book(self, book_id: str, **fields: Any) -> None:
         """Patch ``status``, ``capital_fraction``, ``risk_config``, ``name``."""
         allowed = {"status", "capital_fraction", "risk_config", "name"}
-        sets, vals = [], []
-        for k, v in fields.items():
-            if k not in allowed or v is None:
-                continue
-            sets.append(f"{k} = %s")
-            vals.append(self._json(v) if k == "risk_config" else v)
-        if not sets:
-            return
-        with self._cur() as cur:
-            cur.execute(
-                f"UPDATE live_books SET {', '.join(sets)}, updated_at = now() WHERE id = %s",
-                (*vals, book_id),
+        values = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        if values:
+            self._execute(
+                update(LiveBook).where(LiveBook.id == _uuid(book_id)).values(**values, updated_at=func.now())
             )
 
     def update_book_equity(self, book_id: str, *, equity: float, hwm: float) -> None:
         """Store latest equity and high-water mark."""
-        with self._cur() as cur:
-            cur.execute(
-                "UPDATE live_books SET last_equity = %s, hwm_equity = %s, updated_at = now() WHERE id = %s",
-                (equity, hwm, book_id),
-            )
+        self._execute(
+            update(LiveBook)
+            .where(LiveBook.id == _uuid(book_id))
+            .values(last_equity=equity, hwm_equity=hwm, updated_at=func.now())
+        )
 
     def list_books(self, *, active_only: bool = False) -> List[Book]:
         """All books (or only active)."""
-        q = "SELECT * FROM live_books"
+        stmt = select(LiveBook.__table__).order_by(LiveBook.created_at)
         if active_only:
-            q += " WHERE status = 'active'"
-        with self._cur() as cur:
-            cur.execute(q + " ORDER BY created_at")
-            return [_book(r) for r in cur.fetchall()]
+            stmt = stmt.where(LiveBook.status == BookStatus.ACTIVE)
+        return [_book(r) for r in self._execute(stmt)]
 
     def get_book(self, book_id: str) -> Optional[Book]:
         """One book or ``None``."""
-        with self._cur() as cur:
-            cur.execute("SELECT * FROM live_books WHERE id = %s", (book_id,))
-            r = cur.fetchone()
+        r = self._first(select(LiveBook.__table__).where(LiveBook.id == _uuid(book_id)))
         return _book(r) if r else None
 
     def create_sleeve(self, *, book_id: str, version_id: str, weight: float, ramp_days: int = 1) -> str:
         """Attach a strategy version to a book; return sleeve id."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_sleeves (book_id, version_id, weight, ramp_days)
-                VALUES (%s, %s, %s, %s) RETURNING id
-                """,
-                (book_id, version_id, weight, ramp_days),
-            )
-            return str(cur.fetchone()["id"])
+        stmt = insert(LiveSleeve).values(
+            book_id=_uuid(book_id), version_id=_uuid(version_id), weight=weight, ramp_days=ramp_days
+        )
+        return str(self._execute(stmt.returning(LiveSleeve.id))[0]["id"])
 
     def update_sleeve(self, sleeve_id: str, **fields: Any) -> None:
         """Patch ``weight``, ``status``, ``ramp_days``."""
         allowed = {"weight", "status", "ramp_days"}
-        sets = [(k, v) for k, v in fields.items() if k in allowed and v is not None]
-        if not sets:
-            return
-        with self._cur() as cur:
-            cur.execute(
-                f"UPDATE live_sleeves SET {', '.join(f'{k} = %s' for k, _ in sets)}, updated_at = now() "
-                "WHERE id = %s",
-                (*[v for _, v in sets], sleeve_id),
+        values = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        if values:
+            self._execute(
+                update(LiveSleeve).where(LiveSleeve.id == _uuid(sleeve_id)).values(**values, updated_at=func.now())
             )
 
     def increment_sleeve_runs(self, sleeve_ids: Sequence[str]) -> None:
         """Bump ramp counters after a submitted run."""
         if not sleeve_ids:
             return
-        with self._cur() as cur:
-            cur.execute(
-                "UPDATE live_sleeves SET runs_completed = runs_completed + 1 WHERE id = ANY(%s::uuid[])",
-                (list(sleeve_ids),),
-            )
+        self._execute(
+            update(LiveSleeve)
+            .where(LiveSleeve.id.in_([_uuid(s) for s in sleeve_ids]))
+            .values(runs_completed=LiveSleeve.runs_completed + 1)
+        )
 
     def list_sleeves(self, book_id: str) -> List[Sleeve]:
         """Sleeves of a book (excluding retired)."""
-        with self._cur() as cur:
-            cur.execute(_SLEEVE_SELECT + " WHERE s.book_id = %s AND s.status <> 'retired' ORDER BY s.created_at", (book_id,))
-            rows = cur.fetchall()
+        stmt = _SLEEVE_SELECT.where(
+            LiveSleeve.book_id == _uuid(book_id), LiveSleeve.status != SleeveStatus.RETIRED
+        ).order_by(LiveSleeve.created_at)
         return [
             Sleeve(
                 id=str(r["id"]),
@@ -381,7 +370,7 @@ class PostgresLiveStore:
                 ramp_days=int(r["ramp_days"]),
                 runs_completed=int(r["runs_completed"]),
             )
-            for r in rows
+            for r in self._execute(stmt)
         ]
 
     # --- runs ---------------------------------------------------------------------------
@@ -393,33 +382,41 @@ class PostgresLiveStore:
         30 minutes (crashed process). Re-submission is safe: deltas net out working orders and
         client order ids are deterministic per book/session/symbol.
         """
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_runs (book_id, session_date, signal_date, status, detail)
-                VALUES (%s, %s, %s, 'running', '{"attempts": 1}'::jsonb)
-                ON CONFLICT (book_id, session_date) DO UPDATE SET status = 'running', error = NULL,
-                    detail = live_runs.detail || jsonb_build_object(
-                        'attempts', COALESCE((live_runs.detail->>'attempts')::int, 1) + 1),
-                    updated_at = now()
-                WHERE (live_runs.status = 'failed' AND COALESCE((live_runs.detail->>'attempts')::int, 1) < 3)
-                   OR (live_runs.status = 'running' AND live_runs.updated_at < now() - interval '30 minutes')
-                RETURNING id
-                """,
-                (book_id, session_date, signal_date),
-            )
-            r = cur.fetchone()
+        R = LiveRun
+        attempts = func.coalesce(R.detail["attempts"].astext.cast(Integer), 1)
+        stmt = insert(R).values(
+            book_id=_uuid(book_id),
+            session_date=session_date,
+            signal_date=signal_date,
+            status=RunStatus.RUNNING,
+            detail={"attempts": 1},
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[R.book_id, R.session_date],
+            set_={
+                "status": RunStatus.RUNNING,
+                "error": None,
+                "detail": R.detail.op("||")(func.jsonb_build_object("attempts", attempts + 1)),
+                "updated_at": func.now(),
+            },
+            where=or_(
+                and_(R.status == RunStatus.FAILED, attempts < 3),
+                and_(R.status == RunStatus.RUNNING, R.updated_at < func.now() - timedelta(minutes=30)),
+            ),
+        )
+        r = self._first(stmt.returning(R.id))
         return str(r["id"]) if r else None
 
     def claim_reconcile(self, run_id: str) -> bool:
         """Atomically move ``submitted`` → ``reconciling``."""
-        with self._cur() as cur:
-            cur.execute(
-                "UPDATE live_runs SET status = 'reconciling', updated_at = now() "
-                "WHERE id = %s AND status = 'submitted' RETURNING id",
-                (run_id,),
-            )
-            return cur.fetchone() is not None
+        R = LiveRun
+        stmt = (
+            update(R)
+            .where(R.id == _uuid(run_id), R.status == RunStatus.SUBMITTED)
+            .values(status=RunStatus.RECONCILING, updated_at=func.now())
+            .returning(R.id)
+        )
+        return self._first(stmt) is not None
 
     def update_run(
         self,
@@ -431,36 +428,28 @@ class PostgresLiveStore:
         detail: Optional[Mapping[str, Any]] = None,
     ) -> None:
         """Set status and merge ``detail``."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                UPDATE live_runs SET status = %s, error = COALESCE(%s, error), equity = COALESCE(%s, equity),
-                    detail = detail || %s, updated_at = now()
-                WHERE id = %s
-                """,
-                (status, error, equity, self._json(dict(detail or {})), run_id),
-            )
+        R = LiveRun
+        values: Dict[str, Any] = {"status": status, "detail": _merge(R.detail, detail or {}), "updated_at": func.now()}
+        if error is not None:
+            values["error"] = error
+        if equity is not None:
+            values["equity"] = equity
+        self._execute(update(R).where(R.id == _uuid(run_id)).values(**values))
 
     def get_run(self, run_id: str) -> Optional[Run]:
         """One run or ``None``."""
-        with self._cur() as cur:
-            cur.execute("SELECT * FROM live_runs WHERE id = %s", (run_id,))
-            r = cur.fetchone()
+        r = self._first(select(LiveRun.__table__).where(LiveRun.id == _uuid(run_id)))
         return _run(r) if r else None
 
     def list_runs(self, *, book_id: Optional[str] = None, status: Optional[RunStatus] = None, limit: int = 30) -> List[Run]:
         """Newest first, optional filters."""
-        where, vals = [], []
+        R = LiveRun
+        stmt = select(R.__table__).order_by(R.session_date.desc(), R.created_at.desc()).limit(limit)
         if book_id:
-            where.append("book_id = %s")
-            vals.append(book_id)
+            stmt = stmt.where(R.book_id == _uuid(book_id))
         if status:
-            where.append("status = %s")
-            vals.append(status)
-        q = "SELECT * FROM live_runs" + (f" WHERE {' AND '.join(where)}" if where else "")
-        with self._cur() as cur:
-            cur.execute(q + " ORDER BY session_date DESC, created_at DESC LIMIT %s", (*vals, limit))
-            return [_run(r) for r in cur.fetchall()]
+            stmt = stmt.where(R.status == status)
+        return [_run(r) for r in self._execute(stmt)]
 
     # --- targets / orders ---------------------------------------------------------------
 
@@ -468,101 +457,109 @@ class PostgresLiveStore:
         """Rows: ``sleeve_id, symbol, target_usd, target_shares, prev_shares``."""
         if not rows:
             return
-        with self._cur() as cur:
-            cur.executemany(
-                """
-                INSERT INTO live_sleeve_targets (run_id, sleeve_id, symbol, target_usd, target_shares, prev_shares)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON CONFLICT (run_id, sleeve_id, symbol) DO UPDATE SET target_usd = EXCLUDED.target_usd,
-                    target_shares = EXCLUDED.target_shares, prev_shares = EXCLUDED.prev_shares
-                """,
-                [
-                    (run_id, r["sleeve_id"], r["symbol"], r["target_usd"], r["target_shares"], r["prev_shares"])
-                    for r in rows
-                ],
-            )
+        stmt = insert(LiveSleeveTarget)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[LiveSleeveTarget.run_id, LiveSleeveTarget.sleeve_id, LiveSleeveTarget.symbol],
+            set_={c: stmt.excluded[c] for c in ("target_usd", "target_shares", "prev_shares")},
+        )
+        params = [
+            {
+                "run_id": _uuid(run_id),
+                "sleeve_id": _uuid(r["sleeve_id"]),
+                "symbol": r["symbol"],
+                "target_usd": r["target_usd"],
+                "target_shares": r["target_shares"],
+                "prev_shares": r["prev_shares"],
+            }
+            for r in rows
+        ]
+        self._execute(stmt, params)
 
     def list_sleeve_targets(self, run_id: str) -> List[Dict[str, Any]]:
         """All sleeve target rows for a run."""
-        with self._cur() as cur:
-            cur.execute(
-                "SELECT sleeve_id, symbol, target_usd, target_shares, prev_shares FROM live_sleeve_targets "
-                "WHERE run_id = %s ORDER BY symbol",
-                (run_id,),
-            )
-            return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in cur.fetchall()]
+        T = LiveSleeveTarget
+        stmt = (
+            select(T.sleeve_id, T.symbol, T.target_usd, T.target_shares, T.prev_shares)
+            .where(T.run_id == _uuid(run_id))
+            .order_by(T.symbol)
+        )
+        return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)]
 
     def upsert_order(self, o: OrderRow) -> None:
         """Insert or update by ``client_order_id``."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_orders (run_id, client_order_id, symbol, side, qty, alpaca_id, status,
-                    filled_qty, filled_avg_price, error)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (client_order_id) DO UPDATE SET alpaca_id = COALESCE(EXCLUDED.alpaca_id, live_orders.alpaca_id),
-                    status = EXCLUDED.status, filled_qty = EXCLUDED.filled_qty,
-                    filled_avg_price = EXCLUDED.filled_avg_price, error = EXCLUDED.error, updated_at = now()
-                """,
-                (
-                    o.run_id, o.client_order_id, o.symbol, o.side, o.qty, o.alpaca_id, o.status,
-                    o.filled_qty, o.filled_avg_price, o.error,
-                ),
+        O = LiveOrder
+        stmt = insert(O).values(
+            run_id=_uuid(o.run_id),
+            client_order_id=o.client_order_id,
+            symbol=o.symbol,
+            side=o.side,
+            qty=o.qty,
+            alpaca_id=o.alpaca_id,
+            status=o.status,
+            filled_qty=o.filled_qty,
+            filled_avg_price=o.filled_avg_price,
+            error=o.error,
+        )
+        self._execute(
+            stmt.on_conflict_do_update(
+                index_elements=[O.client_order_id],
+                set_={
+                    "alpaca_id": func.coalesce(stmt.excluded.alpaca_id, O.alpaca_id),
+                    **{c: stmt.excluded[c] for c in ("status", "filled_qty", "filled_avg_price", "error")},
+                    "updated_at": func.now(),
+                },
             )
+        )
 
     def list_orders(self, run_id: str) -> List[OrderRow]:
         """Orders of a run."""
-        with self._cur() as cur:
-            cur.execute("SELECT * FROM live_orders WHERE run_id = %s ORDER BY symbol", (run_id,))
-            return [_order(r) for r in cur.fetchall()]
+        return [
+            _order(r)
+            for r in self._execute(select(LiveOrder.__table__).where(LiveOrder.run_id == _uuid(run_id)).order_by(LiveOrder.symbol))
+        ]
 
     # --- sleeve ledger ------------------------------------------------------------------
 
     def get_sleeve_positions(self, book_id: str) -> Dict[str, Dict[str, float]]:
         """``sleeve_id -> symbol -> shares`` for a book."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                SELECT p.sleeve_id, p.symbol, p.shares FROM live_sleeve_positions p
-                JOIN live_sleeves s ON s.id = p.sleeve_id WHERE s.book_id = %s
-                """,
-                (book_id,),
-            )
-            out: Dict[str, Dict[str, float]] = {}
-            for r in cur.fetchall():
-                out.setdefault(str(r["sleeve_id"]), {})[r["symbol"]] = float(r["shares"])
+        P = LiveSleevePosition
+        stmt = (
+            select(P.sleeve_id, P.symbol, P.shares)
+            .join(LiveSleeve, LiveSleeve.id == P.sleeve_id)
+            .where(LiveSleeve.book_id == _uuid(book_id))
+        )
+        out: Dict[str, Dict[str, float]] = {}
+        for r in self._execute(stmt):
+            out.setdefault(str(r["sleeve_id"]), {})[r["symbol"]] = float(r["shares"])
         return out
 
     def set_sleeve_positions(self, sleeve_id: str, shares: Mapping[str, float]) -> None:
         """Replace a sleeve's ledger (zero rows dropped)."""
-        with self._cur() as cur:
-            cur.execute("DELETE FROM live_sleeve_positions WHERE sleeve_id = %s", (sleeve_id,))
-            rows = [(sleeve_id, s, float(q)) for s, q in shares.items() if abs(float(q)) > 1e-9]
+        P, sid = LiveSleevePosition, _uuid(sleeve_id)
+        rows = [{"sleeve_id": sid, "symbol": s, "shares": float(q)} for s, q in shares.items() if abs(float(q)) > 1e-9]
+        with connect(self._dsn) as conn:
+            conn.execute(delete(P).where(P.sleeve_id == sid))
             if rows:
-                cur.executemany(
-                    "INSERT INTO live_sleeve_positions (sleeve_id, symbol, shares) VALUES (%s, %s, %s)", rows
-                )
+                conn.execute(insert(P), rows)
 
     def save_snapshot(self, sleeve_id: str, session_date: date, market_value: float) -> None:
         """Upsert a sleeve's end-of-run market value."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                INSERT INTO live_sleeve_snapshots (sleeve_id, session_date, market_value) VALUES (%s, %s, %s)
-                ON CONFLICT (sleeve_id, session_date) DO UPDATE SET market_value = EXCLUDED.market_value
-                """,
-                (sleeve_id, session_date, market_value),
+        N = LiveSleeveSnapshot
+        stmt = insert(N).values(sleeve_id=_uuid(sleeve_id), session_date=session_date, market_value=market_value)
+        self._execute(
+            stmt.on_conflict_do_update(
+                index_elements=[N.sleeve_id, N.session_date], set_={"market_value": stmt.excluded.market_value}
             )
+        )
 
     def list_snapshots(self, book_id: str, limit: int = 120) -> List[Dict[str, Any]]:
         """Sleeve market-value history for a book."""
-        with self._cur() as cur:
-            cur.execute(
-                """
-                SELECT n.sleeve_id, n.session_date, n.market_value FROM live_sleeve_snapshots n
-                JOIN live_sleeves s ON s.id = n.sleeve_id WHERE s.book_id = %s
-                ORDER BY n.session_date DESC LIMIT %s
-                """,
-                (book_id, limit),
-            )
-            return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in cur.fetchall()]
+        N = LiveSleeveSnapshot
+        stmt = (
+            select(N.sleeve_id, N.session_date, N.market_value)
+            .join(LiveSleeve, LiveSleeve.id == N.sleeve_id)
+            .where(LiveSleeve.book_id == _uuid(book_id))
+            .order_by(N.session_date.desc())
+            .limit(limit)
+        )
+        return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)]

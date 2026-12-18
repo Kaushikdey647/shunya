@@ -6,7 +6,7 @@ Exit status for Docker Compose one-shot bootstrap (see docker/compose-bootstrap.
 - 1: Run bootstrap ingest.
 - 2: Unexpected error (connection, missing env).
 
-Criteria: rows in ``alpaca_bars_daily`` for the ``sip`` feed. Requires at least
+Runs after ``shunya-timescale migrate``, so both tables exist. Criteria: rows in ``alpaca_bars_daily`` for the ``sip`` feed. Requires at least
 ``SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS`` distinct SP100 members with at least one
 such bar (default 50).
 """
@@ -16,67 +16,30 @@ from __future__ import annotations
 import os
 import sys
 
+from sqlalchemy import func, select
+
+from shunya.db.engine import connect
+from shunya.db.models import AlpacaBarDaily as B, SymbolIndexMembership as M
+
 _DEFAULT_FEED = "sip"
 _DEFAULT_MIN_SP100 = 50
 
 
 def main() -> int:
-    url = (os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL") or "").strip()
-    if not url:
-        print("compose_bootstrap_probe: set DATABASE_URL or SHUNYA_DATABASE_URL", file=sys.stderr)
-        return 2
-
     try:
         min_sp100 = int(os.environ.get("SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS", str(_DEFAULT_MIN_SP100)))
     except ValueError:
         print("compose_bootstrap_probe: SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS must be an int", file=sys.stderr)
         return 2
 
+    stmt = (
+        select(func.count(M.symbol_id.distinct()))
+        .join(B, B.symbol_id == M.symbol_id)
+        .where(M.index_code == "SP100", B.feed == _DEFAULT_FEED)
+    )
     try:
-        import psycopg  # type: ignore[import-not-found]
-    except ModuleNotFoundError as exc:
-        print("compose_bootstrap_probe: psycopg required", file=sys.stderr)
-        raise SystemExit(2) from exc
-
-    try:
-        with psycopg.connect(url, connect_timeout=30) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM information_schema.tables
-                        WHERE table_schema = 'public' AND table_name = 'alpaca_bars_daily'
-                    )
-                    """
-                )
-                if not cur.fetchone()[0]:
-                    print("compose_bootstrap_probe: alpaca_bars_daily missing — run bootstrap")
-                    return 1
-                cur.execute(
-                    """
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM information_schema.tables
-                        WHERE table_schema = 'public' AND table_name = 'symbol_index_membership'
-                    )
-                    """
-                )
-                if not cur.fetchone()[0]:
-                    print("compose_bootstrap_probe: symbol_index_membership missing — run bootstrap")
-                    return 1
-
-                cur.execute(
-                    """
-                    SELECT COUNT(DISTINCT sim.symbol_id)::bigint
-                    FROM symbol_index_membership sim
-                    INNER JOIN alpaca_bars_daily b ON b.symbol_id = sim.symbol_id
-                    WHERE sim.index_code = 'SP100'
-                      AND b.feed = %s
-                    """,
-                    (_DEFAULT_FEED,),
-                )
-                sp100_with_bars = cur.fetchone()[0]
+        with connect() as conn:
+            sp100_with_bars = int(conn.execute(stmt).scalar_one())
     except Exception as exc:  # noqa: BLE001
         print(f"compose_bootstrap_probe: error: {exc}", file=sys.stderr)
         return 2
