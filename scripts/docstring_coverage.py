@@ -20,17 +20,12 @@ CRITICAL_FILES = frozenset(
         "api/repositories/alphas.py",
         "api/repositories/universes.py",
         "api/repositories/backtests.py",
-        "api/services/oms_event_hub.py",
-        "api/services/oms_orders.py",
-        "api/services/oms_runtime.py",
     }
 )
 
 CRITICAL_PREFIXES = (
     "shunya/adapters/",
     "shunya/ports/",
-    "shunya/oms/",
-    "shunya/ems/",
     "shunya/data/market_data/",
 )
 

@@ -27,39 +27,34 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ---
 
-## Live & paper execution accuracy (`live/desk`, OMS, EMS, `alpaca-py`)
+## Live & paper execution accuracy (`shunya/live/`, `alpaca-py` REST)
 
 - [ ] **Order idempotency** — client order IDs: uniqueness, retries, and worker restarts without duplicate submissions. Include the execution mode in the id once CLS exists ([#13](https://github.com/Kaushikdey647/shunya/issues/13)).
 - [ ] **CLS (market-on-close) path** ([#13](https://github.com/Kaushikdey647/shunya/issues/13)) — live runner aggregates all deployed alphas per mode, nets per mode, and submits CLS orders before Alpaca's close-auction cutoff on a close-mode schedule (OPG path unchanged). `needs-paper-verification`.
-- [ ] **Partial fills & cancels** — OMS state machine tests against Alpaca statuses; ensure `AlpacaOMSTradeStream` covers all relevant event types you rely on.
-- [ ] **Fractional vs whole shares** — explicit policy per strategy/desk; reject or round with documented rules before submit.
+- [ ] **Partial fills & cancels** — reconcile tests against every Alpaca order status the runner reads (partially filled, canceled, expired OPG/CLS).
+- [ ] **Fractional vs whole shares** — explicit policy per book (OPG/CLS orders must be whole shares); reject or round with documented rules before submit.
 - [ ] **Buying power & PDT** — surface Alpaca reject reasons to logs/metrics; optional pre-flight using account config APIs where available.
-- [ ] **Extended hours** — if supported, explicit flag on orders and in risk checks; if not supported, block with clear errors.
-- [ ] **Limit price / tick constraints** — if limit/micro-price returns to the stack, audit rounding vs Alpaca tick size; add regression tests. (Former `ems/micro_price.py` path was removed with realtime OMS/EMS.)
-- [ ] **Warmup & race windows** — document `stream_warmup` and any sleep between subscribe and submit; reduce or replace with readiness signals where possible (`live/desk.py`).
-- [ ] **Clock & timezone** — all scheduled cycles use market timezone explicitly; DST edge tests.
+- [ ] **Clock & timezone** — submit windows come from Alpaca's calendar/clock; DST and early-close edge tests.
 
 ---
 
 ## Reconciliation & observability
 
-- [ ] **Startup reconciliation** — on process start: pull positions + open orders from Alpaca; diff vs local OMS ledger; repair or alert (pattern similar to Nautilus “reconciliation_lookback” idea, implemented natively).
+- [ ] **Startup reconciliation** — on each tick: pull positions + open orders from Alpaca; diff vs the Postgres ledger; repair or alert.
 - [ ] **Periodic reconcile job** — optional cron/worker task: DB vs Alpaca positions for paper/live accounts.
-- [ ] **Structured execution audit log** — intent → parent → child → fill chain with correlation_id (already partially there; ensure full trace in one queryable shape).
-- [ ] **Metrics** — submit latency, fill rate, cancel/reject counts, slippage vs arrival mid (where L1 exists).
-- [ ] **Alerting hooks** — stuck parent, unexpected position drift, stream disconnect > N seconds.
+- [ ] **Structured execution audit log** — signal → target → order → fill chain per run id in one queryable shape.
+- [ ] **Metrics** — fill rate, cancel/reject counts, auction fill price vs signal price.
+- [ ] **Alerting hooks** — missed tick/heartbeat, unfilled auction orders, unexpected position drift.
 
 ---
 
-## Market data accuracy (routing, L1, bars)
+## Market data accuracy (routing, bars)
 
 - [ ] **Provenance everywhere** — ensure OHLCV and snapshots always carry `provenance` / upstream id for debugging mismatches (`market_router`, instrument APIs).
 - [ ] **Backtest data vs live data** — document which provider feeds FinTs for jobs vs what Alpaca paper uses for execution prices; flag “research bar ≠ execution bar” scenarios.
 - [ ] **Close-mode dataset** ([#11](https://github.com/Kaushikdey647/shunya/issues/11)) — pre-close bars aggregated from minute data (e.g. `alpaca_bars_preclose`) plus the auction close, so `close` backtests see what the live runner sees at the cutoff. Blocked on a decision: cutoff vs the SIP 15-minute delay (options in the issue comment).
 - [ ] **Index catalog** ([#30](https://github.com/Kaushikdey647/shunya/issues/30)) — `index_membership_sync.py` still seeds non-US indexes (DAX, FTSE 100, MDAX, …) with no Alpaca data; drop them or filter `/indices` + UI on `has_alpaca_data`. Memberships are current, not point-in-time: surface the survivorship caveat where index universes are picked (today only in `docs/concepts/alpha-evaluation.md`).
 - [ ] **Price-linked `fun.*` fields are always NaN** ([#29](https://github.com/Kaushikdey647/shunya/issues/29)) — `Free_Cash_Flow_Yield`, `Price_To_Earnings` (`shunya/data/fundamentals.py`, `ui/src/alphaEditor/alphaDslCatalog.ts`); compute from SEC facts × close price point-in-time, or remove from the catalog.
-- [ ] **L1 hub** — monitor `SymbolLimitExceeded` and hub health; document multi-tab limits (`SHUNYA_ALPACA_L1_MAX_SYMBOLS`).
-- [ ] **Stale quotes** — optional max age for L1-driven UI or execution guardrails.
 
 ---
 
@@ -67,7 +62,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 - [ ] **Golden backtest** — small fixed panel + alpha → committed expected metrics hash or narrow bounds (CI-friendly).
 - [ ] **Paper soak tests** — scripted `shunya-live tick` cycles against paper API in CI nightly or weekly (gated by secrets). Until then, the user-run checklist in [#15](https://github.com/Kaushikdey647/shunya/issues/15) is the gate (OPG + CLS fills, reconcile, kill switch; CLS items wait on #13).
-- [ ] **Mock Alpaca** — expand HTTP/WS mocks for order lifecycle edges (partial fill, replace, reject).
+- [ ] **Mock Alpaca** — expand REST fakes for order lifecycle edges (partial fill, reject, expired auction order).
 - [ ] **Property or fuzz tests** — target weights sum, gross/net bounds after `FinStrat` + caps.
 
 ---
@@ -90,7 +85,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 
 ## Research ↔ execution bridge (optional but high leverage)
 
-- [ ] **Declared handoff format** — versioned JSON/schema for “targets as of T” from research lane consumed by desk/runner (weights, notionals, valid_until).
+- [ ] **Declared handoff format** — versioned JSON/schema for “targets as of T” from research lane consumed by the live runner (weights, notionals, valid_until).
 - [ ] **Pre-trade checks** — same risk rules callable from backtest post-pass and live `PortfolioRiskEngine` where possible (shared module, two callers).
 
 ---
@@ -160,7 +155,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [ ] **Stop private-attr reach-across.** `FinBT` reads `ts._aligned_calendar` — expose a public calendar API on `finTs` instead.
 - [ ] **Encapsulation cleanup in `finTs`.** Drop defensive `getattr(self, "_trading_axis_mode", …)` (and siblings) where `__init__` always sets the attrs; indicates partial-init / pickle debt.
 - [x] **Delete empty `shunya/streaming/`** (only `__pycache__`, untracked) and the empty `__all__` stubs in `adapters/`, `ports/`, `api/`.
-- [ ] **Scrub ghost `oms` / `ems` references** — packages removed with realtime OMS; still named in this file historically, `scripts/docstring_coverage.py`, and older CHANGELOG bullets that readers treat as current layout.
+- [x] **Scrub ghost `oms` / `ems` references** — removed from `scripts/docstring_coverage.py` and this file's live/reconcile/market-data sections (streaming, L1 hub, micro-price, warm-up items dropped). CHANGELOG history left as is.
 - [ ] **#28 leftovers** ([#28](https://github.com/Kaushikdey647/shunya/issues/28); Yahoo examples part done) — rename the trade-desk token (`SHUNYA_API_TRADE_DESK_TOKEN` / `X-Shunya-Trade-Desk-Token` in `api/settings.py`, `.env.example`, `SettingsPage.tsx`, configuration/http-api/glossary docs) and delete the dead notification hub (`api/services/notification_hub.py`, `notify_background.py`, its `api/worker.py` calls).
 
 ### D. Correctness & robustness
