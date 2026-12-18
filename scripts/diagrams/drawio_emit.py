@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape as _xml_escape
 
 from layout import PageLayout, PlacedNode
 from styles import HEADER_H, ROW_H, colors_for
+
+# Attribute values must escape quotes; saxutils.escape skips " by default.
+_ATTR_ENTITIES = {'"': "&quot;", "'": "&apos;"}
+
+
+def escape(text: str) -> str:
+    return _xml_escape(text, _ATTR_ENTITIES)
 
 
 def _node_value(node: PlacedNode) -> str:

@@ -115,25 +115,25 @@
         <mxCell id="DecayMode" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="«enumeration»&lt;br&gt;&lt;b&gt;DecayMode&lt;/b&gt;" vertex="1">
           <mxGeometry height="82" width="140" x="1030" y="210" as="geometry" />
         </mxCell>
-        <mxCell id="DecayMode-r0" parent="DecayMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="EMA = "ema"" vertex="1">
+        <mxCell id="DecayMode-r0" parent="DecayMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="EMA = &quot;ema&quot;" vertex="1">
           <mxGeometry height="26" width="140" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="DecayMode-r1" parent="DecayMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="LINEAR = "linear"" vertex="1">
+        <mxCell id="DecayMode-r1" parent="DecayMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="LINEAR = &quot;linear&quot;" vertex="1">
           <mxGeometry height="26" width="140" y="56" as="geometry" />
         </mxCell>
         <mxCell id="NanPolicy" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="«enumeration»&lt;br&gt;&lt;b&gt;NanPolicy&lt;/b&gt;" vertex="1">
           <mxGeometry height="82" width="181" x="1030" y="330" as="geometry" />
         </mxCell>
-        <mxCell id="NanPolicy-r0" parent="NanPolicy" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="STRICT = "strict"" vertex="1">
+        <mxCell id="NanPolicy-r0" parent="NanPolicy" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="STRICT = &quot;strict&quot;" vertex="1">
           <mxGeometry height="26" width="181" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="NanPolicy-r1" parent="NanPolicy" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="ZERO_FILL = "zero_fill"" vertex="1">
+        <mxCell id="NanPolicy-r1" parent="NanPolicy" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="ZERO_FILL = &quot;zero_fill&quot;" vertex="1">
           <mxGeometry height="26" width="181" y="56" as="geometry" />
         </mxCell>
         <mxCell id="TemporalMode" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="«enumeration»&lt;br&gt;&lt;b&gt;TemporalMode&lt;/b&gt;" vertex="1">
           <mxGeometry height="82" width="167" x="1030" y="450" as="geometry" />
         </mxCell>
-        <mxCell id="TemporalMode-r0" parent="TemporalMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="BAR_STEP = "bar_step"" vertex="1">
+        <mxCell id="TemporalMode-r0" parent="TemporalMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="BAR_STEP = &quot;bar_step&quot;" vertex="1">
           <mxGeometry height="26" width="167" y="30" as="geometry" />
         </mxCell>
         <mxCell id="TemporalMode-r1" parent="TemporalMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="ELAPSED_TRADING_TIME" vertex="1">
@@ -190,10 +190,10 @@
         <mxCell id="BreachMode" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="«enumeration»&lt;br&gt;&lt;b&gt;BreachMode&lt;/b&gt;" vertex="1">
           <mxGeometry height="82" width="152" x="1320" y="550" as="geometry" />
         </mxCell>
-        <mxCell id="BreachMode-r0" parent="BreachMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="RESCALE = "rescale"" vertex="1">
+        <mxCell id="BreachMode-r0" parent="BreachMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="RESCALE = &quot;rescale&quot;" vertex="1">
           <mxGeometry height="26" width="152" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="BreachMode-r1" parent="BreachMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="RAISE = "raise"" vertex="1">
+        <mxCell id="BreachMode-r1" parent="BreachMode" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;" value="RAISE = &quot;raise&quot;" vertex="1">
           <mxGeometry height="26" width="152" y="56" as="geometry" />
         </mxCell>
         <mxCell id="FinBTResults" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="FinBTResults" vertex="1">
