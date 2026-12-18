@@ -12,17 +12,11 @@ from api.alpha_validation import validate_import_ref
 from shunya.schemas import (
     BarSpecModel,
     BarUnitLiteral,
-    ConstraintsModeLiteral,
-    DecayModeLiteral,
     FeatureModeLiteral,
     FinBtConfig,
     FinStratConfig,
     FinTsRequest,
     MarketDataProviderLiteral,
-    NanPolicyLiteral,
-    NeutralizationLiteral,
-    SectorCapModeLiteral,
-    TemporalModeLiteral,
     TradingAxisModeLiteral,
 )
 

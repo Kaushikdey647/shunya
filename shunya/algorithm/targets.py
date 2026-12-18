@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Mapping, Sequence, Tuple, Union
+from typing import Dict, List, Mapping, Sequence, Tuple, Union
 
 import jax.numpy as jnp
 import numpy as np
+
+from ..enums import BreachMode
 
 
 def target_usd_universe(
@@ -79,7 +81,7 @@ def apply_group_gross_cap(
     groups: Mapping[str, str],
     *,
     max_group_gross_fraction: float,
-    on_breach: Literal["rescale", "raise"] = "rescale",
+    on_breach: BreachMode = BreachMode.RESCALE,
 ) -> Tuple[Dict[str, float], List[str]]:
     """
     Enforce per-group gross cap as a fraction of total portfolio gross.
@@ -88,8 +90,7 @@ def apply_group_gross_cap(
     """
     if not (0.0 < max_group_gross_fraction <= 1.0):
         raise ValueError("max_group_gross_fraction must be in (0, 1]")
-    if on_breach not in ("rescale", "raise"):
-        raise ValueError("on_breach must be 'rescale' or 'raise'")
+    on_breach = BreachMode(on_breach)
 
     adjusted = {k: float(v) for k, v in targets.items()}
     total_gross = sum(abs(v) for v in adjusted.values())
@@ -108,7 +109,7 @@ def apply_group_gross_cap(
     if not breached:
         return adjusted, []
 
-    if on_breach == "raise":
+    if on_breach is BreachMode.RAISE:
         raise ValueError(
             f"Group gross cap breached for groups {breached}; "
             f"cap_abs={cap_abs:.2f}, group_gross={group_gross}"
@@ -129,15 +130,14 @@ def apply_group_net_cap(
     groups: Mapping[str, str],
     *,
     max_group_net_fraction: float,
-    on_breach: Literal["rescale", "raise"] = "rescale",
+    on_breach: BreachMode = BreachMode.RESCALE,
 ) -> Tuple[Dict[str, float], List[str]]:
     """
     Enforce per-group absolute net cap as fraction of total gross.
     """
     if not (0.0 < max_group_net_fraction <= 1.0):
         raise ValueError("max_group_net_fraction must be in (0, 1]")
-    if on_breach not in ("rescale", "raise"):
-        raise ValueError("on_breach must be 'rescale' or 'raise'")
+    on_breach = BreachMode(on_breach)
 
     adjusted = {k: float(v) for k, v in targets.items()}
     total_gross = sum(abs(v) for v in adjusted.values())
@@ -157,7 +157,7 @@ def apply_group_net_cap(
     breached = sorted([g for g, nv in net_by_group.items() if abs(nv) > cap_abs])
     if not breached:
         return adjusted, []
-    if on_breach == "raise":
+    if on_breach is BreachMode.RAISE:
         raise ValueError(
             f"Group net cap breached for groups {breached}; cap_abs={cap_abs:.2f}, net_by_group={net_by_group}"
         )
@@ -184,15 +184,14 @@ def enforce_turnover_budget(
     current_usd: Mapping[str, float],
     *,
     max_turnover_fraction: float,
-    on_breach: Literal["rescale", "raise"] = "rescale",
+    on_breach: BreachMode = BreachMode.RESCALE,
 ) -> Tuple[Dict[str, float], float, float]:
     """
     Enforce turnover budget where turnover = sum(abs(target-current)).
     """
     if not (0.0 < max_turnover_fraction <= 2.0):
         raise ValueError("max_turnover_fraction must be in (0, 2]")
-    if on_breach not in ("rescale", "raise"):
-        raise ValueError("on_breach must be 'rescale' or 'raise'")
+    on_breach = BreachMode(on_breach)
 
     adjusted = {k: float(v) for k, v in targets.items()}
     gross_target = sum(abs(v) for v in adjusted.values())
@@ -200,7 +199,7 @@ def enforce_turnover_budget(
     turnover = sum(abs(adjusted.get(k, 0.0) - float(current_usd.get(k, 0.0))) for k in adjusted)
     if turnover <= limit or gross_target <= 0.0:
         return adjusted, float(turnover), float(limit)
-    if on_breach == "raise":
+    if on_breach is BreachMode.RAISE:
         raise ValueError(f"Turnover budget breached turnover={turnover:.2f} limit={limit:.2f}")
 
     k = limit / turnover if turnover > 0 else 1.0
@@ -215,15 +214,14 @@ def cap_deltas_by_adv(
     adv_usd: Mapping[str, float],
     *,
     max_adv_fraction: float,
-    on_breach: Literal["rescale", "raise"] = "rescale",
+    on_breach: BreachMode = BreachMode.RESCALE,
 ) -> Tuple[Dict[str, float], List[str]]:
     """
     Cap order deltas by ADV participation fraction.
     """
     if not (0.0 < max_adv_fraction <= 1.0):
         raise ValueError("max_adv_fraction must be in (0, 1]")
-    if on_breach not in ("rescale", "raise"):
-        raise ValueError("on_breach must be 'rescale' or 'raise'")
+    on_breach = BreachMode(on_breach)
     out = {k: float(v) for k, v in deltas.items()}
     breached: List[str] = []
     for sym, d in out.items():
@@ -233,7 +231,7 @@ def cap_deltas_by_adv(
             continue
         if abs(d) > cap_abs:
             breached.append(sym)
-            if on_breach == "raise":
+            if on_breach is BreachMode.RAISE:
                 raise ValueError(
                     f"ADV cap breached for {sym}: abs(delta)={abs(d):.2f} cap={cap_abs:.2f}"
                 )

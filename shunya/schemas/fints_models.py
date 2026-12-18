@@ -6,17 +6,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from ..enums import BreachMode, DecayMode, NanPolicy, Neutralization, TemporalMode
+
 BarUnitLiteral = Literal["SECONDS", "MINUTES", "HOURS", "DAYS", "WEEKS", "MONTHS", "YEARS"]
 FeatureModeLiteral = Literal["full", "ohlcv_only"]
 TradingAxisModeLiteral = Literal["observed", "canonical"]
 MarketDataProviderLiteral = Literal["auto", "timescale", "alpaca", "best_effort"]
 
-DecayModeLiteral = Literal["ema", "linear"]
-NanPolicyLiteral = Literal["strict", "zero_fill"]
-TemporalModeLiteral = Literal["bar_step", "elapsed_trading_time"]
-NeutralizationLiteral = Literal["none", "market", "sector", "industry"]
-SectorCapModeLiteral = Literal["rescale", "raise"]
-ConstraintsModeLiteral = Literal["rescale", "raise"]
 
 
 class BarSpecModel(BaseModel):
@@ -46,20 +42,20 @@ class FinTsRequest(BaseModel):
 
 class FinStratConfig(BaseModel):
     """FinStrat runtime parameters for signal decay and neutralization."""
-    decay_mode: DecayModeLiteral = "ema"
+    decay_mode: DecayMode = DecayMode.EMA
     decay: float = Field(default=0.0, ge=0.0, lt=1.0)
     decay_window: int = Field(default=1, ge=1)
     signal_delay: int = Field(default=0, ge=0)
-    nan_policy: NanPolicyLiteral = "strict"
-    temporal_mode: TemporalModeLiteral = "bar_step"
-    neutralization: NeutralizationLiteral = "market"
+    nan_policy: NanPolicy = NanPolicy.STRICT
+    temporal_mode: TemporalMode = TemporalMode.BAR_STEP
+    neutralization: Neutralization = Neutralization.MARKET
 
     @field_validator("neutralization", mode="before")
     @classmethod
     def _neutralization_legacy_group(cls, v: object) -> object:
         """Stored alphas may still have neutralization='group' (old FinStrat default path)."""
-        if v == "group":
-            return "sector"
+        if v == Neutralization.GROUP:
+            return Neutralization.SECTOR
         return v
 
     truncation: float = Field(default=0.0, ge=0.0, lt=0.5)
@@ -73,10 +69,10 @@ class FinBtConfig(BaseModel):
     slippage_pct: float = Field(default=0.0, ge=0.0)
     group_column: Optional[str] = None
     sector_gross_cap_fraction: Optional[float] = Field(default=None, gt=0.0, le=1.0)
-    sector_cap_mode: SectorCapModeLiteral = "rescale"
+    sector_cap_mode: BreachMode = BreachMode.RESCALE
     sector_group_column: str = "Sector"
     group_net_cap_fraction: Optional[float] = Field(default=None, gt=0.0, le=1.0)
     turnover_budget_fraction: Optional[float] = Field(default=None, gt=0.0, le=2.0)
     adv_participation_fraction: Optional[float] = Field(default=None, gt=0.0, le=1.0)
-    constraints_mode: ConstraintsModeLiteral = "rescale"
+    constraints_mode: BreachMode = BreachMode.RESCALE
     validate_finite_targets: bool = True
