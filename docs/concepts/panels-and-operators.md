@@ -7,7 +7,7 @@
 Columns, in order:
 
 - **OHLCV** (`Open High Low Close Volume`), plus `VWAP` and `TradeCount` from Alpaca.
-- **Indicators** (`feature_mode="full"`, default): `SMA_50`, `SMA_200`, `RSI_14` and the rest of `shunya.utils.indicators.STRATEGY_FEATURES_LIVE`, computed in memory. They need about 200 bars of history unless `require_history_bars` is lower. `feature_mode="ohlcv_only"` skips them.
+- **Indicators** (`feature_mode="full"`, default): `SMA_50`, `SMA_200`, `RSI_14` and the rest of `shunya.utils.indicators.ENGINEERED_FEATURES`, computed in memory. They need about 200 bars of history unless `require_history_bars` is lower. `feature_mode="ohlcv_only"` skips them.
 - **Classification** (`Sector`, `Industry`) from `symbol_reference`, passed as `classifications=` (the API loads them for you).
 - **Fundamentals** (`attach_fundamentals=True` with `SecCompanyfactsFundamentalProvider`): `fun.*` columns forward-filled from their visibility dates. See [Fundamentals](fundamentals.md).
 

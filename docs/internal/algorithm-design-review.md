@@ -41,7 +41,7 @@ Severity: **bug** = wrong numbers today; **design** = structure that makes chang
 | C2 | ~~`finbt_results.py` and `api/result_tune_filter.py` periods-per-year~~ | Resolved: intraday support was removed; both use `equity_metrics.TRADING_DAYS_PER_YEAR`. |
 | C3 | `alpha_context.py` (`FunNamespace`) | Properties are installed by mutating the class at import time. The existing static `.pyi` under `api/alpha_editor_stubs` could give completion without the side effect. |
 | C4 | ~~`examples/alpha_benchmark_oex.ipynb`~~ | Resolved: the notebook (and `examples/`) was deleted. |
-| C5 | `shunya/utils/indicators.py` | `IX` / `IX_LIVE` / `STRATEGY_FEATURES` row-index helpers belong to the removed `panel_at` path. Only `finTs` feature engineering still reads `STRATEGY_FEATURES`. |
+| C5 | ~~`shunya/utils/indicators.py` row-index helpers~~ | Resolved: reduced to the feature name lists; `Future_1d_Ret` (lookahead) removed. |
 | C6 | `FinStrat._decay_gaps` | For `temporal_mode="elapsed_trading_time"`, a Python loop calls `fin_ts.trading_distance` once per rebalance bar. Vectorize it over the calendar. |
 
 ## Resolved by the JAX engine rewrite

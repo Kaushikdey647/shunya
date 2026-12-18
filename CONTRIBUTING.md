@@ -82,7 +82,7 @@ These are enforced in review. Existing code that breaks them is tracked in `TODO
 - **No plotting in data or result models.** Plotting lives in a viz module that imports matplotlib lazily; the API and cron runner must not need it.
 - **Keep imports at the top of the module.** An inline import needs a documented circular-dependency reason.
 - **Delete dead code** instead of keeping unused ports, adapters, compatibility aliases or shims for removed providers. Scheduling is daily at minimum: no intraday bar specs, streaming or OMS/EMS layers.
-- **Lookahead-sensitive features** (anything using `shift(-n)`, e.g. `Future_1d_Ret`) are opt-in and never reach live or default research feature sets.
+- **No lookahead features** (anything using `shift(-n)`) in `finTs` feature engineering; labels for research belong in the research code that needs them.
 
 ### Errors and logging
 
@@ -141,7 +141,7 @@ Use this sequence to avoid regressions:
 - Add computation in `finTs._add_features`.
 - Update `shunya/utils/indicators.py` constants and ordering.
 - Add tests ensuring the column exists and is numeric/usable.
-- If lookahead-sensitive, keep it out of live alpha context inputs.
+- Never use future rows (`shift(-n)`); the panel feeds live signals.
 
 ### 2) Add a new neutralization/control mode
 

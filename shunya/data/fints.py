@@ -136,7 +136,7 @@ class finTs:
     :func:`~shunya.data.validation.validate_core_ohlcv_coverage` for the strict checks.
 
     Raw ``Open``, ``High``, ``Low``, ``Close``, and ``Volume`` are kept on the frame and
-    are the first columns in :obj:`shunya.utils.indicators.STRATEGY_FEATURES` / ``IX_LIVE``
+    are the first columns in :obj:`shunya.utils.indicators.STRATEGY_FEATURES`
     for :class:`shunya.algorithm.finstrat.FinStrat` panels.
 
     The panel index level named ``Date`` holds the **session label** (midnight in
@@ -384,7 +384,6 @@ class finTs:
         out["BB_Lower"] = bbands["BB_LOWER"]
         out["ATR_14"] = TA.ATR(out, 14)
 
-        out["Future_1d_Ret"] = np.log(out["Close"].shift(-1) / out["Close"])
 
         out["Log_Ret"] = np.log(out["Close"] / out["Close"].shift(1))
         out["Dist_SMA50"] = (out["Close"] - out["SMA_50"]) / out["SMA_50"]
@@ -838,8 +837,7 @@ class finTs:
         if invalid_ohlcv_rows > 0:
             warnings.append(f"invalid_ohlcv_rows={invalid_ohlcv_rows}")
 
-        ohlcv_strategy = {c for _, c in _indicators._STRATEGY_OHLCV_SPEC}
-        eng_cols = [c for c in _indicators.STRATEGY_FEATURES if c not in ohlcv_strategy]
+        eng_cols = _indicators.ENGINEERED_FEATURES
         max_eng_warnings = 8
         n_eng = 0
         for col in eng_cols:
