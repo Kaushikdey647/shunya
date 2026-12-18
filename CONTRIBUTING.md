@@ -126,13 +126,13 @@ Use this sequence to avoid regressions:
 ### 6) Trading-time axis changes
 
 - Keep the default behavior backward-compatible unless the change is explicitly intended to be breaking:
-  - `finTs(..., trading_axis_mode="observed")` follows observed panel timestamps.
-  - `finTs(..., trading_axis_mode="canonical")` uses canonical US-equities trading bars.
+  - `FinTsConfig(..., trading_axis_mode="observed")` follows observed panel timestamps.
+  - `FinTsConfig(..., trading_axis_mode="canonical")` uses canonical US-equities trading bars.
 - Use `shunya.data.timeframes` helpers for new time-axis logic:
   - `build_trading_calendar(...)`
   - `timestamp_is_on_trading_grid(...)`
   - `trading_time_distance(...)`
-- For stricter provider contracts, use `strict_trading_grid=True` in `finTs` to reject off-grid timestamps and missing in-session bars.
+- For stricter provider contracts, use `strict_trading_grid=True` in `FinTsConfig` to reject off-grid timestamps and missing in-session bars.
 - For strategy decay semantics:
   - `FinStrat(..., temporal_mode="bar_step")` = one-step-per-bar.
   - `FinStrat(..., temporal_mode="elapsed_trading_time")` = advance decay by trading-time distance.

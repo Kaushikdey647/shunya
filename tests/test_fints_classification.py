@@ -32,10 +32,19 @@ class _StubMarketData:
 
 
 def test_fints_attaches_classification_columns():
-    fts = finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-01-10", ticker_list=["AAPL", "XOM"], feature_mode="ohlcv_only"), _StubMarketData(), classifications={
+    fts = finTs(
+        FinTsConfig(
+            start_date="2024-01-01",
+            end_date="2024-01-10",
+            ticker_list=["AAPL", "XOM"],
+            feature_mode="ohlcv_only",
+        ),
+        _StubMarketData(),
+        classifications={
             "AAPL": {"Sector": "Technology", "Industry": "Consumer Electronics"},
             "XOM": {"Sector": "Energy", "Industry": "Oil & Gas"},
-        })
+        },
+    )
     assert {"Sector", "Industry"}.issubset(set(fts.df.columns))
     assert fts.df.loc[("AAPL", pd.Timestamp("2024-01-02")), "Sector"] == "Technology"
     assert fts.df.loc[("XOM", pd.Timestamp("2024-01-03")), "Industry"] == "Oil & Gas"
@@ -45,7 +54,16 @@ def test_fints_attaches_classification_columns():
 
 
 def test_fints_uses_unknown_fallbacks_when_missing():
-    fts = finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-01-10", ticker_list=["AAPL", "MSFT"], feature_mode="ohlcv_only"), _StubMarketData(), classifications={"AAPL": {"Sector": "Technology"}})
+    fts = finTs(
+        FinTsConfig(
+            start_date="2024-01-01",
+            end_date="2024-01-10",
+            ticker_list=["AAPL", "MSFT"],
+            feature_mode="ohlcv_only",
+        ),
+        _StubMarketData(),
+        classifications={"AAPL": {"Sector": "Technology"}},
+    )
     assert fts.df.loc[("MSFT", pd.Timestamp("2024-01-03")), "Sector"] == "UnknownSector"
     assert fts.df.loc[("AAPL", pd.Timestamp("2024-01-03")), "Industry"] == "UnknownIndustry"
 
@@ -66,4 +84,12 @@ def test_fints_rejects_provider_missing_required_ohlcv_columns():
             )
 
     with pytest.raises(ValueError, match="Volume"):
-        finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-01-10", ticker_list=["AAPL"], feature_mode="ohlcv_only"), _BadMarketData())
+        finTs(
+            FinTsConfig(
+                start_date="2024-01-01",
+                end_date="2024-01-10",
+                ticker_list=["AAPL"],
+                feature_mode="ohlcv_only",
+            ),
+            _BadMarketData(),
+        )

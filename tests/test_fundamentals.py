@@ -106,7 +106,18 @@ def test_fints_attaches_fundamentals_to_panel() -> None:
     )
     fundamentals = StaticFundamentalDataProvider(periodic)
 
-    fts = finTs(FinTsConfig(start_date="2020-03-30", end_date="2020-04-01", ticker_list=tickers, attach_fundamentals=True, fundamental_fields=["Revenue", "Return_On_Equity"], feature_mode="ohlcv_only"), market, fundamental_data=fundamentals)
+    fts = finTs(
+        FinTsConfig(
+            start_date="2020-03-30",
+            end_date="2020-04-01",
+            ticker_list=tickers,
+            attach_fundamentals=True,
+            fundamental_fields=["Revenue", "Return_On_Equity"],
+            feature_mode="ohlcv_only",
+        ),
+        market,
+        fundamental_data=fundamentals,
+    )
 
     assert fts.fundamental_feature_columns == ("Revenue", "Return_On_Equity")
     assert float(fts.df.loc[("AAA", pd.Timestamp("2020-03-30")), "Revenue"]) == 100.0

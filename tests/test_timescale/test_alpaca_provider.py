@@ -94,7 +94,15 @@ def test_fints_over_gappy_panel_keeps_every_calendar_date_and_nan_semantics() ->
         def download(self, tickers, start, end, *, bar_index_policy=None):
             return panel
 
-    fts = finTs(FinTsConfig(start_date="2024-01-02", end_date="2024-01-09", ticker_list=["AAA", "BBB"], feature_mode="ohlcv_only"), _Prov())
+    fts = finTs(
+        FinTsConfig(
+            start_date="2024-01-02",
+            end_date="2024-01-09",
+            ticker_list=["AAA", "BBB"],
+            feature_mode="ohlcv_only",
+        ),
+        _Prov(),
+    )
     for t in ("AAA", "BBB"):
         assert list(fts.df.loc[t].index) == list(CAL)
     gap = fts.df.loc[("BBB", pd.Timestamp("2024-01-04"))]
@@ -114,12 +122,34 @@ def test_fints_strict_ohlcv_rejects_partial_rows_but_not_gap_rows() -> None:
         def download(self, *a, **k):
             return self.df
 
-    finTs(FinTsConfig(start_date="2024-01-02", end_date="2024-01-03", ticker_list=["AAA"], feature_mode="ohlcv_only"), _P(pd.DataFrame(base, index=idx)))
+    finTs(
+        FinTsConfig(
+            start_date="2024-01-02",
+            end_date="2024-01-03",
+            ticker_list=["AAA"],
+            feature_mode="ohlcv_only",
+        ),
+        _P(pd.DataFrame(base, index=idx)),
+    )
     partial = pd.DataFrame({**base, "Close": [1.0, 2.0], "Open": [1.0, np.nan]}, index=idx)
     with pytest.raises(ValueError, match="strict_ohlcv"):
-        finTs(FinTsConfig(start_date="2024-01-02", end_date="2024-01-03", ticker_list=["AAA"], feature_mode="ohlcv_only"), _P(partial))
+        finTs(
+            FinTsConfig(
+                start_date="2024-01-02",
+                end_date="2024-01-03",
+                ticker_list=["AAA"],
+                feature_mode="ohlcv_only",
+            ),
+            _P(partial),
+        )
 
 
 def test_fints_requires_market_data() -> None:
     with pytest.raises(TypeError):
-        finTs(FinTsConfig(start_date="2024-01-02", end_date="2024-01-03", ticker_list=["AAA"]))  # no implicit network source
+        finTs(
+            FinTsConfig(
+                start_date="2024-01-02",
+                end_date="2024-01-03",
+                ticker_list=["AAA"],
+            ),
+        )  # no implicit network source

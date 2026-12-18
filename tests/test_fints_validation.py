@@ -147,12 +147,20 @@ def test_finTs_insufficient_history_full_features() -> None:
         axis=1,
     )
     with pytest.raises(ValueError, match="insufficient_bars_for_features"):
-        finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-12-31", ticker_list=["AAPL", "MSFT"], feature_mode="full"), _StubMulti(
+        finTs(
+            FinTsConfig(
+                start_date="2024-01-01",
+                end_date="2024-12-31",
+                ticker_list=["AAPL", "MSFT"],
+                feature_mode="full",
+            ),
+            _StubMulti(
                 {
                     "AAPL": raw["AAPL"],
                     "MSFT": raw["MSFT"],
                 }
-            ))
+            ),
+        )
 
 
 def test_align_report_includes_n_bars() -> None:
@@ -182,7 +190,16 @@ def test_align_report_includes_n_bars() -> None:
         },
         axis=1,
     )
-    fts = finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-01-10", ticker_list=["AAPL", "MSFT"], feature_mode="ohlcv_only", require_history_bars=1), _StubMulti({"AAPL": raw["AAPL"], "MSFT": raw["MSFT"]}))
+    fts = finTs(
+        FinTsConfig(
+            start_date="2024-01-01",
+            end_date="2024-01-10",
+            ticker_list=["AAPL", "MSFT"],
+            feature_mode="ohlcv_only",
+            require_history_bars=1,
+        ),
+        _StubMulti({"AAPL": raw["AAPL"], "MSFT": raw["MSFT"]}),
+    )
     rep = fts.align_universe(
         ("Open", "High", "Low", "Close", "Volume", "VWAP"),
         on_bad_ticker="drop",
@@ -197,7 +214,15 @@ def test_strict_empty_raises() -> None:
             return pd.DataFrame()
 
     with pytest.raises(ValueError, match="strict_empty"):
-        finTs(FinTsConfig(start_date="2024-01-01", end_date="2024-01-10", ticker_list=["AAPL"], feature_mode="ohlcv_only"), _Empty())
+        finTs(
+            FinTsConfig(
+                start_date="2024-01-01",
+                end_date="2024-01-10",
+                ticker_list=["AAPL"],
+                feature_mode="ohlcv_only",
+            ),
+            _Empty(),
+        )
 
 
 def test_finTs_rejects_reversed_dates_before_download() -> None:
@@ -206,4 +231,11 @@ def test_finTs_rejects_reversed_dates_before_download() -> None:
             raise AssertionError("download must not run for a reversed window")
 
     with pytest.raises(ValueError, match="after end"):
-        finTs(FinTsConfig(start_date="2024-02-01", end_date="2024-01-01", ticker_list=["AAPL"]), _NeverCalled())
+        finTs(
+            FinTsConfig(
+                start_date="2024-02-01",
+                end_date="2024-01-01",
+                ticker_list=["AAPL"],
+            ),
+            _NeverCalled(),
+        )
