@@ -1,122 +1,38 @@
 """FinTS panel builder: OHLCV download, alignment, features, and QA diagnostics."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
+from typing import Literal, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
-from finta import TA
 
-from ..enums import FeatureMode, TradingAxisMode
+from ..enums import TradingAxisMode
 from ..time.types import DateLike, DateRange, to_session_date
 from .fints_config import FinTsConfig
-from .providers import MarketDataProvider
 from .fundamentals import (
     FundamentalDataProvider,
     align_fundamental_panel_to_panel_index,
     validate_fundamental_fields,
 )
+from .panel_align import PanelAlignReport, PanelQADiagnostics, align_panel, qa_diagnostics
+from .panel_features import (
+    assemble_panel,
+    attach_classifications,
+    check_feature_history,
+    validate_provider_output,
+)
+from .panel_tensors import ContextOhlcvTensorBundle, build_tensor_bundle
+from .providers import MarketDataProvider
 from .timeframes import (
+    US_EQUITIES_SESSION_SECONDS,
     BarIndexPolicy,
     build_trading_calendar,
-    US_EQUITIES_SESSION_SECONDS,
     default_bar_index_policy,
     trading_time_distance,
 )
 from .validation import bounds_for_validation, validate_core_ohlcv_coverage
-from ..utils import indicators as _indicators
 
-
-# Longest warm-up among default indicators in :meth:`finTs._add_features_full` (SMA_200).
-_FULL_FEATURE_MIN_BARS = 200
-
-_CLASSIFICATION_COLUMNS = ("Sector", "Industry")
-_CLASSIFICATION_FALLBACKS = {
-    "Sector": "UnknownSector",
-    "Industry": "UnknownIndustry",
-}
-
-
-@dataclass(frozen=True)
-class PanelAlignReport:
-    """
-    Result of :meth:`finTs.align_universe`: common trading calendar and ticker survival.
-    """
-
-    calendar: pd.DatetimeIndex
-    kept_tickers: Tuple[str, ...]
-    dropped_tickers: Tuple[str, ...]
-    drop_reasons: Tuple[Tuple[str, str], ...]  # (ticker, reason)
-
-    def as_dict(self) -> Dict[str, Union[List[str], Dict[str, str], int, None]]:
-        """Serialize calendar bounds, kept/dropped tickers, and drop reasons for APIs."""
-        nb = int(len(self.calendar))
-        return {
-            "calendar_start": str(self.calendar.min()) if len(self.calendar) else None,
-            "calendar_end": str(self.calendar.max()) if len(self.calendar) else None,
-            "n_days": nb,
-            "n_bars": nb,
-            "kept_tickers": list(self.kept_tickers),
-            "dropped_tickers": list(self.dropped_tickers),
-            "drop_reasons": {t: r for t, r in self.drop_reasons},
-        }
-
-
-@dataclass(frozen=True)
-class PanelQADiagnostics:
-    """Panel QA counters produced during :meth:`finTs.align_universe` validation."""
-
-    duplicate_rows: int
-    missing_ticker_dates: int
-    stale_days_from_last_date: int
-    invalid_ohlcv_rows: int
-    warnings: Tuple[str, ...]
-
-    def as_dict(self) -> Dict[str, Union[int, List[str]]]:
-        """Export duplicate/missing/stale/invalid OHLCV counts and warning strings."""
-        return {
-            "duplicate_rows": self.duplicate_rows,
-            "missing_ticker_dates": self.missing_ticker_dates,
-            "stale_days_from_last_date": self.stale_days_from_last_date,
-            "invalid_ohlcv_rows": self.invalid_ohlcv_rows,
-            "warnings": list(self.warnings),
-        }
-
-
-# Panel columns exposed on AlphaContext (``VWAP`` / ``TradeCount`` are NaN when absent).
-_CONTEXT_COLUMNS = ("Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount")
-
-
-@dataclass
-class ContextOhlcvTensorBundle:
-    """
-    Dense OHLCV, ``VWAP``, ``TradeCount`` (and optional fundamental columns) shaped
-    ``(n_bars, n_tickers)``, aligned to :meth:`finTs.get_trading_calendar` with ``mode='observed'``.
-    Gap rows (no bar for a ticker on a session) are NaN in every array.
-
-    Built once and reused by :meth:`~shunya.algorithm.finstrat.FinStrat.weights` (the
-    whole-panel :class:`~shunya.algorithm.alpha_context.AlphaContext`) and by ``FinBT``.
-    """
-
-    calendar: pd.DatetimeIndex
-    ticker_order: Tuple[str, ...]
-    open: np.ndarray
-    high: np.ndarray
-    low: np.ndarray
-    close: np.ndarray
-    volume: np.ndarray
-    vwap: np.ndarray
-    trade_count: np.ndarray
-    extras: Dict[str, np.ndarray]
-
-    def position_of(self, panel_dt: pd.Timestamp) -> int:
-        """Return the bar index for ``panel_dt`` or raise if it is off the trading calendar."""
-        cal = self.calendar
-        pos = int(cal.searchsorted(panel_dt, side="left"))
-        if pos >= len(cal) or cal[pos] != panel_dt:
-            raise ValueError(f"panel date {panel_dt!s} is not on trading calendar")
-        return int(pos)
+__all__ = ["ContextOhlcvTensorBundle", "PanelAlignReport", "PanelQADiagnostics", "finTs"]
 
 
 class finTs:
@@ -171,7 +87,6 @@ class finTs:
         self._trading_axis_mode = config.trading_axis_mode
         self._strict_trading_grid = config.strict_trading_grid
         self._feature_mode = config.feature_mode
-        self._require_history_bars_opt = config.require_history_bars
 
         raw = market_data.download(
             self.ticker_list,
@@ -179,7 +94,7 @@ class finTs:
             self.end_date,
             bar_index_policy=self._bar_index_policy,
         )
-        self._validate_provider_output(raw)
+        validate_provider_output(raw)
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=self.ticker_list,
@@ -189,13 +104,15 @@ class finTs:
             bar_index_policy=self._bar_index_policy,
             strict_trading_grid=self._strict_trading_grid,
         )
-        self._ingest_raw_ohlcv(raw)
-        self._validate_feature_history_bars()
-
-        class_map: Dict[str, Dict[str, str]] = {
-            str(t): dict(v) for t, v in (classifications or {}).items()
-        }
-        self._attach_classifications(class_map)
+        self.df = assemble_panel(
+            raw, self.ticker_list, mode=self._feature_mode, strict_provider_universe=self._strict_provider_universe
+        )
+        check_feature_history(self.df, self._feature_mode, config.require_history_bars)
+        attach_classifications(
+            self.df,
+            {str(t): dict(v) for t, v in (classifications or {}).items()},
+            single_ticker=self.ticker_list[0] if self.ticker_list else "",
+        )
         if config.attach_fundamentals:
             if fundamental_data is None:
                 raise ValueError("attach_fundamentals=True requires fundamental_data (e.g. SecCompanyfactsFundamentalProvider())")
@@ -235,189 +152,6 @@ class finTs:
     def aligned_calendar(self) -> Optional[pd.DatetimeIndex]:
         """Shared session calendar set by :meth:`align_universe`, or ``None`` before alignment."""
         return self._aligned_calendar
-
-    def _validate_provider_output(self, raw: pd.DataFrame) -> None:
-        """
-        Lightweight schema checks for provider outputs before feature engineering.
-        """
-        if not isinstance(raw, pd.DataFrame):
-            raise TypeError(
-                f"market_data.download(...) must return pandas.DataFrame, got {type(raw)!r}"
-            )
-        if raw.empty:
-            return
-
-        # Provider contract: Date-like index per :class:`~shunya.data.timeframes.BarIndexPolicy`.
-        try:
-            pd.DatetimeIndex(pd.to_datetime(raw.index))
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError(
-                "Provider output index must be DatetimeIndex-compatible."
-            ) from exc
-
-        required = {"Open", "High", "Low", "Close", "Volume"}
-        if isinstance(raw.columns, pd.MultiIndex):
-            if raw.columns.nlevels < 2:
-                raise ValueError(
-                    "Provider multi-ticker output must use MultiIndex columns "
-                    "with at least two levels: (Ticker, Field)."
-                )
-            tickers = raw.columns.get_level_values(0).unique().tolist()
-            if not tickers:
-                raise ValueError("Provider returned MultiIndex columns without tickers.")
-            for t in tickers:
-                cols = set(raw[t].columns.tolist())
-                missing = sorted(required - cols)
-                if missing:
-                    raise ValueError(
-                        f"Provider output for ticker {t!r} missing OHLCV columns: {missing}"
-                    )
-            return
-
-        cols = set(raw.columns.tolist())
-        missing = sorted(required - cols)
-        if missing:
-            raise ValueError(f"Provider output missing OHLCV columns: {missing}")
-
-    def _featurize(self, part: pd.DataFrame) -> pd.DataFrame:
-        if self._feature_mode is FeatureMode.OHLCV_ONLY:
-            return finTs._add_features_ohlcv_only(part)
-        return finTs._add_features_full(part)
-
-    def _ingest_raw_ohlcv(self, raw: pd.DataFrame) -> None:
-        if raw.empty:
-            self.df = raw
-            return
-
-        frames: List[pd.DataFrame] = []
-        keys: List[str] = []
-
-        if isinstance(raw.columns, pd.MultiIndex):
-            available = set(raw.columns.get_level_values(0).unique().tolist())
-            for t in self.ticker_list:
-                if t not in available:
-                    if self._strict_provider_universe:
-                        raise ValueError(
-                            f"strict_provider_universe: ticker {t!r} missing from provider frame "
-                            "(should have been caught in validate_core_ohlcv_coverage)."
-                        )
-                    continue
-                part = self._featurize(raw[t].copy())
-                frames.append(part)
-                keys.append(t)
-        else:
-            if len(self.ticker_list) != 1:
-                raise ValueError(
-                    "Multiple tickers were requested but the provider returned a "
-                    "single-level column index; check ticker symbols and dates."
-                )
-            self.df = self._featurize(raw.copy())
-            return
-
-        if not frames:
-            self.df = pd.DataFrame()
-            return
-
-        if len(frames) == 1 and len(self.ticker_list) == 1:
-            self.df = frames[0]
-        else:
-            self.df = pd.concat(frames, keys=keys, names=["Ticker", None])
-            self.df.index = self.df.index.set_names(["Ticker", "Date"])
-
-    def _validate_feature_history_bars(self) -> None:
-        if not isinstance(self.df, pd.DataFrame) or self.df.empty:
-            return
-        if self._feature_mode is FeatureMode.OHLCV_ONLY:
-            need: Optional[int] = self._require_history_bars_opt
-        else:
-            need = (
-                self._require_history_bars_opt
-                if self._require_history_bars_opt is not None
-                else _FULL_FEATURE_MIN_BARS
-            )
-        if need is None:
-            return
-        if isinstance(self.df.index, pd.MultiIndex):
-            counts = self.df.index.get_level_values(0).value_counts()
-            m = int(counts.min())
-        else:
-            m = len(self.df.index)
-        if m < need:
-            raise ValueError(
-                f"insufficient_bars_for_features: minimum bars per series is {m}, "
-                f"but feature_mode={self._feature_mode!r} requires at least {need}. "
-                "Widen the date range, use feature_mode='ohlcv_only', or set require_history_bars "
-                "lower only if you accept meaningless rolling indicators."
-            )
-
-    @staticmethod
-    def _add_features_ohlcv_only(df: pd.DataFrame) -> pd.DataFrame:
-        out = df.copy()
-        if "VWAP" in out.columns:
-            out["VWAP"] = pd.to_numeric(out["VWAP"], errors="coerce")
-        else:
-            out["VWAP"] = (out["High"] + out["Low"] + out["Close"]) / 3.0
-        return out
-
-    @staticmethod
-    def _add_features_full(df: pd.DataFrame) -> pd.DataFrame:
-        out = df
-
-        if "VWAP" in out.columns:
-            out["VWAP"] = pd.to_numeric(out["VWAP"], errors="coerce")
-        else:
-            # Only for providers that do not report VWAP; Alpaca bars carry the real one.
-            out["VWAP"] = (out["High"] + out["Low"] + out["Close"]) / 3.0
-
-        out["SMA_50"] = TA.SMA(out, 50)
-        out["SMA_200"] = TA.SMA(out, 200)
-        out["RSI_14"] = TA.RSI(out, 14)
-
-        macd_df = TA.MACD(out)
-        out["MACD"] = macd_df["MACD"]
-        out["MACD_Signal"] = macd_df["SIGNAL"]
-
-        bbands = TA.BBANDS(out)
-        out["BB_Upper"] = bbands["BB_UPPER"]
-        out["BB_Lower"] = bbands["BB_LOWER"]
-        out["ATR_14"] = TA.ATR(out, 14)
-
-
-        out["Log_Ret"] = np.log(out["Close"] / out["Close"].shift(1))
-        out["Dist_SMA50"] = (out["Close"] - out["SMA_50"]) / out["SMA_50"]
-        out["Dist_SMA200"] = (out["Close"] - out["SMA_200"]) / out["SMA_200"]
-        out["BB_Width"] = (out["BB_Upper"] - out["BB_Lower"]) / out["SMA_50"]
-        denom = (out["BB_Upper"] - out["BB_Lower"]).replace(0, np.nan)
-        out["BB_Position"] = (out["Close"] - out["BB_Lower"]) / denom
-        out["MACD_Hist"] = out["MACD"] - out["MACD_Signal"]
-        out["ATR_Norm"] = out["ATR_14"] / out["Close"]
-        out["Vol_Change"] = (
-            out["Volume"].pct_change().replace([np.inf, -np.inf], np.nan).fillna(0)
-        )
-
-        return out
-
-    def _attach_classifications(
-        self,
-        class_map: Mapping[str, Mapping[str, str]],
-    ) -> None:
-        if not isinstance(self.df, pd.DataFrame) or self.df.empty:
-            return
-
-        if isinstance(self.df.index, pd.MultiIndex):
-            tickers = self.df.index.get_level_values(0)
-            for col in _CLASSIFICATION_COLUMNS:
-                fallback = _CLASSIFICATION_FALLBACKS[col]
-                self.df[col] = [
-                    str(class_map.get(str(t), {}).get(col) or fallback) for t in tickers
-                ]
-            return
-
-        ticker = self.ticker_list[0] if self.ticker_list else ""
-        for col in _CLASSIFICATION_COLUMNS:
-            fallback = _CLASSIFICATION_FALLBACKS[col]
-            val = str(class_map.get(str(ticker), {}).get(col) or fallback)
-            self.df[col] = val
 
     def _attach_fundamentals(
         self,
@@ -503,61 +237,18 @@ class finTs:
         (``FinStrat`` / ``FinBT`` then raise). The cache is cleared when :meth:`align_universe`
         mutates the frame or when fundamentals are (re)attached.
         """
-        cached = self._context_ohlcv_tensor_cache
-        if cached is not None:
-            return cached
+        if self._context_ohlcv_tensor_cache is not None:
+            return self._context_ohlcv_tensor_cache
         df = self.df
-        if not isinstance(df, pd.DataFrame) or df.empty:
+        if not isinstance(df, pd.DataFrame) or df.empty or tuple(df.index.names) != ("Ticker", "Date"):
             return None
-        if not isinstance(df.index, pd.MultiIndex) or tuple(df.index.names) != ("Ticker", "Date"):
-            return None
-        self._require_nonempty_df()
         cal = self.get_trading_calendar(mode=TradingAxisMode.OBSERVED).sort_values()
-        if len(cal) == 0:
+        if len(cal) == 0 or not self.ticker_list:
             return None
-        ticker_order = tuple(self.ticker_list)
-        n_t = len(ticker_order)
-        if n_t == 0:
-            return None
-        t_len = len(cal)
-        base = {col: np.full((t_len, n_t), np.nan, dtype=np.float32) for col in _CONTEXT_COLUMNS}
-        extras_names = tuple(self.fundamental_feature_columns)
-        extras: Dict[str, np.ndarray] = {name: np.full((t_len, n_t), np.nan, dtype=np.float32) for name in extras_names}
-        if extras_names:
-            miss = [name for name in extras_names if name not in df.columns]
-            if miss:
-                raise KeyError(f"Dataframe missing fundamental feature columns: {miss}")
-        need = ("Open", "High", "Low", "Close", "Volume")
-        miss_ohlcv = [x for x in need if x not in df.columns]
-        if miss_ohlcv:
-            raise KeyError(f"Dataframe missing required OHLCV columns: {miss_ohlcv}")
-        present = [col for col in _CONTEXT_COLUMNS if col in df.columns]
-        level_tickers = set(df.index.get_level_values(0).unique())
-        for j, t in enumerate(ticker_order):
-            if t not in level_tickers:
-                continue
-            sub = df.xs(t, level="Ticker").sort_index()
-            aligned = sub.reindex(cal)
-            for col in present:
-                base[col][:, j] = pd.to_numeric(aligned[col], errors="coerce").to_numpy(dtype=np.float32, copy=False)
-            for name in extras_names:
-                extras[name][:, j] = pd.to_numeric(aligned[name], errors="coerce").to_numpy(
-                    dtype=np.float32, copy=False
-                )
-        bundle = ContextOhlcvTensorBundle(
-            calendar=cal,
-            ticker_order=ticker_order,
-            open=base["Open"],
-            high=base["High"],
-            low=base["Low"],
-            close=base["Close"],
-            volume=base["Volume"],
-            vwap=base["VWAP"],
-            trade_count=base["TradeCount"],
-            extras=extras,
+        self._context_ohlcv_tensor_cache = build_tensor_bundle(
+            df, cal, self.ticker_list, self.fundamental_feature_columns
         )
-        self._context_ohlcv_tensor_cache = bundle
-        return bundle
+        return self._context_ohlcv_tensor_cache
 
     def trading_distance(
         self,
@@ -610,122 +301,24 @@ class finTs:
         Mutates ``self.df``, ``self.ticker_list``, and sets ``_aligned_calendar``.
         """
         self._require_nonempty_df()
-        df = self.df
-        if not isinstance(df.index, pd.MultiIndex):
-            raise ValueError("align_universe requires MultiIndex (Ticker, Date) data.")
-        if tuple(df.index.names) != ("Ticker", "Date"):
-            raise ValueError(
-                f"Expected index names ('Ticker', 'Date'), got {tuple(df.index.names)!r}"
-            )
-
-        req = list(required_columns)
-        missing_cols = [c for c in req if c not in df.columns]
-        if missing_cols:
-            raise KeyError(f"required_columns missing from dataframe: {missing_cols}")
-
         window = DateRange.of(
             start if start is not None else self.start_date,
             end if end is not None else self.end_date,
         )
         t0, t1 = bounds_for_validation(window, self._bar_index_policy)
-
-        level_tickers = df.index.get_level_values(0).unique().tolist()
-        ticker_candidates = [t for t in self.ticker_list if t in level_tickers]
-
-        common_set: Optional[set] = None
-        if reference_ticker is not None:
-            if reference_ticker not in level_tickers:
-                raise KeyError(f"reference_ticker {reference_ticker!r} not in panel index")
-            ref_sub = df.xs(reference_ticker, level="Ticker").sort_index()
-            ref_idx = pd.DatetimeIndex(pd.to_datetime(ref_sub.index))
-            common_set = set(ref_idx[(ref_idx >= t0) & (ref_idx <= t1)])
-
-        date_sets: List[set] = []
-        for t in ticker_candidates:
-            sub = df.xs(t, level="Ticker").sort_index()
-            idx = pd.DatetimeIndex(pd.to_datetime(sub.index))
-            part = set(idx[(idx >= t0) & (idx <= t1)])
-            if common_set is not None:
-                part &= common_set
-            date_sets.append(part)
-
-        if not date_sets:
-            self._aligned_calendar = pd.DatetimeIndex([])
-            self.df = df.iloc[0:0]
-            self.ticker_list = []
-            self._invalidate_context_ohlcv_tensor_cache()
-            return PanelAlignReport(
-                calendar=self._aligned_calendar,
-                kept_tickers=tuple(),
-                dropped_tickers=tuple(ticker_candidates),
-                drop_reasons=tuple(
-                    (t, "no overlapping dates in range") for t in ticker_candidates
-                ),
-            )
-
-        common_dates = set.intersection(*date_sets)
-        calendar = pd.DatetimeIndex(sorted(common_dates))
-        if len(calendar) == 0:
-            raise ValueError(
-                "Empty calendar after intersecting ticker date sets; widen dates or tickers."
-            )
-
-        kept: List[str] = []
-        dropped: List[str] = []
-        reasons: List[Tuple[str, str]] = []
-
-        for t in ticker_candidates:
-            bad = False
-            reason = ""
-            for d in calendar:
-                key = (t, d)
-                if key not in df.index:
-                    bad = True
-                    reason = f"missing row for date {d!s}"
-                    break
-                row = df.loc[key]
-                if isinstance(row, pd.DataFrame):
-                    bad = True
-                    reason = "duplicate index row"
-                    break
-                vals = row[req].to_numpy(dtype=float)
-                if not np.isfinite(vals).all():
-                    bad = True
-                    reason = "non-finite required column value"
-                    break
-            if bad:
-                dropped.append(t)
-                reasons.append((t, reason))
-            else:
-                kept.append(t)
-
-        if on_bad_ticker == "raise" and dropped:
-            msg = "; ".join(f"{t}: {r}" for t, r in reasons)
-            raise ValueError(f"align_universe: bad tickers with on_bad_ticker='raise': {msg}")
-
-        if len(kept) < 2:
-            raise ValueError(
-                f"Need at least two tickers after alignment; kept={kept}, dropped={dropped}"
-            )
-
-        new_idx = pd.MultiIndex.from_product([kept, calendar], names=["Ticker", "Date"])
-        aligned_df = df.reindex(new_idx)
-        na_block = aligned_df[req].isna().any(axis=1)
-        if bool(na_block.any()):
-            bad_sample = aligned_df.index[na_block].tolist()[:5]
-            raise ValueError(f"align_universe: unexpected NaNs after reindex at {bad_sample!r}")
-
-        self.df = aligned_df.sort_index()
-        self.ticker_list = kept
-        self._aligned_calendar = calendar
-        self._invalidate_context_ohlcv_tensor_cache()
-
-        return PanelAlignReport(
-            calendar=calendar,
-            kept_tickers=tuple(kept),
-            dropped_tickers=tuple(dropped),
-            drop_reasons=tuple(reasons),
+        self.df, report = align_panel(
+            self.df,
+            self.ticker_list,
+            required_columns,
+            t0=t0,
+            t1=t1,
+            reference_ticker=reference_ticker,
+            on_bad_ticker=on_bad_ticker,
         )
+        self.ticker_list = list(report.kept_tickers)
+        self._aligned_calendar = report.calendar
+        self._invalidate_context_ohlcv_tensor_cache()
+        return report
 
     def execution_lag_calendar_date(
         self,
@@ -760,106 +353,14 @@ class finTs:
             )
         return pd.Timestamp(cal[sig_pos])
 
-    def execution_lag_bars(
-        self,
-        execution_date: DateLike,
-        *,
-        lag: int,
-        calendar_mode: Optional[TradingAxisMode] = None,
-    ) -> pd.Timestamp:
-        """Alias of :meth:`execution_lag_calendar_date` (bar-based lag)."""
-        return self.execution_lag_calendar_date(
-            execution_date,
-            lag=lag,
-            calendar_mode=calendar_mode,
-        )
-
     def qa_diagnostics(
         self,
         *,
         as_of: Optional[DateLike] = None,
         max_stale_days: int = 7,
     ) -> PanelQADiagnostics:
-        """
-        Basic panel QA checks for research and pre-trade validation.
-        """
+        """Panel QA checks for research and pre-trade validation (see :func:`~.panel_align.qa_diagnostics`)."""
         self._require_nonempty_df()
-        df = self.df
-        warnings: List[str] = []
-
-        if isinstance(df.index, pd.MultiIndex):
-            duplicate_rows = int(df.index.duplicated().sum())
-            raw_dates = pd.DatetimeIndex(pd.to_datetime(df.index.get_level_values("Date")))
-            uniq_dates = pd.DatetimeIndex(raw_dates.normalize().unique())
-            uniq_tickers = list(df.index.get_level_values("Ticker").unique())
-            expected = len(uniq_tickers) * len(uniq_dates)
-            missing_ticker_dates = max(expected - int(len(df.index)), 0)
-            last_ts = pd.Timestamp(raw_dates.max())
-        else:
-            duplicate_rows = int(df.index.duplicated().sum())
-            raw_single = pd.DatetimeIndex(pd.to_datetime(df.index))
-            missing_ticker_dates = 0
-            last_ts = pd.Timestamp(raw_single.max())
-
-        if as_of is not None:
-            ref = pd.Timestamp(as_of)
-        else:
-            ref = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
-
-        stale_days = max(0, int((ref.normalize() - last_ts.normalize()).days))
-
-        required = [c for c in ("Open", "High", "Low", "Close", "Volume") if c in df.columns]
-        invalid_ohlcv_rows = 0
-        if required:
-            chk = df[required]
-            invalid_ohlcv_rows = int(
-                (
-                    (~np.isfinite(chk.to_numpy(dtype=float))).any(axis=1)
-                    | (chk["Volume"].to_numpy(dtype=float) < 0 if "Volume" in chk.columns else False)
-                    | (
-                        (chk["High"].to_numpy(dtype=float) < chk["Low"].to_numpy(dtype=float))
-                        if "High" in chk.columns and "Low" in chk.columns
-                        else False
-                    )
-                ).sum()
-            )
-
-        if duplicate_rows > 0:
-            warnings.append(f"duplicate_rows={duplicate_rows}")
-        if missing_ticker_dates > 0:
-            warnings.append(f"missing_ticker_dates={missing_ticker_dates}")
-        if (ref - last_ts) > pd.Timedelta(days=max_stale_days):
-            warnings.append(
-                f"stale_days_exceeds_limit ref_minus_last={ref - last_ts} limit_days={max_stale_days}"
-            )
-        if invalid_ohlcv_rows > 0:
-            warnings.append(f"invalid_ohlcv_rows={invalid_ohlcv_rows}")
-
-        eng_cols = _indicators.ENGINEERED_FEATURES
-        max_eng_warnings = 8
-        n_eng = 0
-        for col in eng_cols:
-            if n_eng >= max_eng_warnings:
-                break
-            if col not in df.columns:
-                continue
-            if isinstance(df.index, pd.MultiIndex):
-                for t in df.index.get_level_values(0).unique():
-                    if n_eng >= max_eng_warnings:
-                        break
-                    s = df.xs(t, level=0)[col]
-                    if len(s) > 0 and bool(s.isna().all()):
-                        warnings.append(f"engineered_all_nan ticker={t!r} column={col!r}")
-                        n_eng += 1
-            else:
-                if len(df[col]) > 0 and bool(df[col].isna().all()):
-                    warnings.append(f"engineered_all_nan column={col!r}")
-                    n_eng += 1
-
-        return PanelQADiagnostics(
-            duplicate_rows=duplicate_rows,
-            missing_ticker_dates=missing_ticker_dates,
-            stale_days_from_last_date=stale_days,
-            invalid_ohlcv_rows=invalid_ohlcv_rows,
-            warnings=tuple(warnings),
+        return qa_diagnostics(
+            self.df, as_of=pd.Timestamp(as_of) if as_of is not None else None, max_stale_days=max_stale_days
         )

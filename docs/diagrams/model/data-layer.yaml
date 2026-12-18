@@ -67,7 +67,7 @@ nodes:
     kind: class
     stereotype: dataclass
     title: ContextOhlcvTensorBundle
-    symbol: shunya.data.fints.ContextOhlcvTensorBundle
+    symbol: shunya.data.panel_tensors.ContextOhlcvTensorBundle
     members:
       - "+ calendar / ticker_order"
       - "+ open/high/low/close/volume"
@@ -78,7 +78,7 @@ nodes:
     kind: class
     stereotype: frozen dataclass
     title: PanelAlignReport
-    symbol: shunya.data.fints.PanelAlignReport
+    symbol: shunya.data.panel_align.PanelAlignReport
     members:
       - "+ kept_tickers / dropped_tickers"
       - "+ drop_reasons / as_dict()"
@@ -87,7 +87,7 @@ nodes:
     kind: class
     stereotype: frozen dataclass
     title: PanelQADiagnostics
-    symbol: shunya.data.fints.PanelQADiagnostics
+    symbol: shunya.data.panel_align.PanelQADiagnostics
     members:
       - "+ duplicate_rows / missing_ticker_dates"
       - "+ invalid_ohlcv_rows / warnings"

@@ -24,6 +24,7 @@ MAX_W = 420
 H_GAP = 56
 V_GAP = 40
 MARGIN = 48
+TITLE_BAND = 40  # room for page title in SVG
 GRID = 10
 
 

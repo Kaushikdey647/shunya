@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from styles import GRID, H_GAP, MARGIN, V_GAP, measure
+from styles import GRID, H_GAP, MARGIN, TITLE_BAND, V_GAP, measure
 
 
 @dataclass
@@ -68,8 +68,13 @@ def _sizes(raw: dict[str, Any], page_palette: str) -> dict[str, tuple[int, int, 
     return out
 
 
-def _ranks(node_ids: list[str], edges: list[dict[str, Any]]) -> dict[str, int]:
+def _ranks(
+    node_ids: list[str],
+    edges: list[dict[str, Any]],
+    forced: dict[str, int] | None = None,
+) -> dict[str, int]:
     """Rank so that edge target is left of source (dependency points left)."""
+    forced = forced or {}
     preds: dict[str, set[str]] = defaultdict(set)
     succs: dict[str, set[str]] = defaultdict(set)
     ids = set(node_ids)
@@ -77,7 +82,10 @@ def _ranks(node_ids: list[str], edges: list[dict[str, Any]]) -> dict[str, int]:
         s, t = e["source"], e["target"]
         if s not in ids or t not in ids or s == t:
             continue
-        # source depends on / points at target → target earlier
+        # Dashed deps are decorative (enums to the side); they must not force rank.
+        if e.get("kind") == "dep":
+            continue
+        # source uses/points at target → target earlier (left)
         preds[s].add(t)
         succs[t].add(s)
 
@@ -91,7 +99,6 @@ def _ranks(node_ids: list[str], edges: list[dict[str, Any]]) -> dict[str, int]:
             indeg[m] -= 1
             if indeg[m] == 0:
                 q.append(m)
-    # cycles: append remaining
     for n in node_ids:
         if n not in order:
             order.append(n)
@@ -100,6 +107,21 @@ def _ranks(node_ids: list[str], edges: list[dict[str, Any]]) -> dict[str, int]:
     for n in order:
         if preds[n]:
             rank[n] = max(rank[p] for p in preds[n]) + 1
+    for n, r in forced.items():
+        if n in rank:
+            rank[n] = int(r)
+    # push dependents right of forced parents when needed
+    changed = True
+    while changed:
+        changed = False
+        for n in order:
+            if n in forced:
+                continue
+            if preds[n]:
+                need = max(rank[p] for p in preds[n]) + 1
+                if rank[n] < need:
+                    rank[n] = need
+                    changed = True
     return rank
 
 
@@ -139,7 +161,8 @@ def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
     sizes = _sizes(raw, page_palette)
     node_ids = [n["id"] for n in raw["nodes"]]
     edges = list(raw.get("edges") or [])
-    ranks = _ranks(node_ids, edges)
+    forced = {n["id"]: int(n["rank"]) for n in raw["nodes"] if "rank" in n}
+    ranks = _ranks(node_ids, edges, forced)
     max_r = max(ranks.values()) if ranks else 0
     layers: list[list[str]] = [[] for _ in range(max_r + 1)]
     for nid in node_ids:
@@ -150,8 +173,9 @@ def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
     # place
     placed: dict[str, PlacedNode] = {}
     x = MARGIN
+    y0 = MARGIN + TITLE_BAND
     for li, layer in enumerate(layers):
-        y = MARGIN
+        y = y0
         for nid in layer:
             w, h, meta = sizes[nid]
             placed[nid] = PlacedNode(

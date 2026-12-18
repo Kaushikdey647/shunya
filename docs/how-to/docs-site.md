@@ -38,6 +38,14 @@ Python reference pages are generated from docstrings with `::: module.path` bloc
 ## Diagrams and math
 
 - **Mermaid:** fenced ` ```mermaid ` blocks, rendered by the `mermaid2` plugin from the vendored `docs/javascripts/mermaid.min.js` (v10.4.0), so strict builds don't fetch it. The `pymdownx.superfences` custom fence in `mkdocs.yml` keeps the highlighter from swallowing these blocks.
+- **Architecture UML (draw.io + SVG):** curated models in `docs/diagrams/model/*.yaml`. Generate the multi-page `docs/diagram.drawio` and site SVGs with:
+
+  ```bash
+  uv run python scripts/diagrams/generate.py --check   # symbols resolve
+  uv run python scripts/diagrams/generate.py           # writes drawio + docs/diagrams/*.svg
+  ```
+
+  Prefer system Graphviz `dot` when installed (orthogonal edges); otherwise a pure-Python layered layout is used. Embed the SVGs from [Architecture diagrams](../concepts/architecture-diagrams.md); edit models (not hand-tuned coordinates) when the code changes.
 - **Math:** `\(...\)` and `\[...\]` via Arithmatex; needs `docs/javascripts/mathjax.js` and the MathJax script in `extra_javascript`.
 
 ## Publishing

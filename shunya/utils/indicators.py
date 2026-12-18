@@ -1,4 +1,4 @@
-"""Engineered feature column names added by :meth:`shunya.data.fints.finTs._add_features`."""
+"""Engineered feature column names added by :func:`shunya.data.panel_features.add_full_features`."""
 
 from __future__ import annotations
 

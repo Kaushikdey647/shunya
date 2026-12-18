@@ -4,7 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Architecture diagrams:** curated YAML models under `docs/diagrams/model/`, generator `scripts/diagrams/generate.py` (Graphviz `dot` or pure-Python layout), committed SVGs, multi-page `docs/diagram.drawio`, and the [Architecture diagrams](docs/concepts/architecture-diagrams.md) MkDocs page. `uv run python scripts/diagrams/generate.py --check` validates listed symbols.
+- **Python reference:** [Live runner](docs/reference/python/live.md) mkdocstrings page for `shunya.live`.
+
 ### Changed
+
+- **`finTs` split:** feature engineering, alignment / QA and tensor building move to pure functions in `shunya.data.panel_features`, `shunya.data.panel_align` and `shunya.data.panel_tensors`; `finTs` keeps the same public methods as a facade. `PanelAlignReport`, `PanelQADiagnostics` and `ContextOhlcvTensorBundle` live in those modules (still importable from `shunya.data.fints`). `align_universe` checks each ticker vectorized instead of per-date row lookups. Removed: `finTs.execution_lag_bars` (alias of `execution_lag_calendar_date`) and the private `_add_features_*` / `_ingest_raw_ohlcv` / `_validate_*` methods. `shunya.data.FeatureMode` is re-exported from `shunya.enums`. Fixed: `align_universe` no longer fails with "cannot handle a non-unique multi-index" when a dropped ticker has duplicate rows.
+- **Docs sync:** database migrations documented through `022_*` with `api_ingest_jobs` / `bar_ingest_windows`; ports index no longer mentions deleted CrossSection/NumPy/JAX adapters; fundamentals provider path points at `sec_facts_provider.py`; roadmap marks M1 (`vwap` / `trade_count`) as done; docs-site how-to covers the draw.io/SVG workflow.
+
 
 - **Typed backtest results, breaking:** `FinBTResults.metrics` returns a frozen `BacktestMetrics` dataclass (was a dict); `raw_trade_events` holds `TradeEvent` (with `side: OrderSide`). `to_dict()` keeps its JSON-shaped dicts (`asdict` of both), so API payloads are unchanged. `simulator.simulate` returns a `SimOutput` NamedTuple instead of a string-keyed dict.
 - **Import contracts:** `[tool.importlinter]` in `pyproject.toml` (`import-linter` in the `dev` extra), enforced by `tests/test_import_contracts.py`. `resolve_market_data_provider(mode, tickers)` takes plain values instead of `FinTsRequest`, so `shunya.data` no longer imports `shunya.algorithm` through `shunya.schemas`.

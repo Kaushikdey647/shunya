@@ -8,6 +8,7 @@ nodes:
     kind: interface
     title: Broker
     symbol: shunya.live.broker.Broker
+    rank: 0
     members:
       - "+ clock() / sessions(start, end)"
       - "+ account() / positions() / open_orders()"
@@ -18,6 +19,7 @@ nodes:
     kind: class
     title: AlpacaBroker
     symbol: shunya.live.broker.AlpacaBroker
+    rank: 0
     members:
       - "alpaca-py TradingClient (REST)"
 
@@ -26,6 +28,7 @@ nodes:
     stereotype: frozen dataclass
     title: Session
     symbol: shunya.live.broker.Session
+    rank: 1
     members:
       - "+ day / open / close"
 
@@ -34,6 +37,7 @@ nodes:
     stereotype: frozen dataclass
     title: AccountView
     symbol: shunya.live.broker.AccountView
+    rank: 1
     members:
       - "+ equity / cash / buying_power"
       - "+ trading_blocked / status"
@@ -43,6 +47,7 @@ nodes:
     stereotype: frozen dataclass
     title: OrderView
     symbol: shunya.live.broker.OrderView
+    rank: 1
     members:
       - "+ client_order_id / symbol / side"
       - "+ qty / status / filled_qty"
@@ -52,6 +57,7 @@ nodes:
     stereotype: frozen dataclass
     title: Control
     symbol: shunya.live.store.Control
+    rank: 1
     members:
       - "+ state / level / reason / actor"
       - "+ halted: bool"
@@ -60,6 +66,7 @@ nodes:
     kind: class
     title: PostgresLiveStore
     symbol: shunya.live.store.PostgresLiveStore
+    rank: 2
     members:
       - "+ get/set_control / audit"
       - "+ list_books / list_sleeves"
@@ -71,6 +78,7 @@ nodes:
     stereotype: frozen dataclass
     title: Book
     symbol: shunya.live.store.Book
+    rank: 2
     members:
       - "+ id / name / capital / active"
       - "+ equity / high_water_mark"
@@ -80,6 +88,7 @@ nodes:
     stereotype: frozen dataclass
     title: Sleeve
     symbol: shunya.live.store.Sleeve
+    rank: 3
     members:
       - "+ book_id / version_id / weight"
       - "+ status / ramp_days"
@@ -89,6 +98,7 @@ nodes:
     stereotype: frozen dataclass
     title: StrategyVersion
     symbol: shunya.live.store.StrategyVersion
+    rank: 3
     members:
       - "+ alpha_source / finstrat_config"
       - "+ risk_config"
@@ -98,6 +108,7 @@ nodes:
     stereotype: frozen dataclass
     title: Run
     symbol: shunya.live.store.Run
+    rank: 3
     members:
       - "+ book_id / session_date / signal_date"
       - "+ status / submitted_at"
@@ -107,16 +118,18 @@ nodes:
     stereotype: frozen dataclass
     title: RunnerConfig
     symbol: shunya.live.runner.RunnerConfig
+    rank: 4
     members:
-      - "+ submit_after_close / before_open"
+      - "+ submit_after_close / submit_before_open"
       - "+ reconcile_after_open"
-      - "+ default risk guards"
+      - "+ max_equity_jump / max_single_name_fraction"
 
   - id: SessionPlan
     kind: class
     stereotype: frozen dataclass
     title: SessionPlan
     symbol: shunya.live.runner.SessionPlan
+    rank: 4
     members:
       - "+ signal / submit / reconcile sessions"
 
@@ -125,6 +138,7 @@ nodes:
     stereotype: dataclass
     title: BookPlan
     symbol: shunya.live.runner.BookPlan
+    rank: 4
     members:
       - "+ targets / intents / risk notes"
 
@@ -133,12 +147,14 @@ nodes:
     stereotype: dataclass
     title: OrderIntent
     symbol: shunya.live.runner.OrderIntent
+    rank: 5
     members:
       - "+ symbol / side / qty / client_order_id"
 
   - id: LiveRunner
     kind: component
     title: runner.tick / plan_book
+    rank: 5
     members:
       - "plan_sessions → plan_book"
       - "submit_book (OPG)"
@@ -149,6 +165,7 @@ nodes:
     kind: component
     title: signals (module)
     symbol: shunya.live.signals
+    rank: 5
     members:
       - "load_daily_fin_ts"
       - "build_strategy → FinStrat"

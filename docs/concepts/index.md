@@ -65,10 +65,15 @@ Algorithms run on daily bars. There is no streaming, intraday bar spec or order 
 
 ## Layering
 
-Engines sit behind small ports (`BacktestEngine`, cross-section ops). API routers map domain errors to HTTP codes. See [ADR 001: layering](../reference/adr-001-architecture-layers.md) and [Ports and adapters](../reference/python/ports-adapters.md).
+The backtest path sits behind a small port (`BacktestEngine` → `FinBTBacktestEngine`). API routers map domain errors to HTTP codes. See [ADR 001: layering](../reference/adr-001-architecture-layers.md) and [Ports and adapters](../reference/python/ports-adapters.md).
+
+## Diagrams
+
+UML and component views of the same layers: [Architecture diagrams](architecture-diagrams.md) (SVG on the site; editable [`diagram.drawio`](https://github.com/Kaushikdey647/shunya/blob/main/docs/diagram.drawio)).
 
 ## Where to read next
 
+- [Architecture diagrams](architecture-diagrams.md): curated class and component diagrams.
 - [Data model](data-model.md): what is stored and how it becomes a panel.
 - [Panels and operators](panels-and-operators.md): `finTs`, `AlphaContext`, `ts.*` / `cs.*`.
 - [Alpha design](alpha-design.md) and [Alpha evaluation](alpha-evaluation.md).

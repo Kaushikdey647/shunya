@@ -84,6 +84,7 @@ nav:
       - Quickstart: get-started/quickstart.md
   - Concepts:
       - "Architecture": concepts/index.md
+      - "Architecture diagrams": concepts/architecture-diagrams.md
       - "Data model": concepts/data-model.md
       - "Panels and operators": concepts/panels-and-operators.md
       - "Fundamentals (fun.*)": concepts/fundamentals.md
@@ -112,6 +113,7 @@ nav:
           - "Market data contracts": reference/python/market-data.md
           - "Shared contracts": reference/python/contracts.md
           - "Ports and adapters": reference/python/ports-adapters.md
+          - "Live runner": reference/python/live.md
           - "HTTP app (api.main)": reference/python/http-app.md
           - "HTTP settings and errors": reference/python/http-settings-errors.md
           - "HTTP models": reference/python/http-models.md

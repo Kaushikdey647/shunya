@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from shunya.data.fints import PanelAlignReport, finTs
+from shunya.data.panel_align import align_panel
 from shunya.data.timeframes import default_bar_index_policy
 
 from tests.conftest import make_stub_fints
@@ -104,3 +105,16 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
     )
     with pytest.raises(ValueError, match="missing OHLCV"):
         FinBT(fs, cash=10_000.0).run()
+
+
+def test_align_panel_reports_earliest_defect_per_ticker() -> None:
+    dates = pd.bdate_range("2024-01-01", periods=4)
+    rows = {t: pd.DataFrame({"Close": [1.0, 2.0, 3.0, 4.0]}, index=dates) for t in ("A", "B", "C", "D")}
+    rows["C"].iloc[2, 0] = np.nan
+    rows["D"] = pd.concat([rows["D"], rows["D"].iloc[[1]]]).sort_index()  # duplicate on day 2
+    rows["D"].iloc[3, 0] = np.nan  # later NaN must not win over the earlier duplicate
+    df = pd.concat(rows, names=["Ticker", "Date"])
+    out, rep = align_panel(df, ["A", "B", "C", "D"], ["Close"], t0=dates[0], t1=dates[-1])
+    assert rep.kept_tickers == ("A", "B")
+    assert dict(rep.drop_reasons) == {"C": "non-finite required column value", "D": "duplicate index row"}
+    assert list(out.index.get_level_values("Ticker").unique()) == ["A", "B"]

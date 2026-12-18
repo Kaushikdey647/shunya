@@ -2,7 +2,7 @@
 
 Shunya stores everything in one Postgres database with the [TimescaleDB](https://www.timescale.com/) extension.
 
-- `shunya-timescale migrate` applies `shunya/data/timescale/migrations/001…020_*.sql` in filename order. Every run re-applies every file (statements are idempotent); migration `020_drop_legacy.sql` removes the Yahoo-era tables that earlier files still create.
+- `shunya-timescale migrate` applies `shunya/data/timescale/migrations/001…022_*.sql` in filename order. Every run re-applies every file (statements are idempotent); migration `020_drop_legacy.sql` removes the Yahoo-era tables that earlier files still create; `022_drop_alpha_import_ref.sql` drops the legacy `import_ref` column on `api_alphas`.
 - `shunya-live migrate` applies `shunya/live/migrations/001_live.sql` (the `live_*` tables).
 
 !!! note
@@ -60,6 +60,8 @@ A fact becomes visible on the first session after `filed`; restatements (later `
 | `api_universes` | `id` uuid; `name` unique | `description`. Seeded with an `SP100` row. |
 | `api_universe_members` | (`universe_id`, `symbol_id`) | `added_at`. |
 | `api_runtime_config` | `id` = 1 | `payload` jsonb overlay for runtime tunables (`PATCH /settings/app`). |
+| `api_ingest_jobs` | `id` uuid | Download/ingest queue for the UI (`/downloads`): `status`, `tickers`, date range, `feed`, `phase`, progress counters, timestamps. |
+| `bar_ingest_windows` | (`symbol_id`, `feed`, `start_date`, `end_date`) | Attempted bar fetch windows so delisted / late-listed symbols are not re-requested forever. |
 
 ## Live runner
 

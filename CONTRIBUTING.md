@@ -25,8 +25,8 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - `shunya/data/timescale/`
   - Ingest CLI (`shunya-timescale`), SQL migrations, `TimescaleAlpacaProvider` (stored bars adjusted at read time), SEC reference sync and `sec_facts` fundamentals.
 - `shunya/data/fints.py`
-  - Builds the canonical panel (`Ticker`, `Date`) dataframe.
-  - Adds engineered features and classification columns.
+  - `finTs` facade: downloads bars, builds the canonical (`Ticker`, `Date`) panel, owns the calendar and tensor cache.
+  - Pure helpers: `panel_features.py` (provider checks, features, classifications), `panel_align.py` (`align_universe`, QA), `panel_tensors.py` (dense AlphaContext tensors).
 - `shunya/algorithm/finstrat.py`
   - Alpha pipeline: builds `AlphaContext`, computes raw scores, then optional decay, truncation, neutralization, and scaling.
 - `shunya/algorithm/alpha_context.py`
@@ -138,7 +138,7 @@ Use this sequence to avoid regressions:
 
 ### 1) Add a new feature column to panels
 
-- Add computation in `finTs._add_features`.
+- Add computation in `shunya/data/panel_features.py::add_full_features`.
 - Update `shunya/utils/indicators.py` constants and ordering.
 - Add tests ensuring the column exists and is numeric/usable.
 - Never use future rows (`shift(-n)`); the panel feeds live signals.

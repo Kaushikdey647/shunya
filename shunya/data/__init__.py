@@ -1,5 +1,6 @@
 """Public re-exports for market data providers, FinTS, and Timescale helpers."""
-from .fints import FeatureMode, PanelAlignReport, PanelQADiagnostics, finTs
+from ..enums import FeatureMode
+from .fints import PanelAlignReport, PanelQADiagnostics, finTs
 from .fints_config import FinTsConfig
 from .fundamentals import (
     FUND,

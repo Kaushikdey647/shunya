@@ -1,6 +1,6 @@
 # Fundamentals (`fun.*`)
 
-Statement fundamentals come from SEC XBRL **companyfacts**, stored in `sec_facts` and turned into a point-in-time panel by `SecCompanyfactsFundamentalProvider` (`shunya/data/companyfacts_derive.py`). Alphas read them as `fun.<Name>` (or `ctx.fun.<Name>`, `ctx.feature("<Name>")`).
+Statement fundamentals come from SEC XBRL **companyfacts**, stored in `sec_facts` and turned into a point-in-time panel by `SecCompanyfactsFundamentalProvider` (`shunya/data/timescale/sec_facts_provider.py`; helpers in `companyfacts_derive.py`). Alphas read them as `fun.<Name>` (or `ctx.fun.<Name>`, `ctx.feature("<Name>")`).
 
 Load them with `shunya-timescale ingest-companyfacts` after `sync-reference`; see [Load market and reference data](../how-to/load-market-data.md).
 

@@ -138,7 +138,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Collapse parallel schema twins.** `FinStratConfig` is deleted; the API validates `FinStratParams` directly. `FinBtConfig` nests `costs: CostModel` / `constraints: ConstraintsConfig`.
 
 ### C. Structure & dependency direction
-- [ ] **Split `finTs` (~981 lines, god class).** Pieces: loading/validation (`_validate_provider_output`, `_ingest_raw_ohlcv`), feature engineering (`_add_features_*`), enrichment (`_attach_classifications`, `_attach_fundamentals`), calendar/alignment (`get_trading_calendar`, `align_universe` ~134 lines, `trading_distance`, `execution_lag_*`), tensor cache, QA (`qa_diagnostics` ~90), plotting. Make features/alignment pure functions on frames; keep `finTs` as thin facade.
+- [x] **Split `finTs` (~981 lines, god class).** Done: `finTs` is a ~370-line facade over pure `panel_features` / `panel_align` / `panel_tensors` functions; `align_universe`'s ticker×date loop is vectorized. Original note: Pieces: loading/validation (`_validate_provider_output`, `_ingest_raw_ohlcv`), feature engineering (`_add_features_*`), enrichment (`_attach_classifications`, `_attach_fundamentals`), calendar/alignment (`get_trading_calendar`, `align_universe` ~134 lines, `trading_distance`, `execution_lag_*`), tensor cache, QA (`qa_diagnostics` ~90), plotting. Make features/alignment pure functions on frames; keep `finTs` as thin facade.
 - [x] **Move plotting out of the data model** — `shunya/viz.py`, `viz` extra. (`plot_correlation_heatmap`, `plot_component_returns`; top-level `import matplotlib` / `seaborn` in `fints.py`; also `FinBTResults.plot`) → `shunya/viz/` (lazy import; matplotlib not required for API/cron runner).
 - [x] **Delete intraday support** (CLAUDE.md: daily minimum). `timeframes.py` (428 lines: `BarSpec`, units SECONDS/MINUTES/HOURS, `bar_spec_is_intraday`, session isolation, `__monthly_then_year_resample`), `BarUnitLiteral`, `intraday_session_isolated_lag`, `BarIndexPolicy` branches. Large simplification; do before introducing the new date types so they aren't built around dead cases.
 - [ ] **Shrink other kitchen-sink modules** (same SRP problem as `finTs`):
@@ -176,7 +176,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [ ] **Avoid repeated `pd.Timestamp(...).normalize()` and `DataFrame` copies in hot loops** (`align_universe` ~134 lines with ticker×calendar Python row lookups, `finbt_results._build` ~141 lines, `api/result_tune_filter.py` recomputes metrics — profile; convert once to NumPy at the boundary).
 - [ ] **Cache the `ContextOhlcvTensorBundle`** keyed by an explicit panel version hash rather than invalidation calls scattered across methods (`_invalidate_context_ohlcv_tensor_cache`).
 - [ ] **Batch SQL** in `alpaca_ingest.py` / `reference_sync.py` / `companyfacts_sync.py` (`execute_values`/`COPY`) — check for per-row inserts; keep bulk paths when porting to the ORM ([#23](https://github.com/Kaushikdey647/shunya/issues/23)).
-- [ ] **Deduplicate hot-path helpers.** VWAP fallback copied in `_add_features_ohlcv_only` and `_add_features_full`; neutralization column map / missing-label checks appear in both `FinStrat.weights` and `FinBT`; `execution_lag_bars` is a pure alias of `execution_lag_calendar_date`.
+- [ ] **Deduplicate hot-path helpers.** neutralization column map / missing-label checks appear in both `FinStrat.weights` and `FinBT`.
 
 ### F. Naming, readability & consistency
 - [ ] **Rename class `finTs` → `FinTs`** (PEP8; peers are `FinBT` / `FinStrat` / `FinTsConfig`). Module stays `fints.py`; keep a temporary alias if needed for one release. Align exports in `shunya/__init__.py` / `data/__init__.py`.
@@ -184,7 +184,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [ ] **Align DSL vs kernel names** — kernels `tsdelay` / `tsstddev` vs facade `ctx.ts.delay` / `ctx.ts.std`; pick one vocabulary (or document the mapping once and stop growing both).
 - [ ] **Rename or shrink `portfolio_manager.py`** — two free functions (`allocate_proportional_by_request`, `sum_target_maps`), no manager object; name oversells the role.
 - [ ] **Logger / typing hygiene** — unify `_log` vs `_LOG` vs `logger`; migrate remaining `typing.Dict`/`List` in live/`fints`/ingest to builtin `dict`/`list`; prefer `exc` over mixed `as e` in `live_bridge`.
-- [ ] **Re-export enums from the owning module** — `data/__init__.py` re-exports `FeatureMode` from `fints` though the enum lives in `enums.py`.
+- [x] **Re-export enums from the owning module** — `data/__init__.py` re-exports `FeatureMode` from `fints` though the enum lives in `enums.py`.
 - [ ] **No inline imports on hot paths** (team rule) — `live/signals.py`, fundamentals factory, universe market-cap helpers still import inside functions without a documented circular-dep reason.
 
 ### G. Tooling to keep it clean

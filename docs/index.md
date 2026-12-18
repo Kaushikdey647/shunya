@@ -17,7 +17,7 @@
 |------------|------|
 | Install the library or the full stack | [Install](get-started/install.md) |
 | Get something running in minutes | [Quickstart](get-started/quickstart.md) |
-| Understand how the pieces fit | [Architecture](concepts/index.md) |
+| Understand how the pieces fit | [Architecture](concepts/index.md), [Architecture diagrams](concepts/architecture-diagrams.md) |
 | Understand bars, adjustments, the symbol master, SEC data | [Data model](concepts/data-model.md) |
 | Write and evaluate alphas | [Alpha design](concepts/alpha-design.md), [Alpha evaluation](concepts/alpha-evaluation.md) |
 | Load bars, reference data and fundamentals | [Load market and reference data](how-to/load-market-data.md) |
