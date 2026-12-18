@@ -1,9 +1,32 @@
 from __future__ import annotations
 
 import os
+import sys
+import types
 from collections.abc import Generator
 
 import pytest
+
+
+EXAMPLE_IMPORT_REF = "examples.alphas.sma_ratio_20:alpha"
+
+
+@pytest.fixture
+def example_alpha_module(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Register an in-memory ``examples.alphas.sma_ratio_20`` so ``import_ref`` resolution can be tested.
+
+    The repo no longer ships ``examples/``; ``import_ref`` must still match ``examples.alphas.<module>:alpha``.
+    """
+    pkg = types.ModuleType("examples")
+    pkg.__path__ = []
+    sub = types.ModuleType("examples.alphas")
+    sub.__path__ = []
+    mod = types.ModuleType("examples.alphas.sma_ratio_20")
+    mod.alpha = lambda ctx: ctx.close / ctx.ts.mean(ctx.close, 20)
+    monkeypatch.setitem(sys.modules, "examples", pkg)
+    monkeypatch.setitem(sys.modules, "examples.alphas", sub)
+    monkeypatch.setitem(sys.modules, "examples.alphas.sma_ratio_20", mod)
+    return EXAMPLE_IMPORT_REF
 
 
 def _yield_timescale_container_url() -> Generator[str, None, None]:

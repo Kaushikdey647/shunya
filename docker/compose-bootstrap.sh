@@ -20,8 +20,7 @@ probe_rc=$?
 set -e
 
 if [ "$probe_rc" -eq 0 ]; then
-  echo "Daily bars already present; ensuring example alphas…"
-  uv run python scripts/bootstrap_example_alphas.py
+  echo "Daily bars already present; nothing to ingest."
   exit 0
 fi
 if [ "$probe_rc" -ne 1 ]; then
@@ -34,9 +33,6 @@ uv run shunya-timescale sync-reference
 
 echo "Running sync-index-memberships…"
 uv run shunya-timescale sync-index-memberships
-
-echo "Running bootstrap_example_alphas.py…"
-uv run python scripts/bootstrap_example_alphas.py
 
 # Alpaca daily bars for SP100-scale universe (requires APCA_* keys in env).
 START_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_START:-2016-01-01}"

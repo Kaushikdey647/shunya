@@ -6,7 +6,6 @@ Run Timescale, the FastAPI service and the Vite UI on your machine.
 
 ```bash
 ./scripts/local-dev-all.sh                 # DB + migrate + API + UI
-./scripts/local-dev-all.sh --seed-alphas   # same, then insert the bundled example alphas
 ```
 
 The script checks for Docker, `uv` and Node.js 20+, creates `.env` (adding a default `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/shunya` if none is set), runs `docker compose up -d timescaledb`, `uv sync --extra dev --extra api --extra timescale`, `shunya-timescale migrate`, starts uvicorn on **:8000**, runs `npm ci` if `ui/node_modules` is missing, then `npm run dev`. Ctrl+C on the UI also stops the API.

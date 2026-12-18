@@ -15,7 +15,6 @@ COPY api/ api/
 RUN uv sync --frozen --no-dev --extra api --extra timescale
 
 COPY scripts/ scripts/
-COPY examples/ examples/
 COPY docker/api-entrypoint.sh /api-entrypoint.sh
 COPY docker/compose-bootstrap.sh docker/compose-bootstrap.sh
 COPY docker/compose_bootstrap_probe.py docker/compose_bootstrap_probe.py

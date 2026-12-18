@@ -125,7 +125,7 @@ def test_alphas_crud_and_backtest_job(
             "/alphas",
             json={
                 "name": alpha_name,
-                "import_ref": "examples.alphas.sma_ratio_20:alpha",
+                "source_code": "def alpha(ctx):\n    return ctx.close / ctx.ts.mean(ctx.close, 20)\n",
                 "finstrat_config": {"neutralization": "market"},
             },
         )
@@ -215,7 +215,7 @@ def test_delete_backtest_jobs_single_batch_and_cap(
             "/alphas",
             json={
                 "name": alpha_name,
-                "import_ref": "examples.alphas.sma_ratio_20:alpha",
+                "source_code": "def alpha(ctx):\n    return ctx.close / ctx.ts.mean(ctx.close, 20)\n",
                 "finstrat_config": {"neutralization": "market"},
             },
         )

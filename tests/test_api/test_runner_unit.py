@@ -63,6 +63,7 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_run_backtest_from_payload_propagates_fin_ts_configuration_error(
     monkeypatch: pytest.MonkeyPatch,
+    example_alpha_module: str,
 ) -> None:
     def _boom(_req):
         raise FinTsConfigurationError("no timescale", status_code=503)
@@ -79,4 +80,4 @@ def test_run_backtest_from_payload_propagates_fin_ts_configuration_error(
         "finbt": {"cash": 100000.0},
     }
     with pytest.raises(FinTsConfigurationError, match="no timescale"):
-        run_backtest_from_payload(payload, "examples.alphas.sma_ratio_20:alpha", None, {})
+        run_backtest_from_payload(payload, example_alpha_module, None, {})

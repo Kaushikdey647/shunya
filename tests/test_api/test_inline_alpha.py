@@ -67,6 +67,6 @@ def alpha(ctx):
     assert out.shape == (3, 2)
 
 
-def test_resolve_for_backtest_uses_import_when_no_source() -> None:
-    fn = resolve_alpha_for_backtest("examples.alphas.sma_ratio_20:alpha", None)
+def test_resolve_for_backtest_uses_import_when_no_source(example_alpha_module: str) -> None:
+    fn = resolve_alpha_for_backtest(example_alpha_module, None)
     assert callable(fn)

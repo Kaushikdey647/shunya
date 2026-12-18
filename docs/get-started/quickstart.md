@@ -42,7 +42,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/) and Node.js 20+.
 ```bash
 git clone https://github.com/Kaushikdey647/shunya.git
 cd shunya
-./scripts/local-dev-all.sh            # add --seed-alphas for the bundled example alphas
+./scripts/local-dev-all.sh
 ```
 
 The script creates `.env` from `.env.example`, starts TimescaleDB with Docker Compose, runs `uv sync` and `shunya-timescale migrate`, starts the API on **:8000** and the Vite UI (default **http://localhost:5173**). It does not ingest data; follow [Load market and reference data](../how-to/load-market-data.md) next.
@@ -71,7 +71,7 @@ Services ([`docker-compose.yml`](https://github.com/Kaushikdey647/shunya/blob/ma
 | Service | What it does |
 |---------|--------------|
 | `timescaledb` | Postgres 16 + Timescale on :5432 |
-| `bootstrap` | One-shot: `migrate`; if fewer than `SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS` (default 50) SP100 members have `sip` bars, runs `sync-reference`, `sync-index-memberships`, `scripts/bootstrap_example_alphas.py`, then `ingest-bars --scope tradable --feed sip` from `SHUNYA_COMPOSE_BOOTSTRAP_START` (default 2016-01-01). `SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0` = migrate only |
+| `bootstrap` | One-shot: `migrate`; if fewer than `SHUNYA_COMPOSE_BOOTSTRAP_MIN_SP100_BARS` (default 50) SP100 members have `sip` bars, runs `sync-reference`, `sync-index-memberships`, then `ingest-bars --scope tradable --feed sip` from `SHUNYA_COMPOSE_BOOTSTRAP_START` (default 2016-01-01). `SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0` = migrate only |
 | `api` | uvicorn on :8000; runs `migrate` first when `RUN_MIGRATIONS=1` (default) |
 | `ui` | nginx + static build on **http://localhost:8080**, proxying `/api` to the API |
 
