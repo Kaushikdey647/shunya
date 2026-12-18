@@ -34,3 +34,4 @@ These rules are binding for all work in this repo. They override older docs/TODO
 - Commit per issue on a feature branch and reference the issue (`Fixes #N`). Don't push or open PRs without asking.
 - Tests: `uv run pytest -q --ignore=tests/test_timescale_integration.py`. Tests that need Postgres fail locally without a DB; that is expected.
 - Delete dead code; don't leave compatibility shims for removed providers. Update docs in the same change as the code.
+- When you come across poor code design, whether it was already there or you introduced it yourself, and you don't fix it in the current change, add an entry to `TODO.md`. Put it under the matching "Code quality & refactor backlog" section, or extend an existing entry if one already covers it. Give the file or symbol, what is wrong, and the suggested fix.

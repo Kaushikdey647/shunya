@@ -35,8 +35,10 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
   - Daily backtest: whole-panel `FinStrat.weights()` fed to the jitted simulator in `shunya/algorithm/simulator.py`.
 - `shunya/algorithm/portfolio_manager.py`
   - Live sleeve netting helpers (`sum_target_maps`, `allocate_proportional_by_request`).
-- `shunya/algorithm/execution.py`
-  - Broker-side guardrails, order submission, bounded status observation, and order cancellation hook.
+- `shunya/algorithm/backtest_config.py`
+  - Frozen `CostModel` and `ConstraintsConfig` shared by `FinBT`, the simulator and the API request model.
+- `shunya/algorithm/risk_engine.py`
+  - `PortfolioRiskEngine.vet`: live pre-trade checks (gross, single-name, buying power).
 - `shunya/algorithm/targets.py`
   - Shared target/delta/cap helpers used in backtest and live-style paths (gross/net caps, turnover budgets, ADV caps).
 - `shunya/live/`
@@ -49,18 +51,59 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - Keep logic shared between backtest and trading where possible (`targets.py`).
 - Validate inputs at module boundaries and fail fast with clear errors.
 - Preserve deterministic behavior (explicit fallbacks for missing classifications).
-- Keep production-side operations observable (warnings and execution reports).
+- Keep production-side operations observable (warnings and structured reports).
 - Prefer pure functions for transforms and stateful classes only for orchestration.
-- Preserve backtest/live parity by keeping risk controls in shared helper modules.
+- Preserve backtest/live parity by keeping risk controls in shared helper modules. A constraint implemented twice (dict helper in `targets.py` and JAX kernel in `simulator.py`) needs a parity test.
 
-## Coding style and patterns
+## Coding standards
 
-- Python 3.12+, type hints on public functions/classes.
-- Keep functions small and single-purpose.
-- Use dataclasses for structured outputs (`ExecutionReport`, `OrderAttempt` style).
-- Use explicit names for finance concepts (`targets_usd`, `deltas_usd`, `gross_cap`).
-- Avoid hidden global state.
-- Keep docs and tests updated in the same change.
+These are enforced in review. Existing code that breaks them is tracked in `TODO.md` ("Code quality & refactor backlog"); don't add new violations, and when you find one you won't fix in your change, add or extend a `TODO.md` entry.
+
+### Types and values
+
+- Python 3.12+, type hints on every public function, method and class. Use builtin generics (`dict`, `list`, `X | None`), not `typing.Dict` / `List` / `Optional`.
+- **Closed vocabularies are `StrEnum`s in `shunya/enums.py`.** No `Literal[...]` or bare `str` for modes, statuses or sides, and no redefinitions in `api/schemas` or `fints_models.py`: import the core enum. Parse with `Enum(x)` at the boundary instead of `if x not in (...)` checks. Values owned by Alpaca (order status, time in force) stay as stored strings.
+- **Dates go through `shunya/time/types.py`.** Public APIs accept `DateLike` and convert once with `to_session_date`; internals take `pd.Timestamp` or a `DateRange` (validates `start <= end`). Don't scatter `pd.Timestamp(x).normalize()`.
+- **No `Dict[str, Any]` across module boundaries.** Use a frozen dataclass, `TypedDict` or `NamedTuple` for rows, results and reports; return Pydantic models from HTTP routes. `Any` needs a reason.
+- Name units in identifiers: `_usd`, `_frac` (0.0002 = 2 bps), `_bars`. Constraint fields that apply to any group column are `group_*`, not `sector_*`.
+
+### Configuration and parameters
+
+- **More than ~6 parameters means a config object.** Use a frozen dataclass or frozen Pydantic model with range checks in `__post_init__` / validators (`CostModel`, `ConstraintsConfig`, `FinTsConfig`, `FinStratParams`). Pass the object through; don't re-list its fields as kwargs further down.
+- **Validate once.** Pydantic at trust boundaries (HTTP, env, files); plain frozen dataclasses inside. Constructors take already-validated config objects instead of re-validating a parallel schema.
+- **Read environment variables once** in a settings object (see `shunya/integration/alpaca_settings.py`) and inject it. No `os.environ` lookups inside providers, helpers or hot paths.
+- No module-level mutable caches. Use `functools.lru_cache` or an explicit cache object with invalidation, and check thread safety for API workers.
+
+### Structure and dependencies
+
+- **Dependency direction:** `api → shunya`, never the reverse. `shunya/live/` depends on `shunya/algorithm` and `shunya/ports`, not on `shunya/data/timescale`. Concrete providers are injected through `Protocol`s in `shunya/ports/`, not constructed as fallbacks inside library classes.
+- **One responsibility per module.** Aim for under ~500 lines per module and ~60 lines per function; split load / compute / present instead of growing a god class. In `api/`, keep SQL (repositories), computation (services) and response shaping (schemas) separate, and inject a connection or session instead of passing raw DSNs.
+- **No reaching into private attributes** of another object (`obj._calendar`); add a public accessor.
+- **No plotting in data or result models.** Plotting lives in a viz module that imports matplotlib lazily; the API and cron runner must not need it.
+- **Keep imports at the top of the module.** An inline import needs a documented circular-dependency reason.
+- **Delete dead code** instead of keeping unused ports, adapters, compatibility aliases or shims for removed providers. Scheduling is daily at minimum: no intraday bar specs, streaming or OMS/EMS layers.
+- **Lookahead-sensitive features** (anything using `shift(-n)`, e.g. `Future_1d_Ret`) are opt-in and never reach live or default research feature sets.
+
+### Errors and logging
+
+- **No `except Exception` or bare `except: pass`** in new code. Catch the specific exceptions; if swallowing is intended, log it with `logger.exception` and say why. Domain errors derive from `shunya/errors.py`.
+- One logger per module: `logger = logging.getLogger(__name__)`. Bind exceptions as `exc`. Never log secrets or tokens.
+
+### Naming
+
+- Classes are `CapWords` (`FinBT`, `FinStrat`, `FinTsConfig`); functions and modules are `snake_case`. Names describe the role: a module of two free functions is not a `*_manager`.
+- One vocabulary per concept: don't add a second name for an existing kernel or operator (for example `tsstddev` vs `ctx.ts.std`) without documenting the mapping.
+- Use explicit finance names (`targets_usd`, `deltas_usd`, `gross_cap`).
+
+### JAX
+
+- Jitted functions take pytrees (`NamedTuple`) for carries and parameters, not long argument lists. Static arguments must be hashable (`str` enums, ints, tuples) and their recompile keys documented.
+- Convert pandas to NumPy once at the boundary; no per-row Python lookups or repeated `DataFrame` copies in hot loops.
+
+### Docs and tests
+
+- Update docs and tests in the same change (see [PR checklist](#pr-checklist)).
+- Non-trivial logic leaves a runnable check behind. Pin behavior with a golden or property test before refactoring a module structurally.
 
 ## Adding a new feature
 
@@ -76,7 +119,7 @@ Use this sequence to avoid regressions:
    - Surface decisions/warnings in reports.
 4. Add tests
    - Unit tests for helper functions.
-   - Behavioral tests for `FinBT` and execution adapters as appropriate.
+   - Behavioral tests for `FinBT` and the live runner as appropriate.
 5. Update docs
    - Update the relevant page under `docs/` (and `mkdocs.yml` nav) in the same change.
 
@@ -108,13 +151,13 @@ Use this sequence to avoid regressions:
 
 ### 3) Add broker/execution safeguards
 
-- Put broker-facing behavior in `execution.py`.
-- Keep application orchestration (scheduling, reconciliation policy) in your own service code; use `ExecutionReport`-shaped summaries when helpful.
+- Put broker-facing behavior in `shunya/live/` (Alpaca REST only); pre-trade limits go in `PortfolioRiskEngine`.
+- Keep order ids deterministic so a re-run tick cannot double-submit.
 
 ### 4) Add risk constraints
 
 - Implement reusable math in `targets.py`.
-- Wire constraint knobs into `FinBT` (`simulator.Constraints`) and/or the live runner's `PortfolioRiskEngine`.
+- Add the knob to `ConstraintsConfig` (with a range check) and wire it into the simulator kernel, and/or into `RiskVetConfig` for the live runner's `PortfolioRiskEngine`.
 - Prefer deterministic `rescale` defaults; support `raise` for strict workflows.
 
 ### 5) Add decision/session rules
@@ -166,8 +209,7 @@ When changing critical paths, add tests in relevant files:
 - Backtest behavior: `tests/test_finbt.py`
 - Target/risk helpers: `tests/test_targets.py`, `tests/test_constraints.py`
 - Portfolio: `tests/test_portfolio_manager.py`
-- Trading/execution: `tests/test_execution_adapter.py`
-- End-to-end adapter flow: `tests/test_integration_rebalance.py`
+- Live risk checks: `tests/test_risk_engine.py`
 - Timescale ingest / providers / SEC: `tests/test_timescale/`
 - Live runner: `tests/test_live/`
 
@@ -177,6 +219,8 @@ When changing critical paths, add tests in relevant files:
 - [ ] Shared logic reused across `FinBT` and the live runner where applicable.
 - [ ] Warnings/reporting updated for new risk/execution behavior.
 - [ ] Reconciliation behavior tested for residual and remediation paths when you change execution code.
+- [ ] Follows [Coding standards](#coding-standards): no new `except Exception`, `Dict[str, Any]` boundary, `Literal` vocabulary, long parameter list, inline import or reverse dependency.
+- [ ] Poor design you found but didn't fix has a `TODO.md` entry.
 - [ ] Tests added/updated and passing.
 - [ ] User-facing **`docs/`** updates and **`mkdocs.yml` → `nav`** when navigation or behavior changes; **`uv run mkdocs build --strict`** passes.
 
