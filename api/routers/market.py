@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from api.schemas.models import (
+from api.schemas import (
     MarketHeadlinesResponse,
     MarketMoversResponse,
     MarketSnapshotRequest,

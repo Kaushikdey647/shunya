@@ -9,7 +9,7 @@ import psycopg
 
 from alpaca.common.exceptions import APIError
 
-from api.schemas.models import HealthComponentModel, HealthResponseModel
+from api.schemas import HealthComponentModel, HealthResponseModel
 from api.settings import get_settings
 from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
 

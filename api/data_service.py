@@ -6,7 +6,7 @@ import pandas as pd
 
 from api.fin_ts_factory import build_fin_ts
 from api.risk_metrics import per_bar_return_stats_with_ppy
-from api.schemas.models import DataSummaryRequest, DataSummaryResponse, TickerNanRow, TickerRiskRow
+from api.schemas import DataSummaryRequest, DataSummaryResponse, TickerNanRow, TickerRiskRow
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 
 

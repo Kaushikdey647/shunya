@@ -1,4 +1,4 @@
-"""Normalize :class:`~api.schemas.models.BacktestCreate` for index-universe backtests."""
+"""Normalize :class:`~api.schemas.BacktestCreate` for index-universe backtests."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from api.index_universe import (
     tickers_with_ohlcv_in_window,
     validate_ohlcv_window,
 )
-from api.schemas.models import BacktestCreate
+from api.schemas import BacktestCreate
 from shunya.errors import ErrorCode, ShunyaError
 
 _LOG = logging.getLogger(__name__)

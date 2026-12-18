@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter, HTTPException, status
 
 from api.index_universe import list_indices_for_api
-from api.schemas.models import EquityIndexOut
+from api.schemas import EquityIndexOut
 
 _log = logging.getLogger(__name__)
 

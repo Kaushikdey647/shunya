@@ -6,7 +6,7 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from api.schemas.models import HealthComponentModel
+from api.schemas import HealthComponentModel
 
 
 async def _worker_no_db(stop: asyncio.Event) -> None:

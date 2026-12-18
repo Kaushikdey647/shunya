@@ -6,7 +6,7 @@ import logging
 
 from api.index_universe import tickers_with_ohlcv_in_window, validate_ohlcv_window
 from api.repositories import universes as universes_repo
-from api.schemas.models import BacktestCreate
+from api.schemas import BacktestCreate
 from shunya.errors import ErrorCode, ShunyaError
 
 _LOG = logging.getLogger(__name__)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from api.runner import _backtest_fin_ts_auto_fundamentals
-from api.schemas.models import BacktestCreate, FinTsRequest
+from api.schemas import BacktestCreate, FinTsRequest
 
 
 def _minimal_body(*, attach_fundamentals: bool = False) -> BacktestCreate:

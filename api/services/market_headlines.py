@@ -8,7 +8,7 @@ from typing import Any
 
 from alpaca.data.requests import NewsRequest
 
-from api.schemas.models import MarketHeadlineItem
+from api.schemas import MarketHeadlineItem
 from api.services.market_exceptions import MarketProviderError
 from shunya.integration.alpaca_settings import build_news_client, try_load_alpaca_settings_from_env
 

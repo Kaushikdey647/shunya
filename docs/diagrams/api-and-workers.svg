@@ -24,7 +24,7 @@
 <path d="M 350.0,351.0 L 323.0,351.0 L 323.0,428.0 L 296.0,428.0" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#m-open)"/>
 <path d="M 350.0,591.0 L 272.5,591.0 L 272.5,518.0 L 195.0,518.0" fill="none" stroke="#555" stroke-width="1.25" stroke-dasharray="6 4" marker-end="url(#m-open)"/>
 <rect x="50" y="180" width="224" height="82" rx="6" ry="6" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/>
-<text x="162.0" y="202" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">schemas/models.py</text>
+<text x="162.0" y="202" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#111">api/schemas/</text>
 <text x="162.0" y="218" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">Pydantic request/response</text>
 <text x="162.0" y="234" text-anchor="middle" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#111">reuses shunya.schemas / enums</text>
 <rect x="50" y="300" width="152" height="56" rx="4" ry="4" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/>

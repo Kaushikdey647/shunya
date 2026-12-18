@@ -10,7 +10,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.schemas.models import (
+from api.schemas import (
     UniverseBreakdownSlice,
     UniverseCreate,
     UniverseMemberOut,

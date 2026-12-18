@@ -12,7 +12,7 @@ from datetime import date
 from api.coverage import require_coverage
 from api.data_service import compute_data_summary
 from api.db_dashboard import compute_data_dashboard
-from api.schemas.models import (
+from api.schemas import (
     DashboardBucketParamLiteral,
     DataDashboardResponse,
     DataSummaryRequest,

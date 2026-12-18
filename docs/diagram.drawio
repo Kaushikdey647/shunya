@@ -637,7 +637,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="schemas" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;align=center;verticalAlign=middle;fontSize=12;" value="&lt;b&gt;schemas/models.py&lt;/b&gt;&lt;br&gt;Pydantic request/response&lt;br&gt;reuses shunya.schemas / enums" vertex="1">
+        <mxCell id="schemas" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;align=center;verticalAlign=middle;fontSize=12;" value="&lt;b&gt;api/schemas/&lt;/b&gt;&lt;br&gt;Pydantic request/response&lt;br&gt;reuses shunya.schemas / enums" vertex="1">
           <mxGeometry height="82" width="224" x="50" y="180" as="geometry" />
         </mxCell>
         <mxCell id="port" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;fillColor=#f5f5f5;strokeColor=#666666;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fontSize=12;" value="«interface»&lt;br&gt;&lt;b&gt;BacktestEngine&lt;/b&gt;" vertex="1">

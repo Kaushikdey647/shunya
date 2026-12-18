@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from api.schemas.models import BacktestCreate, DataSummaryRequest, FinTsRequest
+from api.schemas import BacktestCreate, DataSummaryRequest, FinTsRequest
 
 
 def test_backtest_create_requires_tickers_without_index() -> None:

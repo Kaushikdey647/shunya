@@ -10,7 +10,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.schemas.models import BacktestCreate, BacktestJobOut
+from api.schemas import BacktestCreate, BacktestJobOut
 from shunya.enums import JobStatus
 
 _DELETE_BATCH_MAX = 200

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from api.schemas.models import MarketHeadlineItem, MarketMoverRow, MarketSnapshotRow
+from api.schemas import MarketHeadlineItem, MarketMoverRow, MarketSnapshotRow
 
 
 @runtime_checkable

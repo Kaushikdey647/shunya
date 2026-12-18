@@ -6,7 +6,7 @@ import pandas as pd
 
 from api.coverage import require_coverage
 from api.db import resolve_database_url
-from api.schemas.models import (
+from api.schemas import (
     InstrumentOhlcvResponse,
     OhlcvBar,
     OhlcvProvenance,

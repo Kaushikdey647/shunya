@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from api.schemas.models import IngestJobOut
+from api.schemas import IngestJobOut
 
 _GAPS = {"AAPL": [(date(2024, 1, 2), date(2024, 1, 31))]}
 

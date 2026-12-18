@@ -11,7 +11,7 @@ from api.backtest_windows import (
     normalize_backtest_create,
 )
 from api.result_tune_filter import apply_tune_only_to_finbt_results
-from api.schemas.models import BacktestCreate, FinTsRequest
+from api.schemas import BacktestCreate, FinTsRequest
 
 
 def test_normalize_backtest_create_overwrites_window() -> None:

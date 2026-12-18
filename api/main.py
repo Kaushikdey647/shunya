@@ -33,7 +33,7 @@ from api.routers import (
     market,
     universes,
 )
-from api.schemas.models import HealthResponseModel
+from api.schemas import HealthResponseModel
 
 _log = logging.getLogger(__name__)
 

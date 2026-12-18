@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from api.schemas.models import InstrumentSearchQuote, InstrumentSearchResponse
+from api.schemas import InstrumentSearchQuote, InstrumentSearchResponse
 from api.services.market_symbols import SYMBOL_RE
 
 _log = logging.getLogger(__name__)

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from api.schemas.models import (
+from api.schemas import (
     MarketHeadlineItem,
     MarketMoverRow,
     MarketSnapshotRow,

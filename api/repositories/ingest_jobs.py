@@ -9,7 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.schemas.models import IngestJobOut
+from api.schemas import IngestJobOut
 from shunya.enums import Feed
 
 _COLUMNS = """

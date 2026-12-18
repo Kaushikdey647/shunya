@@ -15,7 +15,7 @@ from shunya.ports.backtest_engine import BacktestEngine
 
 from api.fin_ts_factory import build_fin_ts
 from api.result_tune_filter import apply_tune_only_to_finbt_results
-from api.schemas.models import BacktestCreate, FinTsRequest
+from api.schemas import BacktestCreate, FinTsRequest
 from api.serializer import (
     equity_curve_to_records,
     result_summary_from_metrics,

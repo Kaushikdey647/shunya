@@ -8,7 +8,7 @@ from typing import Any, Literal
 from alpaca.data.enums import MostActivesBy
 from alpaca.data.requests import MarketMoversRequest, MostActivesRequest
 
-from api.schemas.models import MarketMoverRow
+from api.schemas import MarketMoverRow
 from api.services.market_exceptions import MarketProviderError
 from shunya.integration.alpaca_settings import (
     build_screener_client,

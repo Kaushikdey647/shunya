@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from api.schemas.models import AlphaCreate, BacktestCreate
+from api.schemas import AlphaCreate, BacktestCreate
 from shunya.algorithm.finstrat import FinStratParams
 from shunya.enums import Neutralization
 from shunya.schemas import finstrat_params, finstrat_params_json

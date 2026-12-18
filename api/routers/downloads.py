@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query, status
 
 from api.coverage import coverage_gaps
 from api.repositories import ingest_jobs as repo
-from api.schemas.models import CoverageOut, DownloadCreate, IngestJobOut
+from api.schemas import CoverageOut, DownloadCreate, IngestJobOut
 from shunya.data.market_data.settings import market_data_settings
 from shunya.errors import ErrorCode, ShunyaError
 

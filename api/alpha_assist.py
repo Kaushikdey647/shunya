@@ -7,7 +7,7 @@ Environment (see ``api.settings`` / ``get_settings``):
   and ``suggested_body`` null.
 - ``SHUNYA_API_OLLAMA_MODEL`` / ``SHUNYA_API_OLLAMA_TIMEOUT_SECONDS``: defaults for chat completions; effective values may come from the ``api_runtime_config`` overlay (``PATCH /settings/app``) when set.
 
-HTTP response shapes (Pydantic in ``api.schemas.models``):
+HTTP response shapes (Pydantic in ``api.schemas``):
 - ``POST /alphas/assist-body`` → ``AlphaAssistBodyResponse``: ``issues`` (``id``, ``severity``,
   ``message``, ``anchor``, ``corrected_body`` optional), ``markers`` (Monaco-compatible, derived).
 - ``POST /alphas/assist-backtest-review`` → ``AlphaAssistBacktestReviewResponse``:

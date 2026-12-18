@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from api.repositories import universes as universes_repo
-from api.schemas.models import (
+from api.schemas import (
     UniverseConcentrationOut,
     UniversePcaLoadingsScatterPoint,
     UniversePcaScorePoint,

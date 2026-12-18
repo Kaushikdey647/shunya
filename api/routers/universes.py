@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, status
 
 from api.repositories import universes as universes_repo
 from api.routers.instruments import ALLOWED_PERIODS
-from api.schemas.models import (
+from api.schemas import (
     UniverseCreate,
     UniverseMembersAddRequest,
     UniverseMembersMutationOut,

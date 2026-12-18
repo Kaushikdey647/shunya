@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
-from api.schemas.models import (
+from api.schemas import (
     InstrumentOhlcvResponse,
     InstrumentSearchResponse,
     InstrumentTickerNewsResponse,

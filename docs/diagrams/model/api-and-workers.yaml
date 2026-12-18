@@ -28,7 +28,7 @@ nodes:
 
   - id: schemas
     kind: component
-    title: schemas/models.py
+    title: api/schemas/
     members:
       - "Pydantic request/response"
       - "reuses shunya.schemas / enums"

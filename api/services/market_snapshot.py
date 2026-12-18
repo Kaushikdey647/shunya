@@ -10,7 +10,7 @@ import pandas as pd
 from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame
 
-from api.schemas.models import MarketSnapshotRow, OhlcvProvenance
+from api.schemas import MarketSnapshotRow, OhlcvProvenance
 from api.services.market_exceptions import MarketProviderError
 from shunya.data.market_data.settings import market_data_settings
 from shunya.integration.alpaca_settings import (

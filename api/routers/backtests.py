@@ -16,7 +16,7 @@ from api.universe_resolve import resolve_universe_backtest_if_needed
 from api.repositories import alphas as alphas_repo
 from api.repositories import backtests as jobs_repo
 from api.repositories import universes as universes_repo
-from api.schemas.models import (
+from api.schemas import (
     BacktestCreate,
     BacktestJobOut,
     BacktestJobsDeleteBatchOut,

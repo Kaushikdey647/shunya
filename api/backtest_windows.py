@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from api.schemas.models import BacktestCreate
+from api.schemas import BacktestCreate
 
 # OHLCV and FinTs use [start, end) semantics (end exclusive).
 BACKTEST_SIM_START = "2020-01-01"

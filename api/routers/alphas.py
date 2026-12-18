@@ -10,7 +10,7 @@ from api.alpha_assist import run_alpha_assist, run_alpha_backtest_review
 from api.alpha_lint import run_pyright_on_wrapped
 from api.repositories import alphas as repo
 from api.repositories import universes as universes_repo
-from api.schemas.models import (
+from api.schemas import (
     AlphaAssistBacktestReviewRequest,
     AlphaAssistBacktestReviewResponse,
     AlphaAssistBodyRequest,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from api.data_service import compute_data_summary
-from api.schemas.models import DataSummaryRequest
+from api.schemas import DataSummaryRequest
 from tests.conftest import make_stub_fints
 
 

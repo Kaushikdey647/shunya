@@ -9,7 +9,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from api.schemas.models import AlphaCreate, AlphaOut, AlphaPatch
+from api.schemas import AlphaCreate, AlphaOut, AlphaPatch
 from shunya.schemas import finstrat_params_json
 
 

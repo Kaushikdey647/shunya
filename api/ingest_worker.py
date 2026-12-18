@@ -9,7 +9,7 @@ import psycopg
 
 from api.db import resolve_database_url
 from api.repositories import ingest_jobs as repo
-from api.schemas.models import IngestJobOut
+from api.schemas import IngestJobOut
 from api.tunable_config import get_effective_tunables
 from shunya.data.timescale import alpaca_ingest as ai
 
