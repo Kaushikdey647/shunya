@@ -7,35 +7,22 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator
 
 from ..algorithm.backtest_config import ConstraintsConfig, CostModel
+from ..data.fints_config import FinTsConfig
 from ..enums import (
     BreachMode,
     DecayMode,
-    FeatureMode,
     MarketDataMode,
     NanPolicy,
     Neutralization,
     TemporalMode,
-    TradingAxisMode,
 )
 
 
 
-class FinTsRequest(BaseModel):
-    """Validated FinTS job payload shared by API and library callers."""
+class FinTsRequest(FinTsConfig):
+    """FinTS job payload: :class:`FinTsConfig` plus the API's provider choice and schema version."""
     schema_version: int = Field(default=1, ge=1, description="Bump when persisted FinTs job JSON shape changes.")
-    start_date: str
-    end_date: str
-    ticker_list: list[str] = Field(default_factory=list)
     market_data_provider: MarketDataMode = MarketDataMode.AUTO
-    attach_fundamentals: bool = False
-    attach_fundamentals_annual: bool = False
-    feature_mode: FeatureMode = FeatureMode.FULL
-    require_history_bars: Optional[int] = Field(default=None, ge=1)
-    trading_axis_mode: TradingAxisMode = TradingAxisMode.OBSERVED
-    strict_trading_grid: bool = False
-    strict_provider_universe: bool = True
-    strict_ohlcv: bool = True
-    strict_empty: bool = True
 
 
 class FinStratConfig(BaseModel):

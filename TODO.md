@@ -112,7 +112,7 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 - [x] **`ConstraintsConfig` frozen dataclass** (sector gross cap, group net cap, turnover budget, ADV participation, breach mode) with `__post_init__` range checks. Shared by `FinBT.__init__`, the simulator and the API request model (`FinBtConfig.constraints()`).
   - Not done on purpose: `risk_engine.RiskVetConfig` stays separate; its live limits (gross, single-name, vol, buying power) are a different set from the backtest caps.
 - [x] **`CostModel(commission, slippage_frac)`** — also the natural home for the Alpaca cost parity item above.
-- [ ] **`finTs.__init__` (21 params)** → `FinTsConfig` (pydantic model already half-exists in `schemas/fints_models.py`; make it the constructor input rather than a parallel API-only copy).
+- [x] **`finTs.__init__` (17 params)** → `finTs(config: FinTsConfig, market_data, ...)`; `FinTsRequest` subclasses `FinTsConfig`.
 - [ ] **`risk_engine.vet` (236 lines, 14 params)** → pipeline of small check objects (`Check.apply(ctx) -> Violation | None`), `VetRequest`/`VetResult` dataclasses. `orders.build`/`build_many` (14 params) → request dataclass.
 - [ ] **`simulator._scan` (18 params)** → pytree/NamedTuple carry + params (also cleaner for JAX jit static args).
 

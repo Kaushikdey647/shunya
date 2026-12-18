@@ -2,7 +2,7 @@
 
 ## `finTs`: the panel
 
-`finTs(start, end, tickers, market_data=..., ...)` loads daily bars from a `MarketDataProvider` and builds one panel with a `(Ticker, Date)` MultiIndex. There is no implicit data source: pass `TimescaleAlpacaProvider()` for stored bars or `AlpacaHistoricalMarketDataProvider()` for a live fetch.
+`finTs(config, market_data, ...)` loads daily bars from a `MarketDataProvider`. `config` is a `FinTsConfig` (dates, tickers, strict flags, `feature_mode`, fundamentals); the HTTP `fin_ts` payload is the same model plus `market_data_provider`. It builds one panel with a `(Ticker, Date)` MultiIndex. There is no implicit data source: pass `TimescaleAlpacaProvider()` for stored bars or `AlpacaHistoricalMarketDataProvider()` for a live fetch.
 
 Columns, in order:
 

@@ -1,5 +1,6 @@
 """Public re-exports for market data providers, FinTS, and Timescale helpers."""
 from .fints import FeatureMode, PanelAlignReport, PanelQADiagnostics, finTs
+from .fints_config import FinTsConfig
 from .fundamentals import (
     FUND,
     FUNDAMENTAL_FIELDS,
@@ -28,6 +29,7 @@ __all__ = [
     "AlpacaHistoricalMarketDataProvider",
     "BarIndexPolicy",
     "FeatureMode",
+    "FinTsConfig",
     "FUND",
     "FUNDAMENTAL_FIELDS",
     "FundamentalDataProvider",

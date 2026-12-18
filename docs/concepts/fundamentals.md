@@ -45,7 +45,7 @@ def alpha(ctx):
 ## How fundamentals get attached
 
 - **API backtests:** if the alpha source mentions `fun.` and the request did not ask for fundamentals, the runner turns on `attach_fundamentals` automatically.
-- **Library:** `finTs(..., attach_fundamentals=True, fundamental_data=SecCompanyfactsFundamentalProvider())`. `attach_fundamentals_annual=True` adds `<Name>_Annual` columns.
+- **Library:** `finTs(FinTsConfig(..., attach_fundamentals=True), market_data, fundamental_data=SecCompanyfactsFundamentalProvider())`. `attach_fundamentals_annual=True` adds `<Name>_Annual` columns; `fundamental_fields` picks the fields (default set when unset).
 - **Live runner:** attaches `fun.*` when `DATABASE_URL` is set on the cron service.
 
 ## Using them well

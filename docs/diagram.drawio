@@ -431,13 +431,13 @@
         <mxCell id="finTs" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=26;fillColor=none;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="finTs" vertex="1">
           <mxGeometry height="520" width="480" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r0" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ start_date: Union[str, pd.Timestamp]" vertex="1">
+        <mxCell id="finTs-r0" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ config: FinTsConfig" vertex="1">
           <mxGeometry height="26" width="480" y="26" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r1" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ end_date: Union[str, pd.Timestamp]" vertex="1">
+        <mxCell id="finTs-r1" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.start_date / end_date: str (ISO)" vertex="1">
           <mxGeometry height="26" width="480" y="52" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r2" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ ticker_list: List[str]" vertex="1">
+        <mxCell id="finTs-r2" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.ticker_list: List[str]" vertex="1">
           <mxGeometry height="26" width="480" y="78" as="geometry" />
         </mxCell>
         <mxCell id="finTs-r3" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ market_data: MarketDataProvider" vertex="1">
@@ -449,7 +449,7 @@
         <mxCell id="finTs-r5" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ classifications: Optional[Mapping[str, Mapping[str, str]]]" vertex="1">
           <mxGeometry height="26" width="480" y="156" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r6" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ strict_trading_grid: bool" vertex="1">
+        <mxCell id="finTs-r6" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.strict_trading_grid: bool" vertex="1">
           <mxGeometry height="26" width="480" y="182" as="geometry" />
         </mxCell>
         <mxCell id="finTs-r7" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ bar_index_policy: BarIndexPolicy" vertex="1">
@@ -458,13 +458,13 @@
         <mxCell id="finTs-r8" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ df: pd.DataFrame  (index: Ticker, Date)" vertex="1">
           <mxGeometry height="26" width="480" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r9" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ feature_mode: full | ohlcv_only" vertex="1">
+        <mxCell id="finTs-r9" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.feature_mode: full | ohlcv_only" vertex="1">
           <mxGeometry height="26" width="480" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r10" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ trading_axis_mode: observed | canonical" vertex="1">
+        <mxCell id="finTs-r10" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.trading_axis_mode: observed | canonical" vertex="1">
           <mxGeometry height="26" width="480" y="286" as="geometry" />
         </mxCell>
-        <mxCell id="finTs-r11" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ strict_provider_universe / strict_ohlcv / strict_empty: bool" vertex="1">
+        <mxCell id="finTs-r11" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;config.strict_provider_universe / strict_ohlcv / strict_empty: bool" vertex="1">
           <mxGeometry height="26" width="480" y="312" as="geometry" />
         </mxCell>
         <mxCell id="finTs-r12" parent="finTs" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ get_trading_calendar(...): pd.DatetimeIndex" vertex="1">

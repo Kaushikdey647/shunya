@@ -18,6 +18,7 @@ import pandas as pd
 from shunya.algorithm.finstrat import FinStrat
 from shunya.algorithm.inline_alpha import resolve_alpha_from_source
 from shunya.data.fints import finTs
+from shunya.data.fints_config import FinTsConfig
 from shunya.data.providers import MarketDataProvider
 from shunya.schemas.transforms import merge_finstrat_runtime_dict
 
@@ -65,19 +66,22 @@ def load_daily_fin_ts(
         market_data = AlpacaHistoricalMarketDataProvider(max_missing_fraction=MAX_MISSING_FRACTION)
     start = pd.Timestamp(signal_date - timedelta(days=int(lookback_days)))
     end = pd.Timestamp(signal_date + timedelta(days=1))  # end exclusive
-    kwargs: dict[str, Any] = {
-        "market_data": market_data,
-        "strict_provider_universe": False,
-        "strict_ohlcv": False,
-    }
     # Attach SEC fun.* when Timescale DSN is configured (same store as backtests).
+    fundamental_data = None
     if os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL"):
         from shunya.data.timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
 
-        kwargs["attach_fundamentals"] = True
-        kwargs["fundamental_data"] = SecCompanyfactsFundamentalProvider()
+        fundamental_data = SecCompanyfactsFundamentalProvider()
     try:
-        return finTs(start, end, sorted(set(tickers)), **kwargs)
+        config = FinTsConfig(
+            start_date=start,
+            end_date=end,
+            ticker_list=sorted(set(tickers)),
+            attach_fundamentals=fundamental_data is not None,
+            strict_provider_universe=False,
+            strict_ohlcv=False,
+        )
+        return finTs(config, market_data, fundamental_data=fundamental_data)
     except ValueError as exc:
         raise StaleDataError(f"daily bars unusable: {exc}") from exc
 

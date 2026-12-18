@@ -111,14 +111,17 @@ Re-fetches the last N closed sessions for tradable symbols (healing late correct
 ## Read it from Python
 
 ```python
-from shunya import finTs, TimescaleAlpacaProvider
+from shunya import FinTsConfig, finTs, TimescaleAlpacaProvider
 from shunya.data.timescale import SecCompanyfactsFundamentalProvider
 
-fts = finTs(
-    "2020-01-01", "2024-01-01", ["AAPL", "MSFT"],
-    market_data=TimescaleAlpacaProvider(),                   # feed from SHUNYA_STORED_BAR_FEED (default sip)
-    fundamental_data=SecCompanyfactsFundamentalProvider(),
+cfg = FinTsConfig(
+    start_date="2020-01-01", end_date="2024-01-01", ticker_list=["AAPL", "MSFT"],
     attach_fundamentals=True,
+)
+fts = finTs(
+    cfg,
+    TimescaleAlpacaProvider(),                               # feed from SHUNYA_STORED_BAR_FEED (default sip)
+    fundamental_data=SecCompanyfactsFundamentalProvider(),
 )
 ```
 

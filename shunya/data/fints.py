@@ -12,6 +12,7 @@ from finta import TA
 
 from ..enums import FeatureMode, TradingAxisMode
 from ..time.types import DateLike, DateRange, to_session_date
+from .fints_config import FinTsConfig
 from .providers import MarketDataProvider
 from .fundamentals import (
     default_fundamental_data_provider,
@@ -127,18 +128,12 @@ class finTs:
     Load OHLCV from a required :class:`~shunya.data.providers.MarketDataProvider`
     (:class:`~shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider` for backtests) and attach technical / stationary features.
 
-    Bars are daily (one per trading session).
+    Bars are daily (one per trading session). ``config`` (:class:`FinTsConfig`) sets the
+    dates, tickers, strictness, feature mode and fundamentals to attach.
 
     **Gaps:** an all-NaN row for a symbol on a session is a gap (halt, pre-listing, delisting),
-    kept as NaN so every calendar date survives. **Strict loading (defaults on):**
-    ``strict_provider_universe`` fails if any requested ticker is missing from the provider
-    frame; ``strict_ohlcv`` fails on partially non-finite or invalid OHLCV rows (not on gap rows);
-    ``strict_empty`` fails on an empty
-    download when symbols were requested. See :func:`~shunya.data.validation.validate_core_ohlcv_coverage`.
-
-    **Features:** ``feature_mode='full'`` adds rolling indicators (needs **≥200** bars
-    per series for ``SMA_200`` unless ``require_history_bars`` is set lower). Use
-    ``feature_mode='ohlcv_only'`` for OHLCV + VWAP only (e.g. short samples).
+    kept as NaN so every calendar date survives. See
+    :func:`~shunya.data.validation.validate_core_ohlcv_coverage` for the strict checks.
 
     Raw ``Open``, ``High``, ``Low``, ``Close``, and ``Volume`` are kept on the frame and
     are the first columns in :obj:`shunya.utils.indicators.STRATEGY_FEATURES` / ``IX_LIVE``
@@ -154,34 +149,17 @@ class finTs:
 
     def __init__(
         self,
-        start_date: DateLike,
-        end_date: DateLike,
-        ticker_list: Union[str, List[str]],
+        config: FinTsConfig,
         market_data: MarketDataProvider,
+        *,
         classifications: Optional[Mapping[str, Mapping[str, str]]] = None,
         fundamental_data: Optional[FundamentalDataProvider] = None,
-        attach_fundamentals: bool = False,
-        fundamental_fields: Optional[Sequence[str]] = None,
-        fundamental_quarterly: bool = True,
-        attach_fundamentals_annual: bool = False,
-        fundamental_annual_fields: Optional[Sequence[str]] = None,
         bar_index_policy: Optional[BarIndexPolicy] = None,
-        *,
-        strict_provider_universe: bool = True,
-        strict_ohlcv: bool = True,
-        strict_empty: bool = True,
-        feature_mode: FeatureMode | str = FeatureMode.FULL,
-        require_history_bars: Optional[int] = None,
-        trading_axis_mode: TradingAxisMode | str = TradingAxisMode.OBSERVED,
-        strict_trading_grid: bool = False,
     ) -> None:
-        DateRange.of(start_date, end_date)  # reject start > end before any download
-        self.start_date = start_date
-        self.end_date = end_date
-        if isinstance(ticker_list, str):
-            self.ticker_list = [ticker_list]
-        else:
-            self.ticker_list = list(ticker_list)
+        self.config = config
+        self.start_date = config.start_date
+        self.end_date = config.end_date
+        self.ticker_list = list(config.ticker_list)
 
         self._bar_index_policy: BarIndexPolicy = (
             bar_index_policy
@@ -191,17 +169,13 @@ class finTs:
         self._aligned_calendar: Optional[pd.DatetimeIndex] = None
         self._context_ohlcv_tensor_cache: Optional[ContextOhlcvTensorBundle] = None
         self._fundamental_feature_columns: Tuple[str, ...] = tuple()
-        self._strict_provider_universe = bool(strict_provider_universe)
-        self._strict_ohlcv = bool(strict_ohlcv)
-        self._strict_empty = bool(strict_empty)
-        self._trading_axis_mode = TradingAxisMode(trading_axis_mode)
-        self._strict_trading_grid = bool(strict_trading_grid)
-        self._feature_mode = FeatureMode(feature_mode)
-        self._require_history_bars_opt: Optional[int] = (
-            int(require_history_bars) if require_history_bars is not None else None
-        )
-        if self._require_history_bars_opt is not None and self._require_history_bars_opt < 1:
-            raise ValueError("require_history_bars must be >= 1 when set")
+        self._strict_provider_universe = config.strict_provider_universe
+        self._strict_ohlcv = config.strict_ohlcv
+        self._strict_empty = config.strict_empty
+        self._trading_axis_mode = config.trading_axis_mode
+        self._strict_trading_grid = config.strict_trading_grid
+        self._feature_mode = config.feature_mode
+        self._require_history_bars_opt = config.require_history_bars
 
         raw = market_data.download(
             self.ticker_list,
@@ -226,19 +200,19 @@ class finTs:
             str(t): dict(v) for t, v in (classifications or {}).items()
         }
         self._attach_classifications(class_map)
-        if attach_fundamentals:
+        if config.attach_fundamentals:
             fund_provider = fundamental_data or default_fundamental_data_provider()
             self._attach_fundamentals(
                 fund_provider,
-                fields=fundamental_fields,
-                quarterly=fundamental_quarterly,
+                fields=config.fundamental_fields,
+                quarterly=True,
                 append_columns=False,
                 column_suffix="",
             )
-            if attach_fundamentals_annual and fundamental_quarterly:
+            if config.attach_fundamentals_annual:
                 self._attach_fundamentals(
                     fund_provider,
-                    fields=fundamental_annual_fields or fundamental_fields,
+                    fields=config.fundamental_fields,
                     quarterly=False,
                     append_columns=True,
                     column_suffix="_Annual",

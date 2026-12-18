@@ -8,6 +8,7 @@ import pandas as pd
 
 from shunya.algorithm.finstrat import FinStrat
 from shunya.data.fints import finTs
+from shunya.data.fints_config import FinTsConfig
 from shunya.data.fundamentals import align_fundamental_panel_to_panel_index
 
 from tests.conftest import make_stub_fints
@@ -105,16 +106,7 @@ def test_fints_attaches_fundamentals_to_panel() -> None:
     )
     fundamentals = StaticFundamentalDataProvider(periodic)
 
-    fts = finTs(
-        "2020-03-30",
-        "2020-04-01",
-        tickers,
-        market_data=market,
-        attach_fundamentals=True,
-        fundamental_data=fundamentals,
-        fundamental_fields=["Revenue", "Return_On_Equity"],
-        feature_mode="ohlcv_only",
-    )
+    fts = finTs(FinTsConfig(start_date="2020-03-30", end_date="2020-04-01", ticker_list=tickers, attach_fundamentals=True, fundamental_fields=["Revenue", "Return_On_Equity"], feature_mode="ohlcv_only"), market, fundamental_data=fundamentals)
 
     assert fts.fundamental_feature_columns == ("Revenue", "Return_On_Equity")
     assert float(fts.df.loc[("AAA", pd.Timestamp("2020-03-30")), "Revenue"]) == 100.0

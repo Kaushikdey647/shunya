@@ -33,9 +33,10 @@ FinBT(fin_strat, cash=100_000, costs=CostModel(commission=0.0005, slippage_frac=
 
 ```python
 import jax.numpy as jnp
-from shunya import CostModel, FinBT, FinStrat, TimescaleAlpacaProvider, finTs
+from shunya import CostModel, FinBT, FinStrat, FinTsConfig, TimescaleAlpacaProvider, finTs
 
-fts = finTs("2023-01-01", "2024-01-01", ["AAPL", "MSFT", "NVDA"], market_data=TimescaleAlpacaProvider())
+cfg = FinTsConfig(start_date="2023-01-01", end_date="2024-01-01", ticker_list=["AAPL", "MSFT", "NVDA"])
+fts = finTs(cfg, TimescaleAlpacaProvider())
 
 def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
