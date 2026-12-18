@@ -53,14 +53,17 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 - [ ] **Provenance everywhere** — ensure OHLCV and snapshots always carry `provenance` / upstream id for debugging mismatches (`market_router`, instrument APIs).
 - [ ] **Backtest data vs live data** — document which provider feeds FinTs for jobs vs what Alpaca paper uses for execution prices; flag “research bar ≠ execution bar” scenarios.
 - [ ] **Close-mode dataset** ([#11](https://github.com/Kaushikdey647/shunya/issues/11)) — pre-close bars aggregated from minute data (e.g. `alpaca_bars_preclose`) plus the auction close, so `close` backtests see what the live runner sees at the cutoff. Blocked on a decision: cutoff vs the SIP 15-minute delay (options in the issue comment).
+- [x] **Price-linked `fun.*` stubs** ([#29](https://github.com/Kaushikdey647/shunya/issues/29)) — `Free_Cash_Flow_Yield` / `Price_To_Earnings` removed from `FUNDAMENTAL_FIELDS`, UI catalog and stubs (were always NaN; never computed).
+- [x] **Index catalog US-only + survivorship caveat** ([#30](https://github.com/Kaushikdey647/shunya/issues/30)) — sync/seed keep DOWJONES/NASDAQ100/SP100/SP500/SP600; Alembic `0002` drops non-US rows; UI + docs warn memberships are current, not point-in-time.
+
 ---
 
 ## Testing & validation
 
-- [ ] **Golden backtest** — small fixed panel + alpha → committed expected metrics hash or narrow bounds (CI-friendly).
+- [x] **Golden backtest** — `tests/test_golden_backtest.py` pins FinStrat+FinBT metrics on a fixed synthetic panel (also counted under G / [#41](https://github.com/Kaushikdey647/shunya/issues/41)).
 - [ ] **Paper soak tests** — scripted `shunya-live tick` cycles against paper API in CI nightly or weekly (gated by secrets). Until then, the user-run checklist in [#15](https://github.com/Kaushikdey647/shunya/issues/15) is the gate (OPG + CLS fills, reconcile, kill switch; CLS items wait on #13).
 - [ ] **Mock Alpaca** — expand REST fakes for order lifecycle edges (partial fill, reject, expired auction order).
-- [ ] **Property or fuzz tests** — target weights sum, gross/net bounds after `FinStrat` + caps.
+- [x] **Property or fuzz tests** — weight sum / gross-net in `tests/test_finstrat.py`; vector↔dict constraint helper parity in `tests/test_constraints.py` (also under G / [#41](https://github.com/Kaushikdey647/shunya/issues/41)).
 
 ---
 
@@ -115,13 +118,13 @@ Replaces raw `psycopg` (~20 modules) with SQLAlchemy models + Alembic. Do this b
 
 ## Code quality & refactor backlog
 
-Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026-12-18) for design patterns, naming, and readability. Order = suggested priority (cheap + high payoff first). GitHub milestone [Code Quality and Refactor Backlog](https://github.com/Kaushikdey647/shunya/milestone/8): A [#35](https://github.com/Kaushikdey647/shunya/issues/35) / B [#36](https://github.com/Kaushikdey647/shunya/issues/36) closed; open C–G as [#37](https://github.com/Kaushikdey647/shunya/issues/37)–[#41](https://github.com/Kaushikdey647/shunya/issues/41).
+Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026-12-18) for design patterns, naming, and readability. Order = suggested priority (cheap + high payoff first). GitHub milestone [Code Quality and Refactor Backlog](https://github.com/Kaushikdey647/shunya/milestone/8): A [#35](https://github.com/Kaushikdey647/shunya/issues/35) / B [#36](https://github.com/Kaushikdey647/shunya/issues/36) / G [#41](https://github.com/Kaushikdey647/shunya/issues/41) closed; open C–F as [#37](https://github.com/Kaushikdey647/shunya/issues/37)–[#40](https://github.com/Kaushikdey647/shunya/issues/40).
 
 ### A. Typed value objects & enums
 - [x] **`DateLike` → one parser.** 34 signatures take `str | pd.Timestamp` (`fints.py`, `providers.py`, `validation.py`, `timeframes.py`, `fundamentals.py`, `sec_facts_provider.py`, `decision.py`). Add `shunya/time/types.py`: `DateLike` alias + `to_session_date(x) -> pd.Timestamp` (normalized, tz-naive) and a frozen `DateRange(start, end)` that validates `start <= end` once. Public APIs accept `DateLike`, convert at the boundary, and internals take `DateRange`. Removes scattered `pd.Timestamp(x).normalize()` (`decision.py`, `companyfacts_derive.py`).
 - [x] **`StrEnum`s replacing `Literal`/bare `str`** — all closed vocabularies live in `shunya/enums.py`: `Neutralization`, `DecayMode`, `NanPolicy`, `TemporalMode`, `BreachMode`, `OrderSide` (lowercase, shared by `orders.py` and live), `Feed`, `FeatureMode`, `TradingAxisMode`, `MarketDataMode`, `JobStatus`, `KillLevel`, `ControlState`, `BookStatus`, `SleeveStatus`, `RunStatus`, `TickStatus`, `DurationBucket`, `FundamentalSource`. Live row dataclasses coerce DB strings in `__post_init__`.
   - Not done on purpose: `GroupColumn` (group columns are user-named, not a closed set); `OrderStatus` / `TimeInForce` (Alpaca-owned values stored verbatim; only OPG is used); `ExecutionMode` / `LiquidityTier` (add with the close-mode and scenario features, not before).
-- [x] **Single source of truth for enums** — API schemas (`api/schemas/`) and `fints_models.py` import the core enums instead of redefining Literals. Note existing drift: `NeutralizationLiteral` omits `"group"` while `finstrat.Neutralization` has it.
+- [x] **Single source of truth for enums** — API schemas (`api/schemas/`) and `fints_models.py` import the core enums instead of redefining Literals (`NeutralizationLiteral` and siblings removed).
 - [x] **Parse, don't validate** — drop the repeated `if x not in ("rescale","raise")` blocks (`finbt.py`, `finstrat.py`); `Enum(x)` raises on construction.
 
 ### B. Config objects instead of long parameter lists
@@ -134,19 +137,19 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Finish the config splat.** `FinStrat(fin_ts, alpha, params: FinStratParams)`. The remaining long signatures take arrays, not config (`simulate`, `AlphaContext`, `_build_results`); `_post_alpha_pipeline` keeps separate kwargs on purpose, so sweeping `decay` / `max_weight` (traced) doesn't recompile, unlike the static keys.
 - [x] **Collapse parallel schema twins.** `FinStratConfig` is deleted; the API validates `FinStratParams` directly. `FinBtConfig` nests `costs: CostModel` / `constraints: ConstraintsConfig`.
 
-### C. Structure & dependency direction
-- [x] **Split `finTs` (~981 lines, god class).** Done: `finTs` is a ~370-line facade over pure `panel_features` / `panel_align` / `panel_tensors` functions; `align_universe`'s ticker×date loop is vectorized. Original note: Pieces: loading/validation (`_validate_provider_output`, `_ingest_raw_ohlcv`), feature engineering (`_add_features_*`), enrichment (`_attach_classifications`, `_attach_fundamentals`), calendar/alignment (`get_trading_calendar`, `align_universe` ~134 lines, `trading_distance`, `execution_lag_*`), tensor cache, QA (`qa_diagnostics` ~90), plotting. Make features/alignment pure functions on frames; keep `finTs` as thin facade.
-- [x] **Move plotting out of the data model** — `shunya/viz.py`, `viz` extra. (`plot_correlation_heatmap`, `plot_component_returns`; top-level `import matplotlib` / `seaborn` in `fints.py`; also `FinBTResults.plot`) → `shunya/viz/` (lazy import; matplotlib not required for API/cron runner).
-- [x] **Delete intraday support** (CLAUDE.md: daily minimum). `timeframes.py` (428 lines: `BarSpec`, units SECONDS/MINUTES/HOURS, `bar_spec_is_intraday`, session isolation, `__monthly_then_year_resample`), `BarUnitLiteral`, `intraday_session_isolated_lag`, `BarIndexPolicy` branches. Large simplification; do before introducing the new date types so they aren't built around dead cases.
-- [ ] **Shrink other kitchen-sink modules** (same SRP problem as `finTs`):
-  - `data/timescale/alpaca_ingest.py` (~620; SQL ported in M6, module not split) — clients, calendar, bars, inactive assets, corp actions, factors, multi-mode sync. Split into Alpaca fetch (network only), DB writes (calendar / bars / actions / coverage statements) and orchestration (`ingest_bars`, `update_daily`, `run_ingest`).
-  - `live/store.py` (~510; SQL ported in M6) — entire live persistence surface in one class. Split by aggregate: control/audit/heartbeat, books/sleeves/versions, runs/orders/ledger.
-  - Under the 500-line budget, split only if they grow: `live/runner.py` (~479) — plan + submit + reconcile + control in one module (`plan_book` ~124, `tick` ~76).
+### C. Structure & dependency direction ([#37](https://github.com/Kaushikdey647/shunya/issues/37))
+- [x] **Split `finTs` (~981 lines, god class).** Done: `finTs` is a ~366-line facade over pure `panel_features` / `panel_align` / `panel_tensors` functions; `align_universe`'s ticker×date loop is vectorized.
+- [x] **Move plotting out of the data model** — `shunya/viz.py`, `viz` extra (lazy import; matplotlib not required for API/cron runner).
+- [x] **Delete intraday support** (CLAUDE.md: daily minimum). `BarSpec` / intraday units / session-isolation branches removed from `timeframes.py`.
+- [ ] **Shrink other kitchen-sink modules** (same SRP problem as `finTs`; line counts as of 2026-12-18):
+  - `data/timescale/alpaca_ingest.py` (~622; SQL ported in M6, module not split) — clients, calendar, bars, inactive assets, corp actions, factors, multi-mode sync. Split into Alpaca fetch (network only), DB writes (calendar / bars / actions / coverage statements) and orchestration (`ingest_bars`, `update_daily`, `run_ingest`).
+  - `live/store.py` (~565; SQL ported in M6) — entire live persistence surface in one class. Split by aggregate: control/audit/heartbeat, books/sleeves/versions, runs/orders/ledger.
+  - Under the 500-line budget: `live/runner.py` (~475) — plan + submit + reconcile + control in one module; split only if it grows.
   - [x] `api/schemas/models.py` (~771) — split into `api/schemas/{alphas,universes,backtests,data,market}.py`; import from `api.schemas`.
   - Under budget too: `api/alpha_assist.py` (~463) — prompting, JSON extract, lint glue, review.
-- [x] **Dependency inversion at the data edge.** Done: `MarketDataSettings` (one cached env parse) replaces the per-module readers; `finTs` requires an injected `fundamental_data`; `shunya-live` CLI is the composition root that injects providers into `load_daily_fin_ts`. Original note: `finTs` falls back to concrete `default_fundamental_data_provider()`; define/keep `BarProvider`/`FundamentalsProvider` `Protocol`s in `shunya/ports/` and inject. Remove `os.environ` lookups inside `providers.py` / `market_data/resolve.py` / `market_data/constants.py` — read env once in a `Settings` object (`integration/alpaca_settings.py` already does this for Alpaca) and pass it in. Deduplicate feed parsing (`default_alpaca_data_feed_from_env` vs `env_alpaca_bar_upstream_id`).
-- [x] **Package-level layering check.** Done: three import-linter contracts (`shunya ↛ api`, layers `live > algorithm > data`, `live ↛ data.timescale` except the CLI composition root), checked by `tests/test_import_contracts.py`. Original note: `api/` imports `shunya` and never the reverse today — lock that in with an import-linter contract in CI. Also: `shunya/live/` should depend on `algorithm` + `ports`, not on `data.timescale` (`live/store.py` → `apply_migrations` (removed in #20) / `AlpacaHistoricalMarketDataProvider`; `live/signals.py` → `SecCompanyfactsFundamentalProvider` + DSN via `os.environ`).
-- [ ] **Repository/service split in `api/`.** Mix SQL + aggregation + response shaping in: `api/db_dashboard.py::compute_data_dashboard` (~240), `services/universe_return_analytics.py` (~176), `services/instrument_search.py`, `repositories/universes.py::universe_summary`, `data_service.compute_data_summary`. Split query / compute / DTO.
+- [x] **Dependency inversion at the data edge.** Done: `MarketDataSettings` (one cached env parse); `finTs` requires injected `fundamental_data`; `shunya-live` CLI is the composition root for `load_daily_fin_ts`.
+- [x] **Package-level layering check.** Done: three import-linter contracts (`shunya ↛ api`, layers `live > algorithm > data`, `live ↛ data.timescale` except the CLI composition root), checked by `tests/test_import_contracts.py`.
+- [ ] **Repository/service split in `api/`.** Mix SQL + aggregation + response shaping in: `api/db_dashboard.py::compute_data_dashboard` (~394), `services/universe_return_analytics.py` (~283), `services/instrument_search.py` (~68), `repositories/universes.py::universe_summary`, `data_service.compute_data_summary`. Split query / compute / DTO.
 - [x] **Dead / ceremonial CrossSection DI.** Deleted (port, both adapters, contract test, docs). `ports/cross_section_ops.py` + `adapters/jax_cross_section_ops.py` + `adapters/numpy_cross_section.py` (~82 lines of reimplemented math) are unused by production `FinStrat` (hard-imports `cross_section`; CHANGELOG removed the inject arg). Only `tests/test_cross_section_backend_contract.py` consumes them. **Either delete the adapters/port or re-wire injection** — do not maintain dual numpy/JAX math for a dead path. If kept: one registry (`name → fn`) shared with `time_series` / `alpha_context` and a parametrized contract test.
 - [ ] **Unify constraint semantics (triple stack).** Status: dict helpers ↔ JAX kernels are pinned by `test_vector_*_match_dict_helpers` (the dict helpers are now only test oracles). Open and needs a product decision: the live runner never applies the alpha's `ConstraintsConfig` (group caps, turnover, ADV), only `PortfolioRiskEngine`'s gross / single-name / buying-power checks, so live can trade what the backtest would have capped. Options: store `finbt.constraints` on the deploy and apply the JAX kernels per sleeve, or reject deploys whose backtest used constraints. Original note: Dict helpers in `targets.py` (`apply_group_gross_cap`, `apply_group_net_cap`, `enforce_turnover_budget`, `cap_deltas_by_adv`) ↔ JAX twins in `simulator.py` (comment admits they “mirror”) ↔ live `PortfolioRiskEngine.vet` (different caps: gross / single-name / buying power). Shared typed pipeline or golden parity tests so the three cannot drift silently.
 - [x] **Stop private-attr reach-across.** `finTs.aligned_calendar` property. `FinBT` reads `ts._aligned_calendar` — expose a public calendar API on `finTs` instead.
@@ -155,11 +158,11 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Scrub ghost `oms` / `ems` references** — removed from `scripts/docstring_coverage.py` and this file's live/reconcile/market-data sections (streaming, L1 hub, micro-price, warm-up items dropped). CHANGELOG history left as is.
 - [x] **#28 leftovers** ([#28](https://github.com/Kaushikdey647/shunya/issues/28)) — token renamed to `SHUNYA_API_ADMIN_TOKEN` / `X-Shunya-Admin-Token`; notification hub deleted. The UI `tradeDeskStore` mock (Portfolios / Risk pages, Add-to-portfolio modal) is deleted. Was: rename the trade-desk token (`SHUNYA_API_TRADE_DESK_TOKEN` / `X-Shunya-Trade-Desk-Token` in `api/settings.py`, `.env.example`, `SettingsPage.tsx`, configuration/http-api/glossary docs) and delete the dead notification hub (`api/services/notification_hub.py`, `notify_background.py`, its `api/worker.py` calls).
 
-### D. Correctness & robustness
+### D. Correctness & robustness ([#38](https://github.com/Kaushikdey647/shunya/issues/38))
 - [x] **`except Exception` audit.** Every remaining catch-all is a fault boundary with a `# noqa: BLE001 — reason` (kill switch fails closed, per-book/per-CIK isolation, workers, health checks, user alpha `exec`, provider calls re-raised as typed errors). Narrowed `fints` index check, DB-URL lookup, runtime-config read; removed the `tls_env` bare pass and the two routes that mapped any error to 400; HTTP 503s no longer echo exception text; kill-switch failures log tracebacks.
-  - Not done on purpose: a `DataError`/`ConstraintBreach`/`BrokerError` hierarchy — no caller catches them distinctly yet; add one with its first `except`. Enforce with ruff `BLE` (G).
-- [x] **Module-level mutable caches** — `ff_factors` uses `lru_cache` keyed by URL (the old cache ignored the URL); tunables cache is one atomically swapped `(time, value)` tuple. (`ff_factors._cache`, `api/tunable_config._cache_value` TTL) → `functools.lru_cache`/explicit cache object with invalidation; check thread-safety for the API workers.
-- [ ] **`Dict[str, Any]` / `Any` hotspots** Status: typed `simulate` output, `FinBTResults` metrics / trade events, schema twins and env settings are done. The rest (store rows, `routers/live.py` responses, ingest) rides on SQL rows and lands with the M6 ORM models (#20–#24); `PanelAlignReport` / `PanelQADiagnostics.as_dict` stay custom because the report carries a `DatetimeIndex`. Original note: (~164 dict-Any, ~353 `Any` tokens in audited trees). Worst: `alpaca_ingest.py` (~30), `live/store.py` (~21), `serializer.py`, `live_bridge.py`, `api/runner.py`, `alpha_assist.py`. Replace boundary dicts with `TypedDict`/dataclasses: `PanelAlignReport.as_dict`, `PanelQADiagnostics.as_dict` → `dataclasses.asdict`; DB rows → row dataclasses; live HTTP (`routers/live.py`) return Pydantic models instead of `Dict[str, Any]`; `Any` cursor params → ORM sessions via M6 (#20–#24) rather than a hand-written `Cursor` Protocol; typed `simulate` / `_scan` outputs (today `Dict[str, jnp.ndarray]` / `Dict[str, np.ndarray]` with string keys).
+  - Not done on purpose: a `DataError`/`ConstraintBreach`/`BrokerError` hierarchy — no caller catches them distinctly yet; add one with its first `except`. Enforce with ruff `BLE` (G, done).
+- [x] **Module-level mutable caches** — `ff_factors` uses `lru_cache` keyed by URL; tunables cache is one atomically swapped `(time, value)` tuple.
+- [ ] **`Dict[str, Any]` / `Any` hotspots** Status: typed `simulate` / `SimOutput`, `FinBTResults` metrics / trade events, schema twins and env settings are done; M6 ORM (#20–#24) replaced cursor `Any`. Still open at boundaries: `api/routers/live.py` / `live_bridge.py`, `live/store.py`, `alpaca_ingest.py`, `serializer.py`, `api/runner.py`, `alpha_assist.py`. `PanelAlignReport` / `PanelQADiagnostics.as_dict` stay custom (`DatetimeIndex`). Replace remaining boundary dicts with `TypedDict`/dataclasses / Pydantic response models.
 - [x] **Typed `FinBTResults`.** Done: `TradeEvent` / `BacktestMetrics` dataclasses, `_build` split into pure helpers; `simulate` returns a `SimOutput` NamedTuple. `to_dict()` stays the JSON-shaped boundary. Original note: `trade_events: List[Dict[str, Any]]`, metrics/`to_dict` → `Dict[str, Any]`, fat `_build` (~141 lines) — replace the untyped bag + mega-builder with dataclasses / smaller pure helpers.
 - [x] **Money/qty types** — resolved by renaming `slippage_pct` (a fraction, `0.0002` = 2 bps) to `slippage_frac` in `CostModel`; no `NewType`s.
 - [x] **Validated Pydantic/`attrs` at trust boundaries only** (done with the B twin collapse: API models embed `FinStratParams` / `CostModel` / `ConstraintsConfig`); plain frozen dataclasses internally. Avoid double validation (API model + constructor) by making constructors accept the already-validated config objects (see B).
@@ -168,20 +171,20 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Stale API surface / docs coupling.** `decision.py` deleted (no production caller); `finstrat` error text no longer points at an API doc path. `decision.py` still documents / resolves removed `FinStrat.panel_at`; `finstrat.py` error text points at `api/alpha_dsl_reference.md` (library → API docs path). Refresh or delete.
 - [x] **`import_ref` removed** — alphas are inline `source_code` only (migration 022; resolver/validator modules deleted).
 
-### E. Performance
-- [x] **Jit cache hygiene:** (documented on `_post_alpha_pipeline`; `decay`/`max_weight` are traced) `finstrat` jit has `static_argnames=(decay_mode, …, neutralization, …)` as strings — with enums, ensure they are hashable ints/`str`-enums so cache keys are stable; avoid recompiles from varying `num_groups`/`decay_window` (bucket or document).
-- [ ] **Avoid repeated `pd.Timestamp(...).normalize()` and `DataFrame` copies in hot loops** (`align_universe` ~134 lines with ticker×calendar Python row lookups, `finbt_results._build` ~141 lines, `api/result_tune_filter.py` recomputes metrics — profile; convert once to NumPy at the boundary).
-- [ ] **Cache the `ContextOhlcvTensorBundle`** keyed by an explicit panel version hash rather than invalidation calls scattered across methods (`_invalidate_context_ohlcv_tensor_cache`).
-- [ ] **Batch SQL:** bulk upserts now run as SQLAlchemy executemany (insertmanyvalues batching). Still per row: `ingest_lib.ensure_symbols` (one `INSERT … RETURNING id` per ticker) — replace with one multi-row upsert `RETURNING ticker, id`. Consider `COPY` for the full-history bar backfill if it is slow.
+### E. Performance ([#39](https://github.com/Kaushikdey647/shunya/issues/39))
+- [x] **Jit cache hygiene:** documented on `_post_alpha_pipeline`; `decay`/`max_weight` are traced; static args use hashable `StrEnum`s.
+- [ ] **Avoid repeated `pd.Timestamp(...).normalize()` and `DataFrame` copies in hot loops** (`align_universe` was vectorized but other paths / `finbt_results._build` / `api/result_tune_filter.py` still need profiling; convert once to NumPy at the boundary).
+- [ ] **Cache the `ContextOhlcvTensorBundle`** keyed by an explicit panel version hash rather than invalidation calls scattered across methods (`_invalidate_context_ohlcv_tensor_cache` still present on `finTs`).
+- [ ] **Batch SQL:** bulk upserts use SQLAlchemy executemany. Still per row: `ingest_lib.ensure_symbols` (one `INSERT … RETURNING id` per ticker) — replace with one multi-row upsert `RETURNING ticker, id`. Consider `COPY` for the full-history bar backfill if it is slow.
 - [ ] **Deduplicate hot-path helpers.** neutralization column map / missing-label checks appear in both `FinStrat.weights` and `FinBT`.
 
-### F. Naming, readability & consistency
-- [ ] **Rename class `finTs` → `FinTs`** (PEP8; peers are `FinBT` / `FinStrat` / `FinTsConfig`). Module stays `fints.py`; keep a temporary alias if needed for one release. Align exports in `shunya/__init__.py` / `data/__init__.py`.
+### F. Naming, readability & consistency ([#40](https://github.com/Kaushikdey647/shunya/issues/40))
+- [ ] **Rename class `finTs` → `FinTs`** (PEP8; peers are `FinBT` / `FinStrat` / `FinTsConfig`). Module stays `fints.py`; keep a temporary alias if needed for one release. Align exports in `shunya/__init__.py` / `data/__init__.py`. Verified: still `class finTs`.
 - [ ] **Rename misleading `sector_*` constraint fields** (`sector_gross_cap_fraction`, `sector_cap_mode`, `sector_group_column`) — they apply to arbitrary group columns, not only sectors; pair with `group_net_cap_fraction` naming.
 - [ ] **Align DSL vs kernel names** — kernels `tsdelay` / `tsstddev` vs facade `ctx.ts.delay` / `ctx.ts.std`; pick one vocabulary (or document the mapping once and stop growing both).
 - [ ] **Rename or shrink `portfolio_manager.py`** — two free functions (`allocate_proportional_by_request`, `sum_target_maps`), no manager object; name oversells the role.
 - [ ] **Logger / typing hygiene** — unify `_log` vs `_LOG` vs `logger`; migrate remaining `typing.Dict`/`List` in live/`fints`/ingest to builtin `dict`/`list`; prefer `exc` over mixed `as e` in `live_bridge`.
-- [x] **Re-export enums from the owning module** — `data/__init__.py` re-exports `FeatureMode` from `fints` though the enum lives in `enums.py`.
+- [x] **Re-export enums from the owning module** — `data/__init__.py` re-exports `FeatureMode` from `shunya.enums`.
 - [ ] **No inline imports on hot paths** (team rule) — `live/signals.py`, fundamentals factory, universe market-cap helpers still import inside functions without a documented circular-dep reason.
 
 ### G. Tooling to keep it clean ([#41](https://github.com/Kaushikdey647/shunya/issues/41))
@@ -191,14 +194,14 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 
 ### Suggested sequencing
 1. ~~Delete dead code (intraday, `streaming/`)~~ — done.
-2. ~~`DateLike`/`DateRange` + enums (A)~~ — done.
-3. ~~Config objects (B)~~ — done; leftover splat/twins still open under B.
-4. ~~`except Exception` audit (D) on `live/` first; scrub ghost `oms`/`ems` refs + dead `examples` import_ref + #28 leftovers~~ — done.
-5. Delete or re-wire CrossSection adapters; isolate `Future_1d_Ret`; public calendar API.
-6. Tooling + golden/property pins (G) before structural splits.
-7. `finTs` split + viz move + other god-module shrinks + ports/Settings (C). The `api/` repository split and `live/store.py` shrink ride on the ORM port (M6).
-8. Naming pass (F) once facades stabilize (`finTs` → `FinTs`, `sector_*` → group_*).
-9. Perf items (E) after profiling.
+2. ~~`DateLike`/`DateRange` + enums (A / #35)~~ — done.
+3. ~~Config objects (B / #36)~~ — done.
+4. ~~`except Exception` audit + ghost scrub + `import_ref` + #28 leftovers (D)~~ — done (Dict/Any hotspots still open on #38).
+5. ~~Delete CrossSection adapters; isolate `Future_1d_Ret`; public calendar API~~ — done.
+6. ~~Tooling + golden/property pins (G / #41)~~ — done.
+7. ~~`finTs` split + viz + ports/Settings + import-linter (C)~~ — done; remaining on [#37](https://github.com/Kaushikdey647/shunya/issues/37): kitchen-sink splits, api repo/service split, constraint-semantics product decision.
+8. Naming pass (F / [#40](https://github.com/Kaushikdey647/shunya/issues/40)) once facades stabilize (`finTs` → `FinTs`, `sector_*` → group_*).
+9. Perf items (E / [#39](https://github.com/Kaushikdey647/shunya/issues/39)) after profiling.
 
 ---
 
