@@ -4,24 +4,22 @@ from __future__ import annotations
 
 from xml.sax.saxutils import escape
 
-from layout import PageLayout, PlacedNode
+from graph import PageLayout, PlacedNode
 from styles import HEADER_H, ROW_H, colors_for
 
 
-def _anchor(node: PlacedNode, other: PlacedNode) -> tuple[float, float]:
-    """Side midpoints: prefer east/west when horizontally separated."""
-    cx, cy = node.x + node.w / 2, node.y + node.h / 2
-    ocx = other.x + other.w / 2
-    if ocx >= cx:
-        return node.x + node.w, cy
-    return node.x, cy
+def _port(node: PlacedNode, fx: float, fy: float) -> tuple[float, float]:
+    return node.x + node.w * fx, node.y + node.h * fy
 
 
-def _ortho_path(
-    x1: float, y1: float, x2: float, y2: float
-) -> str:
-    mx = (x1 + x2) / 2
-    return f"M {x1:.1f},{y1:.1f} L {mx:.1f},{y1:.1f} L {mx:.1f},{y2:.1f} L {x2:.1f},{y2:.1f}"
+def _polyline(points: list[tuple[float, float]]) -> str:
+    if not points:
+        return ""
+    head, *rest = points
+    parts = [f"M {head[0]:.1f},{head[1]:.1f}"]
+    for x, y in rest:
+        parts.append(f"L {x:.1f},{y:.1f}")
+    return " ".join(parts)
 
 
 def _marker_id(kind: str) -> str:
@@ -46,25 +44,26 @@ def emit_svg(page: PageLayout) -> str:
         '<marker id="m-diamond" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto">'
         '<path d="M0,5 L5,0 L11,5 L5,10 Z" fill="#555" stroke="#555"/></marker>',
         "</defs>",
-        f'<rect width="100%" height="100%" fill="#fafafa"/>',
+        '<rect width="100%" height="100%" fill="#fafafa"/>',
         f'<text x="24" y="28" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" '
         f'font-size="16" font-weight="600" fill="#222">{escape(page.name)}</text>',
     ]
 
-    # edges under nodes
     for e in page.edges:
         a, b = by_id.get(e.source), by_id.get(e.target)
         if not a or not b:
             continue
-        x1, y1 = _anchor(a, b)
-        x2, y2 = _anchor(b, a)
+        x0, y0 = _port(a, e.exit_x, e.exit_y)
+        x1, y1 = _port(b, e.entry_x, e.entry_y)
+        pts = [(x0, y0), *e.points, (x1, y1)]
         dash = ' stroke-dasharray="6 4"' if e.kind in {"dep", "inherit"} else ""
         parts.append(
-            f'<path d="{_ortho_path(x1, y1, x2, y2)}" fill="none" stroke="#555" '
+            f'<path d="{_polyline(pts)}" fill="none" stroke="#555" '
             f'stroke-width="1.25"{dash} marker-end="url(#{_marker_id(e.kind)})"/>'
         )
-        if e.label:
-            mx, my = (x1 + x2) / 2, (y1 + y2) / 2 - 4
+        if e.label and len(pts) >= 2:
+            mx = (pts[0][0] + pts[1][0]) / 2
+            my = (pts[0][1] + pts[1][1]) / 2 - 4
             parts.append(
                 f'<text x="{mx:.1f}" y="{my:.1f}" text-anchor="middle" '
                 f'font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="11" '
@@ -78,17 +77,11 @@ def emit_svg(page: PageLayout) -> str:
             f'<rect x="{node.x}" y="{node.y}" width="{node.w}" height="{node.h}" '
             f'rx="{r}" ry="{r}" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
         )
-        # header band for UML boxes
         if node.kind != "component":
-            parts.append(
-                f'<rect x="{node.x}" y="{node.y}" width="{node.w}" height="{HEADER_H}" '
-                f'rx="{r}" ry="{r}" fill="{fill}" stroke="none"/>'
-            )
             parts.append(
                 f'<line x1="{node.x}" y1="{node.y + HEADER_H}" x2="{node.x + node.w}" '
                 f'y2="{node.y + HEADER_H}" stroke="{stroke}" stroke-width="1"/>'
             )
-            title = node.title
             sub = None
             if node.kind == "enum":
                 sub = "«enumeration»"
@@ -96,7 +89,6 @@ def emit_svg(page: PageLayout) -> str:
                 sub = "«interface»"
             elif node.stereotype:
                 sub = f"«{node.stereotype}»"
-            ty = node.y + (18 if not sub else 12)
             if sub:
                 parts.append(
                     f'<text x="{node.x + node.w / 2}" y="{node.y + 12}" text-anchor="middle" '
@@ -104,10 +96,12 @@ def emit_svg(page: PageLayout) -> str:
                     f'fill="#444">{escape(sub)}</text>'
                 )
                 ty = node.y + 24
+            else:
+                ty = node.y + 18
             parts.append(
                 f'<text x="{node.x + node.w / 2}" y="{ty}" text-anchor="middle" '
                 f'font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12" '
-                f'font-weight="600" fill="#111">{escape(title)}</text>'
+                f'font-weight="600" fill="#111">{escape(node.title)}</text>'
             )
             for i, member in enumerate(node.members):
                 my = node.y + HEADER_H + 18 + i * ROW_H

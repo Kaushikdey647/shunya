@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from xml.sax.saxutils import escape as _xml_escape
 
-from layout import PageLayout, PlacedNode
+from graph import PageLayout, PlacedEdge, PlacedNode
 from styles import HEADER_H, ROW_H, colors_for
 
-# Attribute values must escape quotes; saxutils.escape skips " by default.
 _ATTR_ENTITIES = {'"': "&quot;", "'": "&apos;"}
 
 
@@ -29,16 +28,18 @@ def _node_value(node: PlacedNode) -> str:
     return escape(node.title)
 
 
-def _edge_style(kind: str) -> str:
+def _edge_style(edge: PlacedEdge) -> str:
     base = (
-        "edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;"
+        "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;"
         "fontSize=11;defaultLabelBackgroundColor=page;labelPadding=0 4;startSize=8;endSize=8;"
+        f"exitX={edge.exit_x:.3f};exitY={edge.exit_y:.3f};exitPerimeter=1;"
+        f"entryX={edge.entry_x:.3f};entryY={edge.entry_y:.3f};entryPerimeter=1;"
     )
-    if kind == "compose":
+    if edge.kind == "compose":
         return base + "endArrow=diamond;endFill=1;"
-    if kind == "inherit":
+    if edge.kind == "inherit":
         return base + "endArrow=block;endFill=0;dashed=1;"
-    if kind == "dep":
+    if edge.kind == "dep":
         return base + "endArrow=open;endFill=0;dashed=1;"
     return base + "endArrow=open;endFill=0;"
 
@@ -55,6 +56,21 @@ def _node_style(node: PlacedNode) -> str:
         f"startSize={HEADER_H};fillColor={fill};strokeColor={stroke};horizontalStack=0;"
         "resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;"
         "whiteSpace=wrap;html=1;fontSize=12;"
+    )
+
+
+def _geometry_with_points(edge: PlacedEdge) -> str:
+    if not edge.points:
+        return '          <mxGeometry relative="1" as="geometry" />'
+    pts = "\n".join(
+        f'            <mxPoint x="{int(x)}" y="{int(y)}" />' for x, y in edge.points
+    )
+    return (
+        '          <mxGeometry relative="1" as="geometry">\n'
+        '            <Array as="points">\n'
+        f"{pts}\n"
+        "            </Array>\n"
+        "          </mxGeometry>"
     )
 
 
@@ -96,9 +112,9 @@ def _emit_page(page: PageLayout, page_index: int) -> str:
         eid = f"e{page_index}-{i}"
         cells.append(
             f'        <mxCell id="{eid}" edge="1" parent="1" source="{escape(e.source)}" '
-            f'target="{escape(e.target)}" style="{_edge_style(e.kind)}">'
+            f'target="{escape(e.target)}" style="{_edge_style(e)}">'
         )
-        cells.append('          <mxGeometry relative="1" as="geometry" />')
+        cells.append(_geometry_with_points(e))
         cells.append("        </mxCell>")
         if e.label:
             cells.append(
@@ -106,7 +122,7 @@ def _emit_page(page: PageLayout, page_index: int) -> str:
                 'style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];'
                 f'fontSize=11;defaultLabelBackgroundColor=page;" value="{escape(e.label)}" vertex="1">'
             )
-            cells.append('          <mxGeometry relative="1" x="-0.2" as="geometry" />')
+            cells.append('          <mxGeometry relative="1" x="-0.1" as="geometry" />')
             cells.append("        </mxCell>")
 
     pw = max(827, int(page.width))

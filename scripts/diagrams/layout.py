@@ -1,51 +1,13 @@
-"""Layered left-to-right layout with optional Graphviz `dot`."""
+"""Layered left-to-right layout with band stacking and routed edges."""
 
 from __future__ import annotations
 
-import shutil
-import subprocess
-import tempfile
 from collections import defaultdict, deque
-from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree as ET
 
-from styles import GRID, H_GAP, MARGIN, TITLE_BAND, V_GAP, measure
-
-
-@dataclass
-class PlacedNode:
-    id: str
-    kind: str
-    title: str
-    stereotype: str | None
-    members: list[str]
-    palette: str
-    x: float
-    y: float
-    w: float
-    h: float
-    symbol: str | None = None
-
-
-@dataclass
-class PlacedEdge:
-    source: str
-    target: str
-    kind: str
-    label: str | None = None
-    points: list[tuple[float, float]] = field(default_factory=list)
-
-
-@dataclass
-class PageLayout:
-    id: str
-    name: str
-    nodes: list[PlacedNode]
-    edges: list[PlacedEdge]
-    width: float
-    height: float
+from graph import PageLayout, PlacedEdge, PlacedNode
+from route import route_edges
+from styles import BAND_GAP, GRID, H_GAP, H_GAP_TIGHT, MARGIN, TITLE_BAND, V_GAP, measure
 
 
 def _snap(v: float) -> float:
@@ -63,6 +25,7 @@ def _sizes(raw: dict[str, Any], page_palette: str) -> dict[str, tuple[int, int, 
             **n,
             "palette": n.get("palette") or page_palette,
             "members": members,
+            "band": n.get("band", "main"),
         }
         out[n["id"]] = (w, h, meta)
     return out
@@ -73,7 +36,6 @@ def _ranks(
     edges: list[dict[str, Any]],
     forced: dict[str, int] | None = None,
 ) -> dict[str, int]:
-    """Rank so that edge target is left of source (dependency points left)."""
     forced = forced or {}
     preds: dict[str, set[str]] = defaultdict(set)
     succs: dict[str, set[str]] = defaultdict(set)
@@ -82,10 +44,8 @@ def _ranks(
         s, t = e["source"], e["target"]
         if s not in ids or t not in ids or s == t:
             continue
-        # Dashed deps are decorative (enums to the side); they must not force rank.
         if e.get("kind") == "dep":
             continue
-        # source uses/points at target → target earlier (left)
         preds[s].add(t)
         succs[t].add(s)
 
@@ -110,7 +70,6 @@ def _ranks(
     for n, r in forced.items():
         if n in rank:
             rank[n] = int(r)
-    # push dependents right of forced parents when needed
     changed = True
     while changed:
         changed = False
@@ -129,20 +88,18 @@ def _barycentric_order(
     layers: list[list[str]],
     edges: list[dict[str, Any]],
 ) -> list[list[str]]:
-    """One-pass barycentric ordering to cut crossings."""
-    index = {n: (li, i) for li, layer in enumerate(layers) for i, n in enumerate(layer)}
     adj: dict[str, list[str]] = defaultdict(list)
     for e in edges:
         adj[e["source"]].append(e["target"])
         adj[e["target"]].append(e["source"])
 
-    for _ in range(4):
+    for _ in range(6):
         for li in range(1, len(layers)):
             prev_pos = {n: i for i, n in enumerate(layers[li - 1])}
 
             def key(n: str, pp=prev_pos, a=adj) -> float:
                 nbrs = [pp[x] for x in a[n] if x in pp]
-                return sum(nbrs) / len(nbrs) if nbrs else float(prev_pos.get(n, 0))
+                return sum(nbrs) / len(nbrs) if nbrs else 0.0
 
             layers[li] = sorted(layers[li], key=key)
         for li in range(len(layers) - 2, -1, -1):
@@ -156,27 +113,34 @@ def _barycentric_order(
     return layers
 
 
-def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
-    page_palette = raw.get("palette", "algorithm")
-    sizes = _sizes(raw, page_palette)
-    node_ids = [n["id"] for n in raw["nodes"]]
-    edges = list(raw.get("edges") or [])
-    forced = {n["id"]: int(n["rank"]) for n in raw["nodes"] if "rank" in n}
-    ranks = _ranks(node_ids, edges, forced)
-    max_r = max(ranks.values()) if ranks else 0
-    layers: list[list[str]] = [[] for _ in range(max_r + 1)]
-    for nid in node_ids:
-        layers[ranks[nid]].append(nid)
-    layers = _barycentric_order(layers, edges)
+def _place_band_grid(
+    ids: list[str],
+    sizes: dict[str, tuple[int, int, dict[str, Any]]],
+    x0: float,
+    y: float,
+    placed: dict[str, PlacedNode],
+    *,
+    max_width: float | None = None,
+) -> tuple[float, float]:
+    """Place nodes in a wrapping grid; return (width_used, height_used)."""
+    if not ids:
+        return 0.0, 0.0
+    # Prefer a 2-column grid when there are 3+ satellites and a width budget.
+    cols = 2 if len(ids) >= 3 and max_width is not None else len(ids)
+    if max_width is not None and cols > 1:
+        # Cap columns so each cell fits the budget roughly.
+        cell = max((sizes[n][0] for n in ids), default=140) + H_GAP_TIGHT
+        cols = max(1, min(cols, int(max_width // cell) or 1))
+    cols = max(1, min(cols, len(ids)))
 
-    col_w = [max((sizes[n][0] for n in layer), default=160) for layer in layers]
-    # place
-    placed: dict[str, PlacedNode] = {}
-    x = MARGIN
-    y0 = MARGIN + TITLE_BAND
-    for li, layer in enumerate(layers):
-        y = y0
-        for nid in layer:
+    # Build rows
+    rows: list[list[str]] = [ids[i : i + cols] for i in range(0, len(ids), cols)]
+    y_cur = y
+    used_w = 0.0
+    for row in rows:
+        x = x0
+        row_h = 0.0
+        for nid in row:
             w, h, meta = sizes[nid]
             placed[nid] = PlacedNode(
                 id=nid,
@@ -186,40 +150,119 @@ def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
                 members=meta["members"],
                 palette=meta["palette"],
                 x=_snap(x),
-                y=_snap(y),
+                y=_snap(y_cur),
                 w=w,
                 h=h,
                 symbol=meta.get("symbol"),
             )
-            y += h + V_GAP
-        x += col_w[li] + H_GAP
+            x += w + H_GAP_TIGHT
+            row_h = max(row_h, h)
+        used_w = max(used_w, x - x0 - H_GAP_TIGHT)
+        y_cur += row_h + H_GAP_TIGHT
+    return used_w, max(0.0, y_cur - y - H_GAP_TIGHT)
 
-    # vertical align columns to top; optional center short columns
-    max_h = max((p.y + p.h for p in placed.values()), default=MARGIN) + MARGIN
-    for li, layer in enumerate(layers):
+
+def _place_band_stack(
+    ids: list[str],
+    sizes: dict[str, tuple[int, int, dict[str, Any]]],
+    x0: float,
+    y: float,
+    placed: dict[str, PlacedNode],
+) -> tuple[float, float]:
+    """Place nodes in a vertical stack; return (max_width, height_used)."""
+    y_cur = y
+    max_w = 0.0
+    for nid in ids:
+        w, h, meta = sizes[nid]
+        placed[nid] = PlacedNode(
+            id=nid,
+            kind=meta.get("kind", "class"),
+            title=meta["title"],
+            stereotype=meta.get("stereotype"),
+            members=meta["members"],
+            palette=meta["palette"],
+            x=_snap(x0),
+            y=_snap(y_cur),
+            w=w,
+            h=h,
+            symbol=meta.get("symbol"),
+        )
+        y_cur += h + V_GAP
+        max_w = max(max_w, w)
+    height = max(0.0, y_cur - y - V_GAP) if ids else 0.0
+    return max_w, height
+
+
+def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
+    page_palette = raw.get("palette", "algorithm")
+    sizes = _sizes(raw, page_palette)
+    node_ids = [n["id"] for n in raw["nodes"]]
+    # Preserve YAML order as a stable tie-breaker inside bands.
+    order_index = {n["id"]: i for i, n in enumerate(raw["nodes"])}
+    edges = list(raw.get("edges") or [])
+    forced = {n["id"]: int(n["rank"]) for n in raw["nodes"] if "rank" in n}
+    ranks = _ranks(node_ids, edges, forced)
+    max_r = max(ranks.values()) if ranks else 0
+    layers: list[list[str]] = [[] for _ in range(max_r + 1)]
+    for nid in node_ids:
+        layers[ranks[nid]].append(nid)
+    layers = _barycentric_order(layers, edges)
+    for layer in layers:
+        layer.sort(key=lambda nid: order_index.get(nid, 0))
+
+    placed: dict[str, PlacedNode] = {}
+    x = MARGIN
+    y0 = MARGIN + TITLE_BAND
+    for layer in layers:
         if not layer:
             continue
-        col_bottom = max(placed[n].y + placed[n].h for n in layer)
-        shift = (max_h - MARGIN - col_bottom) / 2
-        if shift > V_GAP:
-            for n in layer:
-                placed[n].y = _snap(placed[n].y + shift)
+        above = [n for n in layer if sizes[n][2].get("band") == "above"]
+        below = [n for n in layer if sizes[n][2].get("band") == "below"]
+        main = [n for n in layer if sizes[n][2].get("band", "main") == "main"]
 
-    pe: list[PlacedEdge] = []
-    for e in edges:
-        if e["source"] not in placed or e["target"] not in placed:
-            continue
-        pe.append(
-            PlacedEdge(
-                source=e["source"],
-                target=e["target"],
-                kind=e.get("kind", "assoc"),
-                label=e.get("label"),
+        main_w = max((sizes[n][0] for n in main), default=160) if main else 160
+        # Place above as a compact grid sized to the main stack, then main, then below.
+        y = y0
+        col_w = float(main_w)
+        if above:
+            grid_w, grid_h = _place_band_grid(
+                above,
+                sizes,
+                x,
+                y,
+                placed,
+                max_width=max(main_w * 2 + H_GAP_TIGHT, 400),
             )
+            col_w = max(col_w, grid_w)
+            y += grid_h + BAND_GAP
+        if main:
+            stack_w, stack_h = _place_band_stack(main, sizes, x, y, placed)
+            col_w = max(col_w, stack_w)
+            y += stack_h + (BAND_GAP if below else 0)
+        if below:
+            stack_w, stack_h = _place_band_stack(below, sizes, x, y, placed)
+            col_w = max(col_w, stack_w)
+
+        x += col_w + H_GAP
+
+    raw_edges = [
+        PlacedEdge(
+            source=e["source"],
+            target=e["target"],
+            kind=e.get("kind", "assoc"),
+            label=e.get("label"),
         )
+        for e in edges
+        if e["source"] in placed and e["target"] in placed
+    ]
+    pe = route_edges(list(placed.values()), raw_edges)
 
     width = max((p.x + p.w for p in placed.values()), default=400) + MARGIN
     height = max((p.y + p.h for p in placed.values()), default=300) + MARGIN
+    # South-canal waypoints can sit below the lowest box — grow the canvas.
+    for e in pe:
+        for _x, y in e.points:
+            height = max(height, y + MARGIN)
     return PageLayout(
         id=raw["id"],
         name=raw["name"],
@@ -230,126 +273,6 @@ def _fallback_layout(raw: dict[str, Any]) -> PageLayout:
     )
 
 
-def _dot_layout(raw: dict[str, Any]) -> PageLayout | None:
-    if not shutil.which("dot"):
-        return None
-    page_palette = raw.get("palette", "algorithm")
-    sizes = _sizes(raw, page_palette)
-    lines = [
-        "digraph G {",
-        "  graph [rankdir=LR, nodesep=0.6, ranksep=1.1, splines=ortho];",
-        '  node [shape=box, fixedsize=true];',
-    ]
-    for nid, (w, h, _) in sizes.items():
-        # graphviz inches; 72 pt/inch
-        lines.append(f'  "{nid}" [width={w / 72:.3f}, height={h / 72:.3f}, label="{nid}"];')
-    for e in raw.get("edges") or []:
-        if e["source"] in sizes and e["target"] in sizes:
-            # reverse for LR dependency visual: target ← source
-            lines.append(f'  "{e["source"]}" -> "{e["target"]}";')
-    lines.append("}")
-    with tempfile.TemporaryDirectory() as td:
-        src = Path(td) / "g.dot"
-        src.write_text("\n".join(lines), encoding="utf-8")
-        try:
-            out = subprocess.run(
-                ["dot", "-Tsvg", str(src)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return None
-        svg = out.stdout
-    try:
-        root = ET.fromstring(svg)
-    except ET.ParseError:
-        return None
-
-    ns = {"svg": "http://www.w3.org/2000/svg"}
-    # Graphviz SVG: g[id=nodeN] with title child = node id, ellipse/polygon for shape
-    positions: dict[str, tuple[float, float]] = {}
-    for g in root.findall(".//svg:g[@class='node']", ns) or root.findall(".//{http://www.w3.org/2000/svg}g[@class='node']"):
-        title_el = None
-        for child in g:
-            tag = child.tag.split("}")[-1]
-            if tag == "title":
-                title_el = child
-                break
-        if title_el is None or title_el.text is None:
-            continue
-        nid = title_el.text.strip()
-        # use transform translate or first shape cx/cy
-        transform = g.attrib.get("transform", "")
-        tx = ty = None
-        if "translate" in transform:
-            inner = transform.split("translate(")[1].split(")")[0]
-            parts = inner.replace(",", " ").split()
-            tx, ty = float(parts[0]), float(parts[1])
-        if tx is None:
-            for child in g:
-                tag = child.tag.split("}")[-1]
-                if tag in {"ellipse", "polygon", "rect"}:
-                    if "cx" in child.attrib:
-                        tx, ty = float(child.attrib["cx"]), float(child.attrib["cy"])
-                    elif "x" in child.attrib:
-                        tx = float(child.attrib["x"]) + float(child.attrib.get("width", 0)) / 2
-                        ty = float(child.attrib["y"]) + float(child.attrib.get("height", 0)) / 2
-                    break
-        if tx is not None and ty is not None and nid in sizes:
-            positions[nid] = (tx, ty)
-
-    if len(positions) < len(sizes):
-        return None
-
-    # Graphviz coords are centers; convert to top-left and normalize to MARGIN origin
-    xs = [positions[n][0] - sizes[n][0] / 2 for n in positions]
-    ys = [positions[n][1] - sizes[n][1] / 2 for n in positions]
-    min_x, min_y = min(xs), min(ys)
-    placed: list[PlacedNode] = []
-    for nid, (w, h, meta) in sizes.items():
-        cx, cy = positions[nid]
-        x = _snap(cx - w / 2 - min_x + MARGIN)
-        y = _snap(cy - h / 2 - min_y + MARGIN)
-        placed.append(
-            PlacedNode(
-                id=nid,
-                kind=meta.get("kind", "class"),
-                title=meta["title"],
-                stereotype=meta.get("stereotype"),
-                members=meta["members"],
-                palette=meta["palette"],
-                x=x,
-                y=y,
-                w=w,
-                h=h,
-                symbol=meta.get("symbol"),
-            )
-        )
-    pe = [
-        PlacedEdge(
-            source=e["source"],
-            target=e["target"],
-            kind=e.get("kind", "assoc"),
-            label=e.get("label"),
-        )
-        for e in raw.get("edges") or []
-        if e["source"] in sizes and e["target"] in sizes
-    ]
-    width = max(p.x + p.w for p in placed) + MARGIN
-    height = max(p.y + p.h for p in placed) + MARGIN
-    return PageLayout(
-        id=raw["id"],
-        name=raw["name"],
-        nodes=placed,
-        edges=pe,
-        width=_snap(width),
-        height=_snap(height),
-    )
-
-
 def layout_page(raw: dict[str, Any]) -> PageLayout:
-    laid = _dot_layout(raw)
-    if laid is not None:
-        return laid
+    # Pure-Python layout + explicit routing (draw.io auto-route is what made edges tangle).
     return _fallback_layout(raw)
