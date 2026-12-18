@@ -8,7 +8,7 @@ import pandas as pd
 from psycopg.rows import dict_row
 
 from api.db import resolve_database_url
-from shunya.data.market_data.constants import stored_bar_feed
+from shunya.data.market_data.settings import market_data_settings
 from shunya.enums import Feed
 
 
@@ -75,9 +75,9 @@ def ohlcv_bar_counts_in_window(
     """Return ``ticker -> valid daily bar count`` in ``alpaca_bars_daily`` for ``[start_date, end_date)``.
 
     ``0`` if the symbol or its bars are missing. ``feed`` defaults to
-    :func:`~shunya.data.market_data.constants.stored_bar_feed`.
+    :attr:`MarketDataSettings.stored_feed <shunya.data.market_data.settings.MarketDataSettings>`.
     """
-    feed = feed or stored_bar_feed()
+    feed = feed or market_data_settings().stored_feed
     if not tickers:
         return {}
     import psycopg
@@ -142,7 +142,7 @@ def validate_ohlcv_window(
     """
     if not tickers:
         raise ValueError("empty ticker list for OHLCV validation")
-    feed = feed or stored_bar_feed()
+    feed = feed or market_data_settings().stored_feed
 
     rows = ohlcv_bar_counts_in_window(tickers, start_date=start_date, end_date=end_date, feed=feed)
     missing = [t for t in tickers if rows.get(t, 0) < 1]

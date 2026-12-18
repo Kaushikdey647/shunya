@@ -8,7 +8,6 @@ without changing :class:`~shunya.algorithm.finstrat.FinStrat`.
 from __future__ import annotations
 
 import logging
-import os
 from typing import List, Optional, Protocol
 
 import pandas as pd
@@ -23,6 +22,7 @@ from shunya.integration.alpaca_settings import (
 )
 
 from ..time.types import DateLike, to_session_date
+from .market_data.settings import market_data_settings
 from .timeframes import (
     BarIndexPolicy,
     default_bar_index_policy,
@@ -30,45 +30,6 @@ from .timeframes import (
 )
 
 _LOG = logging.getLogger(__name__)
-
-
-def data_feed_for_alpaca_upstream(upstream_id: str) -> DataFeed | None:
-    """Map registry :class:`~shunya.data.market_data` upstream ids to Alpaca ``DataFeed``."""
-    u = str(upstream_id).strip().lower()
-    if u == "alpaca_sip":
-        return DataFeed.SIP
-    if u == "alpaca_iex":
-        return DataFeed.IEX
-    if u == "alpaca_delayed_sip":
-        return DataFeed.DELAYED_SIP
-    return None
-
-
-def default_alpaca_data_feed_from_env() -> DataFeed:
-    """Alpaca stock bar feed from ``SHUNYA_ALPACA_BAR_FEED`` (``sip`` default | ``iex`` | ``delayed_sip``).
-
-    SIP matches the stored bars backtests read. Daily bars are fetched after the close, past the
-    free plan's 15-minute SIP delay.
-    """
-    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "sip").strip().lower()
-    if raw == "iex":
-        return DataFeed.IEX
-    if raw in ("delayed_sip", "delayed-sip"):
-        return DataFeed.DELAYED_SIP
-    return DataFeed.SIP
-
-
-def default_alpaca_adjustment_from_env() -> Adjustment:
-    """Corporate-action adjustment from ``SHUNYA_ALPACA_BAR_ADJUSTMENT`` (``all`` default | ``split`` | ``dividend`` | ``raw``).
-
-    Alpaca's API default is ``raw``: a 4:1 split would read as a -75% bar and poison price-based alphas.
-    Adjustments are anchored at the latest bar, so the last close stays the tradable price.
-    """
-    raw = (os.environ.get("SHUNYA_ALPACA_BAR_ADJUSTMENT") or "all").strip().lower()
-    try:
-        return Adjustment(raw)
-    except ValueError as exc:
-        raise ValueError(f"SHUNYA_ALPACA_BAR_ADJUSTMENT must be raw|split|dividend|all, got {raw!r}") from exc
 
 
 class MarketDataProvider(Protocol):
@@ -102,8 +63,6 @@ class AlpacaHistoricalMarketDataProvider:
     data may differ by symbol universe; handle API errors at call time.
     """
 
-    # TODO(market-data-router): Drive bar_feed_upstream / _data_feed from capability registry.
-
     def __init__(
         self,
         *,
@@ -111,13 +70,14 @@ class AlpacaHistoricalMarketDataProvider:
         secret_key: Optional[str] = None,
         paper: bool = True,
         data_feed: Optional[DataFeed] = None,
-        bar_feed_upstream: Optional[str] = None,
         adjustment: Optional[Adjustment] = None,
         max_missing_fraction: float = 0.0,
     ) -> None:
         if not 0.0 <= float(max_missing_fraction) < 1.0:
             raise ValueError("max_missing_fraction must be in [0, 1)")
-        self._adjustment: Adjustment = adjustment if adjustment is not None else default_alpaca_adjustment_from_env()
+        env = market_data_settings()
+        self._adjustment: Adjustment = adjustment or env.adjustment
+        self._data_feed: DataFeed = data_feed or env.live_feed
         self._max_missing_fraction = float(max_missing_fraction)
         self.missing_symbols: List[str] = []
         """Symbols dropped by the last :meth:`download` (only when ``max_missing_fraction > 0``)."""
@@ -128,13 +88,6 @@ class AlpacaHistoricalMarketDataProvider:
         else:
             settings = load_alpaca_settings_from_env(default_paper=paper)
         self._client = build_stock_historical_data_client(settings)
-        if bar_feed_upstream is not None:
-            mapped = data_feed_for_alpaca_upstream(bar_feed_upstream)
-            self._data_feed: DataFeed = mapped if mapped is not None else default_alpaca_data_feed_from_env()
-        elif data_feed is not None:
-            self._data_feed = data_feed
-        else:
-            self._data_feed = default_alpaca_data_feed_from_env()
 
     def download(
         self,

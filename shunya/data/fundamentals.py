@@ -229,21 +229,6 @@ def align_fundamental_panel_to_panel_index(
     return periodic.reindex(periodic.index.union(target)).sort_index().ffill().reindex(target)
 
 
-def default_fundamental_data_provider():
-    """SEC companyfacts provider when ``DATABASE_URL`` is set; otherwise raise."""
-    from .timescale.dbutil import get_database_url
-    from .timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
-
-    try:
-        get_database_url()
-    except ValueError as exc:
-        raise RuntimeError(
-            "attach_fundamentals requires DATABASE_URL / SHUNYA_DATABASE_URL and "
-            "sec_facts populated via shunya-timescale ingest-companyfacts"
-        ) from exc
-    return SecCompanyfactsFundamentalProvider()
-
-
 __all__ = [
     "FUND",
     "FUNDAMENTAL_FIELDS",
@@ -251,7 +236,6 @@ __all__ = [
     "FundamentalDataProvider",
     "FundamentalFieldSpec",
     "align_fundamental_panel_to_panel_index",
-    "default_fundamental_data_provider",
     "default_fundamental_fields",
     "validate_fundamental_fields",
 ]

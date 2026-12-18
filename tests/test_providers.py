@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import pytest
 
+from shunya.data.market_data.settings import market_data_settings
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider
 
 
@@ -190,6 +191,7 @@ def test_alpaca_provider_defaults_to_sip_and_adjusted_bars(monkeypatch):
     assert req.adjustment == Adjustment.ALL
 
     monkeypatch.setenv("SHUNYA_ALPACA_BAR_ADJUSTMENT", "nope")
+    market_data_settings.cache_clear()
     with pytest.raises(ValueError, match="SHUNYA_ALPACA_BAR_ADJUSTMENT"):
         AlpacaHistoricalMarketDataProvider(api_key="k", secret_key="s")
 

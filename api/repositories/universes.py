@@ -18,6 +18,8 @@ from api.schemas.models import (
     UniversePatch,
     UniverseSummaryOut,
 )
+from shunya.data.market_data.settings import market_data_settings
+from shunya.data.timescale.sec_facts_provider import latest_market_caps
 
 
 def _parse_uuid(uid: str) -> Optional[UUID]:
@@ -455,12 +457,9 @@ def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
         for k, v in sorted(industry_counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
 
-    from shunya.data.market_data.constants import stored_bar_feed
-    from shunya.data.timescale.sec_facts_provider import latest_market_caps
-
     with psycopg.connect(resolve_database_url()) as conn:
         with conn.cursor() as cur:
-            caps = list(latest_market_caps(cur, constituent_tickers(str(u)), feed=stored_bar_feed()).values())
+            caps = list(latest_market_caps(cur, constituent_tickers(str(u)), feed=market_data_settings().stored_feed).values())
 
     def _med(xs: list[float]) -> Optional[float]:
         if not xs:

@@ -23,7 +23,8 @@ Every variable below is read by current code. The API loads a repo-root `.env` (
 | `SHUNYA_ALPACA_BAR_FEED` | `sip` | `AlpacaHistoricalMarketDataProvider`, market routing | Feed for live bar fetches: `iex`, `sip`, `delayed_sip`. |
 | `SHUNYA_ALPACA_BAR_ADJUSTMENT` | `all` | `AlpacaHistoricalMarketDataProvider` | `all`, `split`, `dividend`, `raw` for live fetches (Alpaca's own default is `raw`). |
 | `SHUNYA_STORED_BAR_FEED` | `sip` | `TimescaleAlpacaProvider`, dashboard, universe analytics | Which `alpaca_bars_daily.feed` to read: `sip` or `iex`. |
-| `SHUNYA_MARKET_DATA_DEMO_RELAXED` | off | market routing | Truthy relaxes route eligibility for demos. |
+
+The three bar variables above are parsed once per process into `shunya.data.market_data.settings.MarketDataSettings`; an unknown value raises `ValueError` naming the variable.
 | `SHUNYA_TLS_VERIFY` | verify | Alpaca REST clients | `0`/`false`/`no`/`off` disables certificate verification (only behind corporate TLS inspection). |
 
 ## SEC

@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 import pandas as pd
+import pytest
 
 from shunya.data.fints import finTs
+from shunya.data.market_data.settings import market_data_settings
 from shunya.data.timeframes import default_bar_index_policy
 
 
@@ -43,3 +45,11 @@ def make_stub_fints(
     stub._bar_index_policy = default_bar_index_policy()
     stub._trading_axis_mode = "observed"
     return stub
+
+
+@pytest.fixture(autouse=True)
+def _fresh_market_data_settings():
+    """Re-read market-data env per test (``monkeypatch.setenv`` must take effect)."""
+    market_data_settings.cache_clear()
+    yield
+    market_data_settings.cache_clear()

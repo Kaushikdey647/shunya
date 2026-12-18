@@ -12,8 +12,7 @@ from alpaca.data.timeframe import TimeFrame
 
 from api.schemas.models import MarketSnapshotRow, OhlcvProvenance
 from api.services.market_exceptions import MarketProviderError
-from shunya.data.market_data.resolve import env_alpaca_bar_upstream_id
-from shunya.data.providers import default_alpaca_data_feed_from_env
+from shunya.data.market_data.settings import market_data_settings
 from shunya.integration.alpaca_settings import (
     build_stock_historical_data_client,
     try_load_alpaca_settings_from_env,
@@ -43,7 +42,8 @@ def build_snapshot(symbols: list[str], *, client: Any | None = None) -> list[Mar
 
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=_LOOKBACK_CALENDAR_DAYS)
-    upstream = env_alpaca_bar_upstream_id()
+    env = market_data_settings()
+    upstream = env.live_upstream_id
     try:
         barset = data_client.get_stock_bars(
             StockBarsRequest(
@@ -51,7 +51,7 @@ def build_snapshot(symbols: list[str], *, client: Any | None = None) -> list[Mar
                 timeframe=TimeFrame.Day,
                 start=start,
                 end=end,
-                feed=default_alpaca_data_feed_from_env(),
+                feed=env.live_feed,
             )
         )
     except Exception as exc:  # noqa: BLE001

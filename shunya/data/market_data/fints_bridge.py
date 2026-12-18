@@ -7,7 +7,8 @@ from shunya.data.market_data.errors import (
     MARKET_ROUTE_NO_CREDENTIALS,
     MarketRouteError,
 )
-from shunya.data.market_data.resolve import env_alpaca_bar_upstream_id, resolve_market_route
+from shunya.data.market_data.resolve import resolve_market_route
+from shunya.data.market_data.settings import market_data_settings
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider, MarketDataProvider
 from shunya.errors import ErrorCode, FinTsConfigurationError
 from shunya.schemas import FinTsRequest
@@ -16,17 +17,14 @@ from shunya.schemas import FinTsRequest
 def _fints_route_context(req: FinTsRequest) -> MarketDataRouteContext:
     """Build a :class:`MarketDataRouteContext` from a :class:`FinTsRequest`."""
     syms = tuple(str(t).strip() for t in req.ticker_list if str(t).strip())
-    return MarketDataRouteContext(
-        symbols=syms,
-        demo_relaxed=False,
-    )
+    return MarketDataRouteContext(symbols=syms)
 
 
 def _route_mode_for_fints(provider: str) -> str:
     """Map FinTS ``alpaca`` provider to the env-configured Alpaca bar upstream id."""
     p = str(provider).strip().lower()
     if p == "alpaca":
-        return env_alpaca_bar_upstream_id()
+        return market_data_settings().live_upstream_id
     return p
 
 
@@ -55,7 +53,7 @@ def resolve_market_data_provider(req: FinTsRequest) -> MarketDataProvider:
         ) from exc
 
     if mode_in == "alpaca":
-        return AlpacaHistoricalMarketDataProvider(bar_feed_upstream=route_mode)
+        return AlpacaHistoricalMarketDataProvider()
 
     # auto / timescale / best_effort: stored Alpaca bars (DB only, no network).
     try:

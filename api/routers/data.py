@@ -18,7 +18,7 @@ from api.schemas.models import (
     DataSummaryRequest,
     DataSummaryResponse,
 )
-from shunya.data.market_data.constants import stored_bar_feed
+from shunya.data.market_data.settings import market_data_settings
 from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
 
@@ -57,7 +57,7 @@ async def get_data_dashboard(
     try:
         return await asyncio.to_thread(
             compute_data_dashboard,
-            feed=feed or stored_bar_feed(),
+            feed=feed or market_data_settings().stored_feed,
             bucket=bucket,
             max_buckets=max_buckets,
         )

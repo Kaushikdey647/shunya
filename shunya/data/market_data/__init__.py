@@ -12,8 +12,6 @@ from shunya.data.market_data.errors import (
 from shunya.data.market_data.registry import UPSTREAM_CAPABILITIES, UpstreamCapability, capability_for
 from shunya.data.market_data.resolve import (
     alpaca_market_keys_available,
-    env_alpaca_bar_upstream_id,
-    env_demo_relaxed,
     resolve_market_route,
 )
 from shunya.data.market_data.types import (
@@ -47,8 +45,6 @@ __all__ = [
     "UpstreamSourceId",
     "alpaca_market_keys_available",
     "capability_for",
-    "env_alpaca_bar_upstream_id",
-    "env_demo_relaxed",
     "is_upstream_source_id",
     "resolve_market_route",
 ]

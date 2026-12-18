@@ -17,7 +17,7 @@ from shunya.data.providers import AlpacaHistoricalMarketDataProvider
 
 
 def _ctx_daily() -> MarketDataRouteContext:
-    return MarketDataRouteContext(symbols=("SPY",), demo_relaxed=False)
+    return MarketDataRouteContext(symbols=("SPY",))
 
 
 def test_resolve_auto_daily_prefers_alpaca_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -49,7 +49,7 @@ def test_resolve_explicit_alpaca_requires_keys(monkeypatch: pytest.MonkeyPatch) 
     assert ei.value.code == MARKET_ROUTE_NO_CREDENTIALS
 
 
-def test_alpaca_provider_passes_feed_matching_bar_feed_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_alpaca_provider_passes_explicit_data_feed(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: list[object] = []
 
     class _B:
@@ -82,7 +82,7 @@ def test_alpaca_provider_passes_feed_matching_bar_feed_upstream(monkeypatch: pyt
         "shunya.data.providers.build_stock_historical_data_client",
         lambda _settings: _Factory(),
     )
-    p = AlpacaHistoricalMarketDataProvider(api_key="k", secret_key="s", bar_feed_upstream="alpaca_iex")
+    p = AlpacaHistoricalMarketDataProvider(api_key="k", secret_key="s", data_feed=DataFeed.IEX)
     p.download(["AAPL"], "2024-01-01", "2024-01-10")
     assert len(captured) == 1
     assert captured[0].feed == DataFeed.IEX

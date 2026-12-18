@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from shunya.data.timescale.ohlcv_window import period_to_utc_bounds
 

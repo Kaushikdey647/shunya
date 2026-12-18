@@ -8,9 +8,7 @@ import pandas as pd
 import pytest
 
 from api.errors import FinTsConfigurationError
-from api.fin_ts_factory import build_fin_ts
 from api.runner import run_backtest_from_payload
-from api.schemas.models import FinTsRequest
 
 
 def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,7 +7,6 @@ from .fundamentals import (
     FundamentalDataProvider,
     FundamentalFieldSpec,
     align_fundamental_panel_to_panel_index,
-    default_fundamental_data_provider,
     default_fundamental_fields,
 )
 from .providers import (
@@ -34,7 +33,6 @@ __all__ = [
     "FUNDAMENTAL_FIELDS",
     "FundamentalDataProvider",
     "FundamentalFieldSpec",
-    "default_fundamental_data_provider",
     "MarketDataProvider",
     "PanelAlignReport",
     "PanelQADiagnostics",

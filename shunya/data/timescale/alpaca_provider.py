@@ -23,7 +23,7 @@ from ..timeframes import (
     default_bar_index_policy,
     normalize_history_index,
 )
-from ..market_data.constants import stored_bar_feed
+from ..market_data.settings import market_data_settings
 from .dbutil import get_database_url
 
 _COLUMNS = ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"]
@@ -103,7 +103,7 @@ class TimescaleAlpacaProvider:
     """Default backtest source: adjusted daily bars (``Open High Low Close Volume VWAP TradeCount``) from the DB.
 
     Daily bars only. ``end`` is exclusive. ``feed`` selects which
-    stored feed to read (default :func:`~shunya.data.market_data.constants.stored_bar_feed`).
+    stored feed to read (default :attr:`MarketDataSettings.stored_feed <shunya.data.market_data.settings.MarketDataSettings>`).
     ``adjustment``: ``all`` (splits + cash dividends), ``split`` or ``raw``.
     Requires ``DATABASE_URL`` and the ``timescale`` extra. Never calls an external API.
     """
@@ -116,7 +116,7 @@ class TimescaleAlpacaProvider:
         adjustment: AdjustmentMode = "all",
     ) -> None:
         try:
-            self._feed = Feed(feed) if feed else stored_bar_feed()
+            self._feed = Feed(feed) if feed else market_data_settings().stored_feed
         except ValueError:
             raise ValueError(f"feed must be one of {[f.value for f in Feed]}, got {feed!r}") from None
         self._dsn = dsn or get_database_url()

@@ -54,10 +54,6 @@ class RunnerConfig:
 FinTsLoader = Callable[[Sequence[str], date, int], finTs]
 
 
-def _default_loader(tickers: Sequence[str], signal_date: date, lookback_days: int) -> finTs:
-    return signals.load_daily_fin_ts(tickers, signal_date, lookback_days)
-
-
 @dataclass(frozen=True)
 class SessionPlan:
     """Last completed session ``T`` and the session after it ``N``."""
@@ -155,7 +151,7 @@ def plan_book(
     plan: SessionPlan,
     *,
     cfg: RunnerConfig,
-    load_fin_ts: FinTsLoader = _default_loader,
+    load_fin_ts: FinTsLoader,
 ) -> BookPlan:
     """Compute sleeve targets → net → risk vet → whole-share deltas vs Alpaca positions."""
     acct = broker.account()
@@ -281,7 +277,7 @@ def submit_book(
     run_id: str,
     *,
     cfg: RunnerConfig,
-    load_fin_ts: FinTsLoader = _default_loader,
+    load_fin_ts: FinTsLoader,
 ) -> Dict[str, Any]:
     """Plan, persist targets, submit OPG orders through the guarded broker; mark run ``submitted``."""
     acct = broker.account()
@@ -407,7 +403,7 @@ def tick(
     *,
     now: Optional[datetime] = None,
     cfg: RunnerConfig = RunnerConfig(),
-    load_fin_ts: FinTsLoader = _default_loader,
+    load_fin_ts: FinTsLoader,
 ) -> Dict[str, Any]:
     """One scheduler firing: reconcile due runs, then submit if inside the window. Idempotent."""
     now = now or datetime.now(timezone.utc)

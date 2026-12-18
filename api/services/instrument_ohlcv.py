@@ -11,7 +11,7 @@ from api.schemas.models import (
     OhlcvBar,
     OhlcvProvenance,
 )
-from shunya.data.market_data.constants import stored_bar_feed
+from shunya.data.market_data.settings import market_data_settings
 from shunya.data.ohlcv_multindex import flatten_ohlcv_for_symbol
 from shunya.data.timescale.alpaca_ingest import SIP_HISTORY_START
 from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
@@ -78,7 +78,7 @@ def resolve_instrument_ohlcv_sync(symbol: str, interval: str, period: str) -> In
     start = max(start, pd.Timestamp(SIP_HISTORY_START, tz="UTC"))
     require_coverage([symbol], start.date(), end_exclusive.date())
 
-    feed = stored_bar_feed()
+    feed = market_data_settings().stored_feed
     panel = TimescaleAlpacaProvider(dsn=resolve_database_url(), feed=feed).download(
         [symbol], start, end_exclusive
     )

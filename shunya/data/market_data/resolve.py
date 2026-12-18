@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 from shunya.data.market_data.constants import STORED_OHLCV_DEFAULT_UPSTREAM_ID
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.decision import MarketRouteDecision
@@ -14,24 +12,9 @@ from shunya.data.market_data.errors import (
     MarketRouteError,
 )
 from shunya.data.market_data.registry import capability_for
+from shunya.data.market_data.settings import market_data_settings
 from shunya.data.market_data.types import RouteMode, is_upstream_source_id
 from shunya.integration.alpaca_settings import try_load_alpaca_settings_from_env
-
-
-def env_demo_relaxed() -> bool:
-    """True when ``SHUNYA_MARKET_DATA_DEMO_RELAXED`` is set to a truthy value."""
-    raw = os.environ.get("SHUNYA_MARKET_DATA_DEMO_RELAXED", "")
-    return str(raw).strip().lower() in ("1", "true", "yes", "on")
-
-
-def env_alpaca_bar_upstream_id() -> str:
-    """Resolve ``SHUNYA_ALPACA_BAR_FEED`` to ``alpaca_sip`` (default), ``alpaca_iex``, or delayed SIP."""
-    raw = (os.environ.get("SHUNYA_ALPACA_BAR_FEED") or "sip").strip().lower()
-    if raw == "iex":
-        return "alpaca_iex"
-    if raw in ("delayed_sip", "delayed-sip"):
-        return "alpaca_delayed_sip"
-    return "alpaca_sip"
 
 
 def alpaca_market_keys_available() -> bool:
@@ -58,7 +41,7 @@ def resolve_market_route(ctx: MarketDataRouteContext, mode: RouteMode) -> Market
     - any :func:`is_upstream_source_id` value — deterministic upstream (may still use Timescale when policy allows)
     """
     keys = alpaca_market_keys_available()
-    alpaca_upstream = env_alpaca_bar_upstream_id()
+    alpaca_upstream = market_data_settings().live_upstream_id
     stored = STORED_OHLCV_DEFAULT_UPSTREAM_ID
 
     if mode == "auto":

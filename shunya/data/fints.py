@@ -13,7 +13,6 @@ from ..time.types import DateLike, DateRange, to_session_date
 from .fints_config import FinTsConfig
 from .providers import MarketDataProvider
 from .fundamentals import (
-    default_fundamental_data_provider,
     FundamentalDataProvider,
     align_fundamental_panel_to_panel_index,
     validate_fundamental_fields,
@@ -198,7 +197,9 @@ class finTs:
         }
         self._attach_classifications(class_map)
         if config.attach_fundamentals:
-            fund_provider = fundamental_data or default_fundamental_data_provider()
+            if fundamental_data is None:
+                raise ValueError("attach_fundamentals=True requires fundamental_data (e.g. SecCompanyfactsFundamentalProvider())")
+            fund_provider = fundamental_data
             self._attach_fundamentals(
                 fund_provider,
                 fields=config.fundamental_fields,

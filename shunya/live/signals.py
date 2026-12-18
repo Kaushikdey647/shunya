@@ -8,7 +8,6 @@ and sized by the runner.
 from __future__ import annotations
 
 import math
-import os
 from datetime import date, timedelta
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -19,6 +18,7 @@ from shunya.algorithm.finstrat import FinStrat
 from shunya.algorithm.inline_alpha import resolve_alpha_from_source
 from shunya.data.fints import finTs
 from shunya.data.fints_config import FinTsConfig
+from shunya.data.fundamentals import FundamentalDataProvider
 from shunya.data.providers import MarketDataProvider
 from shunya.schemas.transforms import finstrat_params, finstrat_params_json
 
@@ -53,25 +53,16 @@ def load_daily_fin_ts(
     signal_date: date,
     lookback_days: int,
     *,
-    market_data: Optional[MarketDataProvider] = None,
+    market_data: MarketDataProvider,
+    fundamental_data: Optional[FundamentalDataProvider] = None,
 ) -> finTs:
     """Daily bars ``[signal_date - lookback_days, signal_date]`` (Alpaca, split/dividend adjusted, by default).
 
     Missing symbols (up to :data:`MAX_MISSING_FRACTION`) and NaN bars are tolerated; FinStrat skips non-finite names per date.
     More missing than that raises :class:`StaleDataError` (the runner auto-halts).
     """
-    if market_data is None:
-        from shunya.data.providers import AlpacaHistoricalMarketDataProvider
-
-        market_data = AlpacaHistoricalMarketDataProvider(max_missing_fraction=MAX_MISSING_FRACTION)
     start = pd.Timestamp(signal_date - timedelta(days=int(lookback_days)))
     end = pd.Timestamp(signal_date + timedelta(days=1))  # end exclusive
-    # Attach SEC fun.* when Timescale DSN is configured (same store as backtests).
-    fundamental_data = None
-    if os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL"):
-        from shunya.data.timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
-
-        fundamental_data = SecCompanyfactsFundamentalProvider()
     try:
         config = FinTsConfig(
             start_date=start,

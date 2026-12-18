@@ -23,7 +23,7 @@ from api.schemas.models import (
     UniverseTickerListOut,
 )
 from api.services.universe_return_analytics import compute_universe_return_analytics
-from shunya.data.market_data.constants import stored_bar_feed
+from shunya.data.market_data.settings import market_data_settings
 from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
 
@@ -229,7 +229,7 @@ async def get_universe_return_analytics(
         compute_universe_return_analytics,
         uid,
         period=period,
-        feed=feed or stored_bar_feed(),
+        feed=feed or market_data_settings().stored_feed,
         max_members=max_members,
         n_pca_components=n_pca_components,
     )

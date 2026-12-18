@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, status
 from api.coverage import coverage_gaps
 from api.repositories import ingest_jobs as repo
 from api.schemas.models import CoverageOut, DownloadCreate, IngestJobOut
-from shunya.data.market_data.constants import stored_bar_feed
+from shunya.data.market_data.settings import market_data_settings
 from shunya.errors import ErrorCode, ShunyaError
 
 router = APIRouter(tags=["downloads"])
@@ -36,7 +36,7 @@ async def get_coverage(
 @router.post("/downloads", response_model=IngestJobOut, status_code=status.HTTP_201_CREATED)
 def create_download(body: DownloadCreate) -> IngestJobOut:
     """Queue a download, or return the queued / running job that already covers the request."""
-    feed = stored_bar_feed()
+    feed = market_data_settings().stored_feed
     existing = repo.find_active_job(body.tickers, body.start, body.end, feed)
     if existing is not None:
         return existing
