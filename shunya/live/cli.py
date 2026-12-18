@@ -20,13 +20,17 @@ from shunya.live.broker import AlpacaBroker
 from shunya.live.control import engage_kill, read_control, resume
 from shunya.live.runner import FinTsLoader, RunnerConfig, plan_book, plan_sessions, tick
 from shunya.live.status import build_status
+from shunya.db.engine import database_url
 from shunya.db.migrate import upgrade
 from shunya.live.store import PostgresLiveStore
 
 
 def _fin_ts_loader() -> FinTsLoader:
     """Alpaca daily bars, plus SEC ``fun.*`` when the market-data DSN is configured (same store as backtests)."""
-    market_dsn = os.environ.get("DATABASE_URL") or os.environ.get("SHUNYA_DATABASE_URL")
+    try:
+        market_dsn = database_url()
+    except RuntimeError:
+        market_dsn = None
     return partial(
         signals.load_daily_fin_ts,
         market_data=AlpacaHistoricalMarketDataProvider(max_missing_fraction=signals.MAX_MISSING_FRACTION),

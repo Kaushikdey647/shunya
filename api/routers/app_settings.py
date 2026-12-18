@@ -28,7 +28,7 @@ _log = logging.getLogger(__name__)
 class AppSettingsEnvironmentOut(BaseModel):
     """Non-secret deployment flags (no values for tokens/URLs)."""
 
-    database_configured: bool = Field(description="DATABASE_URL or SHUNYA_API_DATABASE_URL is set")
+    database_configured: bool = Field(description="DATABASE_URL or SHUNYA_DATABASE_URL is set")
     alpaca_enabled: bool
     ollama_host_configured: bool
     admin_write_configured: bool = Field(

@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import List, Sequence
 
-from shunya.db.engine import get_engine
+from shunya.db.engine import database_url, get_engine
 from shunya.db.migrate import upgrade
 
 from . import alpaca_ingest as ai
@@ -254,12 +254,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     argv, argv_durl = _extract_database_url_from_argv(argv)
     parser = build_parser()
     args = parser.parse_args(argv)
-    durl = (
-        argv_durl
-        or os.environ.get("DATABASE_URL")
-        or os.environ.get("SHUNYA_DATABASE_URL")
-    )
-    if not durl:
+    if argv_durl:
+        os.environ["DATABASE_URL"] = argv_durl
+    try:
+        database_url()
+    except RuntimeError:
         print(
             "No database URL: set DATABASE_URL (or SHUNYA_DATABASE_URL), or pass "
             "--database-url anywhere on the command line, e.g.\n"
@@ -271,7 +270,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    os.environ["DATABASE_URL"] = durl
 
     if args.cmd == "migrate":
         return cmd_migrate(args)
