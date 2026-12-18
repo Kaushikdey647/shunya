@@ -1,0 +1,104 @@
+# Curated UML for finTs, providers, and tensor bundle (data layer).
+id: data-layer
+name: Data layer
+palette: data
+
+nodes:
+  - id: MarketDataProvider
+    kind: interface
+    title: MarketDataProvider
+    symbol: shunya.data.providers.MarketDataProvider
+    members:
+      - "+ download(tickers, start, end, ...): DataFrame"
+
+  - id: TimescaleAlpacaProvider
+    kind: class
+    title: TimescaleAlpacaProvider
+    symbol: shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider
+    members:
+      - "+ download(...)  # Timescale SIP/IEX bars"
+      - "adjusts prices at read time"
+
+  - id: AlpacaHistoricalMarketDataProvider
+    kind: class
+    title: AlpacaHistoricalMarketDataProvider
+    symbol: shunya.data.providers.AlpacaHistoricalMarketDataProvider
+    members:
+      - "+ download(...)  # Alpaca REST"
+
+  - id: FundamentalDataProvider
+    kind: interface
+    title: FundamentalDataProvider
+    symbol: shunya.data.fundamentals.FundamentalDataProvider
+    members:
+      - "+ fetch(tickers, start, end, ...): DataFrame"
+
+  - id: SecCompanyfactsFundamentalProvider
+    kind: class
+    title: SecCompanyfactsFundamentalProvider
+    symbol: shunya.data.timescale.sec_facts_provider.SecCompanyfactsFundamentalProvider
+    members:
+      - "+ fetch(...)  # point-in-time fun.*"
+
+  - id: BarIndexPolicy
+    kind: class
+    stereotype: frozen dataclass
+    title: BarIndexPolicy
+    symbol: shunya.data.timeframes.BarIndexPolicy
+    members:
+      - "+ naive: bool = True"
+      - "+ daily_anchor: timezone | utc"
+
+  - id: finTs
+    kind: class
+    title: finTs
+    symbol: shunya.data.fints.finTs
+    members:
+      - "+ config: FinTsConfig"
+      - "+ market_data: MarketDataProvider"
+      - "+ fundamental_data: Optional[...]"
+      - "+ classifications: Optional[Mapping]"
+      - "+ bar_index_policy: BarIndexPolicy"
+      - "+ df: MultiIndex (Ticker, Date)"
+      - "+ get_or_build_context_ohlcv_tensor_bundle()"
+      - "+ align_universe(...) / qa_diagnostics()"
+
+  - id: ContextOhlcvTensorBundle
+    kind: class
+    stereotype: dataclass
+    title: ContextOhlcvTensorBundle
+    symbol: shunya.data.fints.ContextOhlcvTensorBundle
+    members:
+      - "+ calendar / ticker_order"
+      - "+ open/high/low/close/volume"
+      - "+ vwap / trade_count"
+      - "+ extras: Dict[str, ndarray]"
+
+  - id: PanelAlignReport
+    kind: class
+    stereotype: frozen dataclass
+    title: PanelAlignReport
+    symbol: shunya.data.fints.PanelAlignReport
+    members:
+      - "+ kept_tickers / dropped_tickers"
+      - "+ drop_reasons / as_dict()"
+
+  - id: PanelQADiagnostics
+    kind: class
+    stereotype: frozen dataclass
+    title: PanelQADiagnostics
+    symbol: shunya.data.fints.PanelQADiagnostics
+    members:
+      - "+ duplicate_rows / missing_ticker_dates"
+      - "+ invalid_ohlcv_rows / warnings"
+
+edges:
+  - {source: TimescaleAlpacaProvider, target: MarketDataProvider, kind: inherit}
+  - {source: AlpacaHistoricalMarketDataProvider, target: MarketDataProvider, kind: inherit}
+  - {source: SecCompanyfactsFundamentalProvider, target: FundamentalDataProvider, kind: inherit}
+  - {source: finTs, target: MarketDataProvider, kind: assoc}
+  - {source: finTs, target: FundamentalDataProvider, kind: assoc}
+  - {source: finTs, target: BarIndexPolicy, kind: compose}
+  - {source: finTs, target: ContextOhlcvTensorBundle, kind: assoc, label: builds}
+  - {source: finTs, target: PanelAlignReport, kind: assoc}
+  - {source: finTs, target: PanelQADiagnostics, kind: assoc}

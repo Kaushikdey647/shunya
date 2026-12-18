@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
@@ -36,7 +38,7 @@ def test_finbt_runs_and_returns_metrics():
     assert isinstance(res, FinBTResults)
     assert bt.results is res
     out = res.to_dict()
-    assert res.metrics == out["metrics"]
+    assert asdict(res.metrics) == out["metrics"]
     assert "metrics" in out
     assert "equity_curve" in out
     assert "turnover_history" in out
@@ -145,14 +147,14 @@ def test_simulator_fills_next_open_with_capped_slippage_and_commission() -> None
         cash=1000.0, costs=CostModel(0.001, 0.01), constraints=ConstraintsConfig(),
     )
     # Bar 0 sizes 500 USD per name on the close; nothing fills until bar 1's open.
-    np.testing.assert_allclose(out["fill_size"][0], [0.0, 0.0])
-    np.testing.assert_allclose(out["fill_size"][1], [50.0, 50.0])
+    np.testing.assert_allclose(out.fill_size[0], [0.0, 0.0])
+    np.testing.assert_allclose(out.fill_size[1], [50.0, 50.0])
     # Buys pay open * 1.01, capped at the bar's high (11.05 < 11.11).
-    np.testing.assert_allclose(out["fill_price"][1], [11.05, 20.2], rtol=1e-6)
+    np.testing.assert_allclose(out.fill_price[1], [11.05, 20.2], rtol=1e-6)
     cash1 = 1000.0 - (50 * 11.05 + 50 * 20.2) * 1.001
-    np.testing.assert_allclose(out["equity"][1], cash1 + 50 * 11.0 + 50 * 20.0, rtol=1e-6)
+    np.testing.assert_allclose(out.equity[1], cash1 + 50 * 11.0 + 50 * 20.0, rtol=1e-6)
     # Bar 1 rebalances to half the (lower) equity each: both names sell at bar 2's open,
     # receiving open * 0.99 floored at the low (19.8 -> 19.9).
-    assert (out["fill_size"][2] < 0).all()
-    np.testing.assert_allclose(out["fill_price"][2], [11.88, 19.9], rtol=1e-6)
-    np.testing.assert_allclose(out["targets"][1], [out["equity"][1] / 2] * 2, rtol=1e-6)
+    assert (out.fill_size[2] < 0).all()
+    np.testing.assert_allclose(out.fill_price[2], [11.88, 19.9], rtol=1e-6)
+    np.testing.assert_allclose(out.targets[1], [out.equity[1] / 2] * 2, rtol=1e-6)

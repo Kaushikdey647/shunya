@@ -19,7 +19,7 @@ The constraint kernels mirror the dict helpers in :mod:`shunya.algorithm.targets
 from __future__ import annotations
 
 from functools import partial
-from typing import Dict, NamedTuple, Tuple
+from typing import NamedTuple, Tuple, Union
 
 import jax
 import jax.numpy as jnp
@@ -102,6 +102,22 @@ class _Params(NamedTuple):
     fracs: jnp.ndarray
 
 
+_Arr = Union[jax.Array, np.ndarray]
+
+
+class SimOutput(NamedTuple):
+    """Per-bar scan records: ``(T,)`` for ``equity`` / ``rebalance``, ``(T, n)`` for ``targets``
+    (dollar, after constraints) / ``fill_size`` / ``fill_price``, ``(T, 4)`` for ``breaches``
+    (group gross cap, group net cap, turnover, ADV)."""
+
+    equity: _Arr
+    targets: _Arr
+    rebalance: _Arr
+    fill_size: _Arr
+    fill_price: _Arr
+    breaches: _Arr
+
+
 class _Carry(NamedTuple):
     cash: jnp.ndarray
     shares: jnp.ndarray
@@ -113,7 +129,7 @@ class _Carry(NamedTuple):
 @partial(jax.jit, static_argnames=("num_groups", "on"))
 def _scan(
     bars: _Bar, params: _Params, cash: jnp.ndarray, *, num_groups: int, on: Tuple[bool, bool, bool, bool]
-) -> Dict[str, jnp.ndarray]:
+) -> SimOutput:
     """``on`` enables (group gross, group net, turnover, ADV); it and ``num_groups`` are compile-time keys."""
     n = bars.close.shape[1]
     f_gross, f_net, f_turn, f_adv = params.fracs[0], params.fracs[1], params.fracs[2], params.fracs[3]
@@ -146,14 +162,7 @@ def _scan(
             breaches = breaches.at[3].set(hit & s.has_prev)
         t = jnp.where(b.active, t, 0.0)
 
-        out = {
-            "equity": equity,
-            "targets": t,
-            "rebalance": reb,
-            "fill_size": s.pending,
-            "fill_price": price,
-            "breaches": breaches & reb,
-        }
+        out = SimOutput(equity, t, reb, s.pending, price, breaches & reb)
         order = jnp.where(reb, t / b.close - shares, 0.0)
         return _Carry(cash_, shares, order, jnp.where(reb, t, s.prev), s.has_prev | reb), out
 
@@ -177,13 +186,8 @@ def simulate(
     cash: float,
     costs: CostModel,
     constraints: ConstraintsConfig,
-) -> Dict[str, np.ndarray]:
-    """
-    Run the bar scan over ``(T, n)`` inputs and return per-bar numpy arrays: ``equity``
-    ``(T,)``, ``targets`` ``(T, n)`` (dollar, after constraints), ``rebalance`` ``(T,)``,
-    ``fill_size`` / ``fill_price`` ``(T, n)`` and ``breaches`` ``(T, 4)`` (gross cap, net
-    cap, turnover, ADV).
-    """
+) -> SimOutput:
+    """Run the bar scan over ``(T, n)`` inputs; the :class:`SimOutput` fields are numpy arrays."""
     fr = (
         constraints.sector_gross_cap_fraction,
         constraints.group_net_cap_fraction,
@@ -202,4 +206,4 @@ def simulate(
         num_groups=max(int(num_groups), 1),
         on=(fr[0] is not None, fr[1] is not None, fr[2] is not None, fr[3] is not None),
     )
-    return {k: np.asarray(v) for k, v in out.items()}
+    return SimOutput(*map(np.asarray, out))

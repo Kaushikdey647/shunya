@@ -1,0 +1,122 @@
+# Component diagram for FastAPI, workers, and FinBT port (API layer).
+id: api-and-workers
+name: API and workers
+palette: api
+
+nodes:
+  - id: web
+    kind: component
+    title: Web UI / clients
+    members:
+      - "Vite + React (ui/)"
+
+  - id: main
+    kind: component
+    title: api/main.py (FastAPI)
+    members:
+      - "exception_handlers"
+      - "health_checks / settings"
+
+  - id: routers
+    kind: component
+    title: routers/
+    members:
+      - "alphas · backtests · data"
+      - "universes · indices · instruments"
+      - "market · downloads · app_settings"
+      - "live · live_bridge"
+
+  - id: schemas
+    kind: component
+    title: schemas/models.py
+    members:
+      - "Pydantic request/response"
+      - "reuses shunya.schemas / enums"
+
+  - id: repos
+    kind: component
+    title: repositories/
+    members:
+      - "alphas · backtests · universes"
+      - "ingest_jobs · runtime_config"
+
+  - id: services
+    kind: component
+    title: services/
+    members:
+      - "instrument_* · market_*"
+      - "universe_return_analytics"
+
+  - id: worker
+    kind: component
+    title: worker.py / worker_job.py
+    members:
+      - "claim_next_queued_job"
+      - "backtest queue loop"
+
+  - id: ingest
+    kind: component
+    title: ingest_worker.py
+    members:
+      - "Timescale ingest jobs"
+
+  - id: runner
+    kind: component
+    title: runner.py
+    members:
+      - "run_backtest via BacktestEngine"
+      - "fin_ts_factory · serializer"
+
+  - id: port
+    kind: interface
+    title: BacktestEngine
+    symbol: shunya.ports.backtest_engine.BacktestEngine
+    members:
+      - "+ run_backtest(...)"
+
+  - id: engine
+    kind: class
+    title: FinBTBacktestEngine
+    symbol: shunya.adapters.finbt_engine.FinBTBacktestEngine
+    members:
+      - "FinStrat.weights() + FinBT.run()"
+
+  - id: db
+    kind: component
+    title: Postgres / Timescale
+    palette: external
+    members:
+      - "bars · reference · jobs · live_*"
+
+  - id: livemain
+    kind: component
+    title: api/live_main.py
+    members:
+      - "hosted live service"
+      - "shunya.live runner + store"
+
+  - id: alpaca
+    kind: component
+    title: Alpaca (REST only)
+    palette: external
+    members:
+      - "trading + SIP bars"
+
+edges:
+  - {source: web, target: main, kind: assoc}
+  - {source: main, target: routers, kind: assoc}
+  - {source: routers, target: repos, kind: assoc}
+  - {source: routers, target: services, kind: assoc}
+  - {source: routers, target: schemas, kind: dep}
+  - {source: worker, target: repos, kind: dep}
+  - {source: worker, target: runner, kind: assoc}
+  - {source: ingest, target: repos, kind: assoc}
+  - {source: ingest, target: db, kind: assoc}
+  - {source: repos, target: db, kind: assoc}
+  - {source: services, target: db, kind: assoc}
+  - {source: runner, target: port, kind: assoc}
+  - {source: engine, target: port, kind: inherit}
+  - {source: runner, target: engine, kind: dep}
+  - {source: livemain, target: alpaca, kind: assoc}
+  - {source: livemain, target: db, kind: assoc}
+  - {source: services, target: alpaca, kind: dep}

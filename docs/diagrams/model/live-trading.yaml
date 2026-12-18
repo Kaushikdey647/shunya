@@ -1,0 +1,176 @@
+# Curated UML for daily OPG live runner (live layer).
+id: live-trading
+name: Live trading
+palette: live
+
+nodes:
+  - id: Broker
+    kind: interface
+    title: Broker
+    symbol: shunya.live.broker.Broker
+    members:
+      - "+ clock() / sessions(start, end)"
+      - "+ account() / positions() / open_orders()"
+      - "+ submit_opg(symbol, side, qty, id)"
+      - "+ cancel_all() / close_all()"
+
+  - id: AlpacaBroker
+    kind: class
+    title: AlpacaBroker
+    symbol: shunya.live.broker.AlpacaBroker
+    members:
+      - "alpaca-py TradingClient (REST)"
+
+  - id: Session
+    kind: class
+    stereotype: frozen dataclass
+    title: Session
+    symbol: shunya.live.broker.Session
+    members:
+      - "+ day / open / close"
+
+  - id: AccountView
+    kind: class
+    stereotype: frozen dataclass
+    title: AccountView
+    symbol: shunya.live.broker.AccountView
+    members:
+      - "+ equity / cash / buying_power"
+      - "+ trading_blocked / status"
+
+  - id: OrderView
+    kind: class
+    stereotype: frozen dataclass
+    title: OrderView
+    symbol: shunya.live.broker.OrderView
+    members:
+      - "+ client_order_id / symbol / side"
+      - "+ qty / status / filled_qty"
+
+  - id: Control
+    kind: class
+    stereotype: frozen dataclass
+    title: Control
+    symbol: shunya.live.store.Control
+    members:
+      - "+ state / level / reason / actor"
+      - "+ halted: bool"
+
+  - id: PostgresLiveStore
+    kind: class
+    title: PostgresLiveStore
+    symbol: shunya.live.store.PostgresLiveStore
+    members:
+      - "+ get/set_control / audit"
+      - "+ list_books / list_sleeves"
+      - "+ claim_run / update_run"
+      - "+ save_sleeve_targets / list_orders"
+
+  - id: Book
+    kind: class
+    stereotype: frozen dataclass
+    title: Book
+    symbol: shunya.live.store.Book
+    members:
+      - "+ id / name / capital / active"
+      - "+ equity / high_water_mark"
+
+  - id: Sleeve
+    kind: class
+    stereotype: frozen dataclass
+    title: Sleeve
+    symbol: shunya.live.store.Sleeve
+    members:
+      - "+ book_id / version_id / weight"
+      - "+ status / ramp_days"
+
+  - id: StrategyVersion
+    kind: class
+    stereotype: frozen dataclass
+    title: StrategyVersion
+    symbol: shunya.live.store.StrategyVersion
+    members:
+      - "+ alpha_source / finstrat_config"
+      - "+ risk_config"
+
+  - id: Run
+    kind: class
+    stereotype: frozen dataclass
+    title: Run
+    symbol: shunya.live.store.Run
+    members:
+      - "+ book_id / session_date / signal_date"
+      - "+ status / submitted_at"
+
+  - id: RunnerConfig
+    kind: class
+    stereotype: frozen dataclass
+    title: RunnerConfig
+    symbol: shunya.live.runner.RunnerConfig
+    members:
+      - "+ submit_after_close / before_open"
+      - "+ reconcile_after_open"
+      - "+ default risk guards"
+
+  - id: SessionPlan
+    kind: class
+    stereotype: frozen dataclass
+    title: SessionPlan
+    symbol: shunya.live.runner.SessionPlan
+    members:
+      - "+ signal / submit / reconcile sessions"
+
+  - id: BookPlan
+    kind: class
+    stereotype: dataclass
+    title: BookPlan
+    symbol: shunya.live.runner.BookPlan
+    members:
+      - "+ targets / intents / risk notes"
+
+  - id: OrderIntent
+    kind: class
+    stereotype: dataclass
+    title: OrderIntent
+    symbol: shunya.live.runner.OrderIntent
+    members:
+      - "+ symbol / side / qty / client_order_id"
+
+  - id: LiveRunner
+    kind: component
+    title: runner.tick / plan_book
+    members:
+      - "plan_sessions → plan_book"
+      - "submit_book (OPG)"
+      - "reconcile_book after open"
+      - "engage_kill on AutoHalt"
+
+  - id: LiveSignals
+    kind: component
+    title: signals (module)
+    symbol: shunya.live.signals
+    members:
+      - "load_daily_fin_ts"
+      - "build_strategy → FinStrat"
+      - "sleeve_weights(...)"
+
+edges:
+  - {source: AlpacaBroker, target: Broker, kind: inherit}
+  - {source: Broker, target: Session, kind: assoc}
+  - {source: Broker, target: AccountView, kind: assoc}
+  - {source: Broker, target: OrderView, kind: assoc}
+  - {source: PostgresLiveStore, target: Control, kind: assoc}
+  - {source: PostgresLiveStore, target: Book, kind: assoc}
+  - {source: PostgresLiveStore, target: Sleeve, kind: assoc}
+  - {source: PostgresLiveStore, target: StrategyVersion, kind: assoc}
+  - {source: PostgresLiveStore, target: Run, kind: assoc}
+  - {source: Book, target: Sleeve, kind: compose, label: "1 .. *"}
+  - {source: Sleeve, target: StrategyVersion, kind: assoc}
+  - {source: LiveRunner, target: Broker, kind: assoc}
+  - {source: LiveRunner, target: PostgresLiveStore, kind: assoc}
+  - {source: LiveRunner, target: RunnerConfig, kind: compose}
+  - {source: LiveRunner, target: SessionPlan, kind: assoc}
+  - {source: LiveRunner, target: BookPlan, kind: assoc}
+  - {source: BookPlan, target: OrderIntent, kind: compose}
+  - {source: LiveRunner, target: LiveSignals, kind: dep}
+  - {source: LiveSignals, target: StrategyVersion, kind: dep}

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-from ..enums import BreachMode, Neutralization
+from ..enums import BreachMode, Neutralization, OrderSide
 from .backtest_config import ConstraintsConfig, CostModel
-from .finbt_results import FinBTResults
+from .finbt_results import FinBTResults, TradeEvent
 from .finstrat import FinStrat
-from .simulator import simulate
+from .simulator import SimOutput, simulate
 
 _BREACH_NAMES = ("Group gross cap", "Group net cap", "Turnover budget", "ADV cap")
 
@@ -183,9 +183,9 @@ class FinBT:
             costs=self._costs,
             constraints=self._constraints,
         )
-        self._raise_on_breach(out["breaches"], sim_dates)
-        reb = out["rebalance"].astype(bool)
-        targets = out["targets"].astype(float)
+        self._raise_on_breach(out.breaches, sim_dates)
+        reb = out.rebalance.astype(bool)
+        targets = out.targets.astype(float)
         if self._validate_finite_targets:
             bad = reb[:, None] & ~np.isfinite(targets)
             if bad.any():
@@ -216,7 +216,7 @@ class FinBT:
         self,
         dates: pd.DatetimeIndex,
         tickers: List[str],
-        out: Dict[str, np.ndarray],
+        out: SimOutput,
         reb: np.ndarray,
         targets: np.ndarray,
         active: np.ndarray,
@@ -224,7 +224,7 @@ class FinBT:
         known: Optional[np.ndarray],
         labels: Tuple[str, ...],
     ) -> FinBTResults:
-        equity = out["equity"].astype(float)
+        equity = out.equity.astype(float)
         stamps = [pd.Timestamp(d) for d in dates]
         target_history: List[Tuple[pd.Timestamp, Dict[str, float]]] = []
         turnover_history: List[Tuple[pd.Timestamp, float]] = []
@@ -257,16 +257,16 @@ class FinBT:
                         net[g] = net.get(g, 0.0) + float(row[j])
                     group_history.append((stamps[t], {"gross_by_group": gross, "net_by_group": net}))
 
-        size, price = out["fill_size"], out["fill_price"]
-        trade_events: List[Dict[str, Any]] = [
-            {
-                "ts": stamps[t],
-                "ticker": tickers[j],
-                "side": "buy" if size[t, j] > 0 else "sell",
-                "size": float(abs(size[t, j])),
-                "price": float(price[t, j]),
-                "value": float(abs(size[t, j]) * price[t, j]),
-            }
+        size, price = out.fill_size, out.fill_price
+        trade_events = [
+            TradeEvent(
+                ts=stamps[t],
+                ticker=tickers[j],
+                side=OrderSide.BUY if size[t, j] > 0 else OrderSide.SELL,
+                size=float(abs(size[t, j])),
+                price=float(price[t, j]),
+                value=float(abs(size[t, j]) * price[t, j]),
+            )
             for t, j in zip(*np.nonzero(size))
         ]
         return FinBTResults(

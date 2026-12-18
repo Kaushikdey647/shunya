@@ -1,0 +1,176 @@
+# Curated UML for AlphaContext → FinStrat → FinBT (algorithm layer).
+id: alpha-and-backtest
+name: Alpha and backtest
+palette: algorithm
+
+nodes:
+  - id: AlphaSeries
+    kind: class
+    title: AlphaSeries
+    symbol: shunya.algorithm.alpha_context.AlphaSeries
+    members:
+      - "+ data: jnp.ndarray"
+      - "+ shape: tuple[int, ...]"
+
+  - id: TimeSeriesOps
+    kind: class
+    title: TimeSeriesOps
+    symbol: shunya.algorithm.alpha_context.TimeSeriesOps
+    members:
+      - "+ delay()"
+      - "+ delta()"
+      - "+ sum() / mean() / std()"
+      - "+ zscore() / rank()"
+      - "+ regression()"
+      - "+ humpdecay()"
+
+  - id: CrossSectionNamespace
+    kind: class
+    title: CrossSectionNamespace
+    symbol: shunya.algorithm.alpha_context.CrossSectionNamespace
+    members:
+      - "+ rank() / zscore() / scale()"
+      - "+ sign() / winsorize()"
+      - "+ neutralize_market()"
+      - "+ neutralize_groups()"
+
+  - id: AlphaContext
+    kind: class
+    title: AlphaContext
+    symbol: shunya.algorithm.alpha_context.AlphaContext
+    members:
+      - "+ open / high / low / close / volume"
+      - "+ vwap / trade_count: AlphaSeries"
+      - "+ features: dict[str, AlphaSeries]"
+      - "+ ts: TimeSeriesOps"
+      - "+ cs: CrossSectionNamespace"
+      - "+ fun: FunNamespace"
+      - "+ feature(name): AlphaSeries"
+
+  - id: SignalPanel
+    kind: class
+    stereotype: frozen dataclass
+    title: SignalPanel
+    symbol: shunya.algorithm.finstrat.SignalPanel
+    members:
+      - "+ dates: pd.DatetimeIndex"
+      - "+ tickers: Tuple[str, ...]"
+      - "+ weights / tradable / rebalance"
+
+  - id: FinStrat
+    kind: class
+    title: FinStrat
+    symbol: shunya.algorithm.finstrat.FinStrat
+    members:
+      - "+ fin_ts: finTs"
+      - "+ algorithm: Callable[[AlphaContext], ...]"
+      - "+ params: FinStratParams"
+      - "+ weights(...): SignalPanel"
+      - "+ panel_context(...): AlphaContext"
+
+  - id: DecayMode
+    kind: enum
+    title: DecayMode
+    symbol: shunya.enums.DecayMode
+    members:
+      - 'EMA = "ema"'
+      - 'LINEAR = "linear"'
+
+  - id: NanPolicy
+    kind: enum
+    title: NanPolicy
+    symbol: shunya.enums.NanPolicy
+    members:
+      - 'STRICT = "strict"'
+      - 'ZERO_FILL = "zero_fill"'
+
+  - id: TemporalMode
+    kind: enum
+    title: TemporalMode
+    symbol: shunya.enums.TemporalMode
+    members:
+      - 'BAR_STEP = "bar_step"'
+      - 'ELAPSED_TRADING_TIME'
+
+  - id: Neutralization
+    kind: enum
+    title: Neutralization
+    symbol: shunya.enums.Neutralization
+    members:
+      - 'NONE / MARKET / GROUP'
+      - 'SECTOR / INDUSTRY'
+
+  - id: CostModel
+    kind: class
+    stereotype: frozen dataclass
+    title: CostModel
+    symbol: shunya.algorithm.backtest_config.CostModel
+    members:
+      - "+ commission: float"
+      - "+ slippage_frac: float"
+
+  - id: ConstraintsConfig
+    kind: class
+    stereotype: frozen dataclass
+    title: ConstraintsConfig
+    symbol: shunya.algorithm.backtest_config.ConstraintsConfig
+    members:
+      - "+ sector_gross_cap_fraction"
+      - "+ sector_cap_mode: BreachMode"
+      - "+ group_net_cap_fraction"
+      - "+ turnover_budget_fraction"
+      - "+ adv_participation_fraction"
+      - "+ constraints_mode: BreachMode"
+
+  - id: BreachMode
+    kind: enum
+    title: BreachMode
+    symbol: shunya.enums.BreachMode
+    members:
+      - 'RESCALE = "rescale"'
+      - 'RAISE = "raise"'
+
+  - id: FinBT
+    kind: class
+    title: FinBT
+    symbol: shunya.algorithm.finbt.FinBT
+    members:
+      - "+ fin_strat: FinStrat"
+      - "+ cash: float"
+      - "+ costs: CostModel"
+      - "+ constraints: ConstraintsConfig"
+      - "+ run(): FinBTResults"
+
+  - id: FinBTResults
+    kind: class
+    title: FinBTResults
+    symbol: shunya.algorithm.finbt_results.FinBTResults
+    members:
+      - "+ equity_curve: pd.DataFrame"
+      - "+ metrics: Dict[str, Any]"
+      - "+ to_dict() / plot()"
+
+  - id: PortfolioRiskEngine
+    kind: class
+    title: PortfolioRiskEngine
+    symbol: shunya.algorithm.risk_engine.PortfolioRiskEngine
+    members:
+      - "+ config: RiskVetConfig"
+      - "+ vet(targets, ...): RiskVetResult"
+
+edges:
+  - {source: AlphaContext, target: AlphaSeries, kind: compose, label: "1 .. *"}
+  - {source: AlphaContext, target: TimeSeriesOps, kind: compose, label: "1"}
+  - {source: AlphaContext, target: CrossSectionNamespace, kind: compose, label: "1"}
+  - {source: FinStrat, target: AlphaContext, kind: dep, label: builds}
+  - {source: FinStrat, target: SignalPanel, kind: assoc, label: produces}
+  - {source: FinStrat, target: DecayMode, kind: dep}
+  - {source: FinStrat, target: NanPolicy, kind: dep}
+  - {source: FinStrat, target: TemporalMode, kind: dep}
+  - {source: FinStrat, target: Neutralization, kind: dep}
+  - {source: FinBT, target: FinStrat, kind: assoc, label: "1"}
+  - {source: FinBT, target: CostModel, kind: compose}
+  - {source: FinBT, target: ConstraintsConfig, kind: compose}
+  - {source: FinBT, target: FinBTResults, kind: assoc, label: produces}
+  - {source: ConstraintsConfig, target: BreachMode, kind: dep}
+  - {source: PortfolioRiskEngine, target: FinBT, kind: dep, label: live vet}
