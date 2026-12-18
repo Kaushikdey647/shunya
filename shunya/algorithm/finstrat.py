@@ -371,7 +371,7 @@ class FinStrat:
         if panel.shape != ctx.close.shape:
             raise ValueError(
                 f"alpha must return a (time, n_tickers) panel shaped {ctx.close.shape}, got "
-                f"{panel.shape}; see api/alpha_dsl_reference.md (alphas keep the full history)"
+                f"{panel.shape}; return the full history, not only the last row"
             )
         return panel
 

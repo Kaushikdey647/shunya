@@ -113,7 +113,7 @@ class FinBT:
             raise ValueError("Need at least two tickers with OHLCV rows for FinBT.")
         cols = [bundle.ticker_order.index(t) for t in tickers]
 
-        cal = ts._aligned_calendar
+        cal = ts.aligned_calendar
         if cal is not None and len(cal):
             common = pd.DatetimeIndex(cal)
         else:

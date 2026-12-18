@@ -39,6 +39,7 @@ def make_stub_fints(
     stub.df = df
     stub._aligned_calendar = None
     stub._fundamental_feature_columns = tuple()
+    stub._context_ohlcv_tensor_cache = None
     stub._bar_index_policy = default_bar_index_policy()
     stub._trading_axis_mode = "observed"
     return stub

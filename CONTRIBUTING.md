@@ -160,13 +160,7 @@ Use this sequence to avoid regressions:
 - Add the knob to `ConstraintsConfig` (with a range check) and wire it into the simulator kernel, and/or into `RiskVetConfig` for the live runner's `PortfolioRiskEngine`.
 - Prefer deterministic `rescale` defaults; support `raise` for strict workflows.
 
-### 5) Add decision/session rules
-
-- Keep timestamp resolution in `decision.py`.
-- Surface warnings from your orchestration layer when resolving `as_of`.
-- Add tests for weekend/future/staleness/same-session behavior.
-
-### 6) Trading-time axis changes
+### 5) Trading-time axis changes
 
 - Keep the default behavior backward-compatible unless the change is explicitly intended to be breaking:
   - `FinTsConfig(..., trading_axis_mode="observed")` follows observed panel timestamps.

@@ -10,7 +10,6 @@
 | **Benchmark (synthetic)** | Default backtest benchmark: cap-weighted total return of the job's own members (SEC shares × close). |
 | **Book / sleeve** | Live runner grouping: one active book holds sleeves, each a deployed strategy version with its own ledger. |
 | **`cross_section` (`cs`)** | Cross-sectional operators (`rank`, `zscore`, …) on per-session vectors. |
-| **`DecisionContext`** | Pins the signal time and data provenance of a decision. |
 | **Feed** | Alpaca bar feed: `sip` (all exchanges, default for stored history) or `iex` (fallback). |
 | **`finTs`** | Multi-ticker panel builder: OHLCV, features, optional fundamentals and classifications, trading calendar. |
 | **`FinBT`** | JAX simulator that runs a FinStrat's whole-panel weights over its `finTs` panel with costs, constraints and daily rebalancing. |

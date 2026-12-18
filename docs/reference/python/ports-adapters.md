@@ -12,39 +12,9 @@ Protocols stay importable without pulling a concrete engine. [ADR 001](../adr-00
       filters:
         - "!^_"
 
-## Cross-section port
-
-::: shunya.ports.cross_section_ops
-    options:
-      show_submodules: false
-      heading_level: 3
-      members_order: source
-      filters:
-        - "!^_"
-
 ## FinBT adapter
 
 ::: shunya.adapters.finbt_engine
-    options:
-      show_submodules: false
-      heading_level: 3
-      members_order: source
-      filters:
-        - "!^_"
-
-## NumPy cross-section
-
-::: shunya.adapters.numpy_cross_section
-    options:
-      show_submodules: false
-      heading_level: 3
-      members_order: source
-      filters:
-        - "!^_"
-
-## JAX cross-section
-
-::: shunya.adapters.jax_cross_section_ops
     options:
       show_submodules: false
       heading_level: 3

@@ -226,12 +226,17 @@ class finTs:
     @property
     def trading_axis_mode(self) -> TradingAxisMode:
         """Default time axis mode used by calendar/lag helpers."""
-        return getattr(self, "_trading_axis_mode", TradingAxisMode.OBSERVED)
+        return self._trading_axis_mode
 
     @property
     def fundamental_feature_columns(self) -> Tuple[str, ...]:
         """Attached time-varying fundamental columns that are safe to expose in ``AlphaContext``."""
-        return getattr(self, "_fundamental_feature_columns", tuple())
+        return self._fundamental_feature_columns
+
+    @property
+    def aligned_calendar(self) -> Optional[pd.DatetimeIndex]:
+        """Shared session calendar set by :meth:`align_universe`, or ``None`` before alignment."""
+        return self._aligned_calendar
 
     def _validate_provider_output(self, raw: pd.DataFrame) -> None:
         """
@@ -473,7 +478,7 @@ class finTs:
         in the index.
         """
         self._require_nonempty_df()
-        use_mode = mode if mode is not None else getattr(self, "_trading_axis_mode", TradingAxisMode.OBSERVED)
+        use_mode = mode if mode is not None else self._trading_axis_mode
         if use_mode not in tuple(TradingAxisMode):
             raise ValueError(f"mode must be 'observed' or 'canonical', got {use_mode!r}")
         if use_mode == TradingAxisMode.CANONICAL:
@@ -490,7 +495,7 @@ class finTs:
         return pd.DatetimeIndex(raw.normalize().unique()).sort_values()
 
     def _invalidate_context_ohlcv_tensor_cache(self) -> None:
-        setattr(self, "_context_ohlcv_tensor_cache", None)
+        self._context_ohlcv_tensor_cache = None
 
     def get_or_build_context_ohlcv_tensor_bundle(self) -> Optional[ContextOhlcvTensorBundle]:
         """
@@ -501,7 +506,7 @@ class finTs:
         (``FinStrat`` / ``FinBT`` then raise). The cache is cleared when :meth:`align_universe`
         mutates the frame or when fundamentals are (re)attached.
         """
-        cached = getattr(self, "_context_ohlcv_tensor_cache", None)
+        cached = self._context_ohlcv_tensor_cache
         if cached is not None:
             return cached
         df = self.df

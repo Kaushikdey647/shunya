@@ -37,7 +37,7 @@ Severity: **bug** = wrong numbers today; **design** = structure that makes chang
 
 | # | Where | Issue |
 |---|-------|-------|
-| C1 | `shunya/ports/cross_section_ops.py`, `shunya/adapters/jax_cross_section_ops.py`, `shunya/adapters/numpy_cross_section.py`, `tests/test_cross_section_backend_contract.py` | The pluggable cross-section backend is no longer used (`FinStrat` calls the row-wise kernels directly). Delete them, plus their sections in `docs/reference/python/ports-adapters.md` and ADR 001. |
+| C1 | ~~CrossSection ports/adapters~~ | Resolved: deleted with their tests and docs. |
 | C2 | ~~`finbt_results.py` and `api/result_tune_filter.py` periods-per-year~~ | Resolved: intraday support was removed; both use `equity_metrics.TRADING_DAYS_PER_YEAR`. |
 | C3 | `alpha_context.py` (`FunNamespace`) | Properties are installed by mutating the class at import time. The existing static `.pyi` under `api/alpha_editor_stubs` could give completion without the side effect. |
 | C4 | ~~`examples/alpha_benchmark_oex.ipynb`~~ | Resolved: the notebook (and `examples/`) was deleted. |
