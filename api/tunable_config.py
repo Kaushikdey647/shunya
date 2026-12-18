@@ -12,8 +12,8 @@ from api.repositories import runtime_config as runtime_repo
 from api.settings import get_settings
 
 _CACHE_TTL_SEC = 1.5
-_cache_mono: float = 0.0
-_cache_value: Optional["EffectiveTunables"] = None
+# One (monotonic_time, value) tuple swapped atomically, so API worker threads never see a torn pair.
+_cached: Optional[tuple[float, "EffectiveTunables"]] = None
 
 
 class RuntimeOverlayPatch(BaseModel):
@@ -66,9 +66,8 @@ TUNABLE_KEYS = _TUNABLE_KEYS
 
 def clear_tunables_cache() -> None:
     """Reset the short-lived effective tunables cache."""
-    global _cache_mono, _cache_value
-    _cache_mono = 0.0
-    _cache_value = None
+    global _cached
+    _cached = None
 
 
 def _overlay_value(overlay: dict[str, Any], key: str) -> Any | None:
@@ -80,10 +79,11 @@ def _overlay_value(overlay: dict[str, Any], key: str) -> Any | None:
 
 def get_effective_tunables(*, force_refresh: bool = False) -> EffectiveTunables:
     """Short-TTL cached merge of DB overlay and :func:`get_settings`."""
-    global _cache_mono, _cache_value
+    global _cached
     now = time.monotonic()
-    if not force_refresh and _cache_value is not None and (now - _cache_mono) < _CACHE_TTL_SEC:
-        return _cache_value
+    hit = _cached
+    if not force_refresh and hit is not None and (now - hit[0]) < _CACHE_TTL_SEC:
+        return hit[1]
 
     s = get_settings()
     overlay = runtime_repo.fetch_runtime_payload() or {}
@@ -124,8 +124,7 @@ def get_effective_tunables(*, force_refresh: bool = False) -> EffectiveTunables:
         ollama_timeout_seconds=fnum("ollama_timeout_seconds", s.ollama_timeout_seconds),
         ollama_model=ollama_model,
     )
-    _cache_mono = now
-    _cache_value = eff
+    _cached = (now, eff)
     return eff
 
 

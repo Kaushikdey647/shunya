@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from typing import Optional
+from functools import lru_cache
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -14,9 +14,6 @@ import pandas as pd
 _FF_DAILY_ZIP_URL = (
     "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip"
 )
-
-_cache: Optional[pd.DataFrame] = None
-
 
 def _assert_allowed_url(url: str) -> None:
     p = urlparse(url)
@@ -57,12 +54,13 @@ def fetch_ff_factors_daily(*, url: str = _FF_DAILY_ZIP_URL) -> pd.DataFrame:
     """
     Download and parse daily Fama–French 3 factors + RF (returns as decimals, e.g. 0.01 = 1%).
 
-    Cached in-process after first successful load.
+    Cached in-process per URL after the first successful load.
     """
-    global _cache
-    if _cache is not None:
-        return _cache.copy()
+    return _fetch_cached(url).copy()
 
+
+@lru_cache(maxsize=4)
+def _fetch_cached(url: str) -> pd.DataFrame:
     _assert_allowed_url(url)
     req = Request(url, headers={"User-Agent": "shunya-finbt/1.0"})
     with urlopen(req, timeout=60) as resp:  # noqa: S310 — URL is fixed allow-list
@@ -71,8 +69,7 @@ def fetch_ff_factors_daily(*, url: str = _FF_DAILY_ZIP_URL) -> pd.DataFrame:
     names = zf.namelist()
     inner = next((n for n in names if n.endswith(".CSV") or n.endswith(".csv")), names[0])
     text = zf.read(inner).decode("utf-8", errors="replace")
-    _cache = _parse_ff_daily_csv(text)
-    return _cache.copy()
+    return _parse_ff_daily_csv(text)
 
 
 def load_ff_factors_daily_from_zip_bytes(data: bytes) -> pd.DataFrame:
@@ -86,5 +83,4 @@ def load_ff_factors_daily_from_zip_bytes(data: bytes) -> pd.DataFrame:
 
 def clear_ff_factors_cache() -> None:
     """Clear the in-process Fama–French factor cache."""
-    global _cache
-    _cache = None
+    _fetch_cached.cache_clear()
