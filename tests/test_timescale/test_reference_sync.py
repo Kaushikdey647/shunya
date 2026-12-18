@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from shunya.data.timescale import reference_sync as rs
+from tests.sa_fake import FakeEngine
 
 NVDA_SUBMISSIONS = {
     "cik": "0001045810",
@@ -104,43 +105,6 @@ def test_alpaca_tradable_assets_filters_non_tradable() -> None:
     assert rs.alpaca_tradable_assets(client) == {"NVDA": "a1", "BRK.B": "a2"}
 
 
-class _Cur:
-    def __init__(self, log: list[str], ciks: list[str]) -> None:
-        self.log, self.ciks, self._last = log, ciks, ""
-
-    def __enter__(self) -> "_Cur":
-        return self
-
-    def __exit__(self, *a: Any) -> None:
-        return None
-
-    def execute(self, sql: str, params: Any = None) -> None:
-        self._last = " ".join(sql.split())
-        self.log.append(self._last.split(" ")[0] + ":" + ("sec_companies" if "sec_companies" in sql else "symbols"))
-
-    def executemany(self, sql: str, rows: Any) -> None:
-        self.execute(sql)
-
-    def fetchall(self) -> list[tuple]:
-        return [(c,) for c in self.ciks]
-
-    def fetchone(self) -> tuple:
-        return (1,)
-
-
-class _Conn:
-    def __init__(self, ciks: list[str]) -> None:
-        self.log: list[str] = []
-        self.ciks = ciks
-        self.commits = 0
-
-    def cursor(self) -> _Cur:
-        return _Cur(self.log, self.ciks)
-
-    def commit(self) -> None:
-        self.commits += 1
-
-
 class _Sec:
     def __init__(self, fail: set[str]) -> None:
         self.fail = fail
@@ -157,7 +121,7 @@ class _Sec:
 
 
 def test_sync_reference_order_and_failure_isolation() -> None:
-    conn = _Conn(["0001045810", "0000000002"])
+    conn = FakeEngine({"FROM sec_companies": [("0001045810",), ("0000000002",)], "count(": [(1,)]})
     sec = _Sec(fail={"0000000002"})
     from alpaca.trading.enums import AssetStatus
 
@@ -173,13 +137,13 @@ def test_sync_reference_order_and_failure_isolation() -> None:
     }
     assert sec.fetched == ["0001045810", "0000000002"]
     # tickers pass, then the Alpaca flag, then per-CIK submissions
-    first_update = conn.log.index("UPDATE:symbols")
-    assert conn.log.index("INSERT:sec_companies") < first_update
-    assert conn.commits == 3  # tickers, alpaca, one successful submission
+    kinds = [" ".join(sql.split(" ")[:3]) for _, sql, _ in conn.log]
+    assert kinds.index("INSERT INTO sec_companies") < kinds.index("UPDATE symbols SET")
+    assert conn.commits == 4  # tickers, alpaca, CIK list, one successful submission
 
 
 def test_sync_reference_skips() -> None:
-    conn = _Conn([])
+    conn = FakeEngine()
     sec = _Sec(fail=set())
     stats = rs.sync_reference(conn, sec=sec, skip_alpaca=True, skip_submissions=True, log=lambda m: None)
     assert stats == {"sec_tickers": 1, "submissions": 0, "submissions_failed": 0}

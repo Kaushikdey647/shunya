@@ -14,6 +14,7 @@ from typing import Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
+from sqlalchemy import Connection, select
 
 from ...enums import Feed
 from ...time.types import DateLike
@@ -24,29 +25,50 @@ from ..timeframes import (
     normalize_history_index,
 )
 from ..market_data.settings import market_data_settings
-from shunya.db.engine import database_url
+from shunya.db.engine import connect, database_url
+from shunya.db.models import (
+    AlpacaBarDaily as B,
+    AlpacaCorporateAction as A,
+    MarketSession as MS,
+    Symbol,
+    SymbolDataCoverage as C,
+)
 
 _COLUMNS = ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"]
-_BARS_SQL = """
-SELECT s.ticker, b.session_date, b.open, b.high, b.low, b.close, b.volume, b.vwap, b.trade_count
-FROM alpaca_bars_daily b
-JOIN symbols s ON s.id = b.symbol_id
-WHERE s.ticker = ANY(%s) AND b.feed = %s AND b.session_date >= %s AND b.session_date < %s
-ORDER BY b.session_date
-"""
-_EVENTS_SQL = """
-SELECT s.ticker, a.ex_date, a.action_type, a.price_factor, a.volume_factor
-FROM alpaca_corporate_actions a
-JOIN symbols s ON s.id = a.symbol_id
-WHERE s.ticker = ANY(%s) AND a.price_factor IS NOT NULL AND a.volume_factor IS NOT NULL AND a.ex_date > %s
-"""
-_LAST_SESSION_SQL = """
-SELECT s.ticker, c.last_session
-FROM symbol_data_coverage c
-JOIN symbols s ON s.id = c.symbol_id
-WHERE s.ticker = ANY(%s) AND c.feed = %s
-"""
-_CALENDAR_SQL = "SELECT session_date FROM market_sessions WHERE session_date >= %s AND session_date < %s ORDER BY 1"
+
+
+def read_raw(
+    conn: Connection, tickers: Sequence[str], feed: Feed, d0: date, d1: date
+) -> tuple[pd.DataFrame, Dict[str, List[AdjustmentEvent]], Dict[str, date], pd.DatetimeIndex]:
+    """Stored inputs of :func:`assemble_panel` for ``[d0, d1)``: raw bars, factor events, last sessions, calendar."""
+    bars_stmt = (
+        select(Symbol.ticker, B.session_date, B.open, B.high, B.low, B.close, B.volume, B.vwap, B.trade_count)
+        .join(Symbol, Symbol.id == B.symbol_id)
+        .where(Symbol.ticker.in_(tickers), B.feed == feed, B.session_date >= d0, B.session_date < d1)
+        .order_by(B.session_date)
+    )
+    events_stmt = (
+        select(Symbol.ticker, A.ex_date, A.action_type, A.price_factor, A.volume_factor)
+        .join(Symbol, Symbol.id == A.symbol_id)
+        .where(
+            Symbol.ticker.in_(tickers), A.price_factor.is_not(None), A.volume_factor.is_not(None), A.ex_date > d0
+        )
+    )
+    last_stmt = (
+        select(Symbol.ticker, C.last_session)
+        .join(Symbol, Symbol.id == C.symbol_id)
+        .where(Symbol.ticker.in_(tickers), C.feed == feed)
+    )
+    cal_stmt = (
+        select(MS.session_date).where(MS.session_date >= d0, MS.session_date < d1).order_by(MS.session_date)
+    )
+    bars = pd.DataFrame(conn.execute(bars_stmt).all(), columns=["ticker", "session_date"] + _COLUMNS)
+    events: Dict[str, List[AdjustmentEvent]] = {}
+    for t, ex, atype, pf, vf in conn.execute(events_stmt).all():
+        events.setdefault(str(t), []).append(AdjustmentEvent(ex, str(atype), float(pf), float(vf)))
+    last = {str(t): ls for t, ls in conn.execute(last_stmt).all()}
+    cal = pd.DatetimeIndex(list(conn.execute(cal_stmt).scalars()))
+    return bars, events, last, cal
 
 
 def _blank_invalid_rows(p: pd.DataFrame) -> pd.DataFrame:
@@ -131,31 +153,14 @@ class TimescaleAlpacaProvider:
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:
         """Adjusted daily panel on the Alpaca calendar; NaN rows mark symbol-sessions without a bar."""
-        try:
-            import psycopg
-        except ModuleNotFoundError as exc:
-            raise ImportError("Install the timescale extra: pip install 'shunya-py[timescale]'") from exc
-
         policy = bar_index_policy if bar_index_policy is not None else default_bar_index_policy()
         if not ticker_list:
             return pd.DataFrame()
         tickers = list(dict.fromkeys(str(t) for t in ticker_list))
         d0, d1 = pd.Timestamp(start).date(), pd.Timestamp(end).date()
 
-        with psycopg.connect(self._dsn) as conn, conn.cursor() as cur:
-            cur.execute(_BARS_SQL, (tickers, self._feed, d0, d1))
-            rows = cur.fetchall()
-            cur.execute(_EVENTS_SQL, (tickers, d0))
-            ev_rows = cur.fetchall()
-            cur.execute(_LAST_SESSION_SQL, (tickers, self._feed))
-            last = {str(t): ls for t, ls in cur.fetchall()}
-            cur.execute(_CALENDAR_SQL, (d0, d1))
-            cal = pd.DatetimeIndex([r[0] for r in cur.fetchall()])
-
-        bars = pd.DataFrame(rows, columns=["ticker", "session_date"] + _COLUMNS)
-        events: Dict[str, List[AdjustmentEvent]] = {}
-        for t, ex, atype, pf, vf in ev_rows:
-            events.setdefault(str(t), []).append(AdjustmentEvent(ex, str(atype), float(pf), float(vf)))
+        with connect(self._dsn) as conn:
+            bars, events, last, cal = read_raw(conn, tickers, self._feed, d0, d1)
         out = assemble_panel(bars, events, last, cal, tickers, adjustment=self._adjustment)
         if out.empty:
             return out

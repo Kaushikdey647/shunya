@@ -15,6 +15,11 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, List, Mapping, Optional, Sequence
 
+from sqlalchemy import Connection, Engine, Text, func, literal, select, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
+
+from shunya.db.models import SecCompany as Company, SicCode, Symbol
+
 from .alpaca_ingest import add_inactive_assets, alpaca_inactive_assets
 
 COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -146,130 +151,107 @@ def alpaca_tradable_assets(trading_client: Any) -> dict[str, str]:
 # --- DB writes -------------------------------------------------------------------------------
 
 
-def upsert_sec_tickers(cur: Any, rows: Sequence[SecTicker]) -> int:
+def upsert_sec_tickers(conn: Connection, rows: Sequence[SecTicker]) -> int:
     """Upsert companies (CIK + title) and symbols; mark symbols absent from the file as delisted."""
-    cur.executemany(
-        "INSERT INTO sec_companies (cik, name) VALUES (%s, %s) ON CONFLICT (cik) DO NOTHING",
-        [(r.cik, r.title or None) for r in rows],
+    if not rows:
+        return 0
+    conn.execute(
+        insert(Company).on_conflict_do_nothing(index_elements=[Company.cik]),
+        [{"cik": r.cik, "name": r.title or None} for r in rows],
     )
-    cur.executemany(
-        """
-        INSERT INTO symbols (ticker, name, cik, in_sec_tickers) VALUES (%s, %s, %s, true)
-        ON CONFLICT (ticker) DO UPDATE SET
-            cik = EXCLUDED.cik,
-            in_sec_tickers = true,
-            name = COALESCE(symbols.name, EXCLUDED.name)
-        """,
-        [(r.ticker, r.title or None, r.cik) for r in rows],
+    stmt = insert(Symbol)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[Symbol.ticker],
+        set_={
+            "cik": stmt.excluded.cik,
+            "in_sec_tickers": True,
+            "name": func.coalesce(Symbol.name, stmt.excluded.name),
+        },
     )
+    conn.execute(stmt, [{"ticker": r.ticker, "name": r.title or None, "cik": r.cik, "in_sec_tickers": True} for r in rows])
     # Kept (bars stay joinable), only flagged.
-    cur.execute(
-        "UPDATE symbols SET in_sec_tickers = false WHERE in_sec_tickers AND NOT (ticker = ANY(%s))",
-        ([r.ticker for r in rows],),
+    conn.execute(
+        update(Symbol)
+        .where(Symbol.in_sec_tickers, Symbol.ticker.not_in([r.ticker for r in rows]))
+        .values(in_sec_tickers=False)
     )
     return len(rows)
 
 
-def ciks_needing_submissions(cur: Any, *, refresh: bool, limit: Optional[int] = None) -> List[str]:
+def ciks_needing_submissions(conn: Connection, *, refresh: bool, limit: Optional[int] = None) -> List[str]:
     """CIKs never fetched (or all with ``refresh``), tradable symbols' CIKs first."""
-    sql = """
-        SELECT c.cik
-        FROM sec_companies c
-        LEFT JOIN symbols s ON s.cik = c.cik AND s.is_alpaca_tradable
-        WHERE %s OR c.fetched_at IS NULL
-        GROUP BY c.cik
-        ORDER BY bool_or(s.id IS NOT NULL) DESC, c.cik
-    """
-    params: list[Any] = [bool(refresh)]
+    stmt = (
+        select(Company.cik)
+        .outerjoin(Symbol, (Symbol.cik == Company.cik) & Symbol.is_alpaca_tradable)
+        .group_by(Company.cik)
+        .order_by(func.bool_or(Symbol.id.is_not(None)).desc(), Company.cik)
+    )
+    if not refresh:
+        stmt = stmt.where(Company.fetched_at.is_(None))
     if limit is not None:
-        sql += " LIMIT %s"
-        params.append(int(limit))
-    cur.execute(sql, params)
-    return [str(r[0]) for r in cur.fetchall()]
+        stmt = stmt.limit(int(limit))
+    return [str(c) for c in conn.execute(stmt).scalars()]
 
 
-def upsert_sec_company(cur: Any, c: SecCompany) -> None:
+def upsert_sec_company(conn: Connection, c: SecCompany) -> None:
     """Write ``sic_codes`` (when present) and the ``sec_companies`` profile row."""
     if c.sic:
-        cur.execute(
-            """
-            INSERT INTO sic_codes (sic, description, owner_org) VALUES (%s, %s, %s)
-            ON CONFLICT (sic) DO UPDATE SET
-                description = COALESCE(EXCLUDED.description, sic_codes.description),
-                owner_org = COALESCE(EXCLUDED.owner_org, sic_codes.owner_org)
-            """,
-            (c.sic, c.sic_description, c.owner_org),
+        sic = insert(SicCode).values(sic=c.sic, description=c.sic_description, owner_org=c.owner_org)
+        conn.execute(
+            sic.on_conflict_do_update(
+                index_elements=[SicCode.sic],
+                set_={
+                    "description": func.coalesce(sic.excluded.description, SicCode.description),
+                    "owner_org": func.coalesce(sic.excluded.owner_org, SicCode.owner_org),
+                },
+            )
         )
-    cur.execute(
-        """
-        INSERT INTO sec_companies (
-            cik, name, entity_type, sic, category, fiscal_year_end, state_of_incorporation, ein, exchanges, fetched_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
-        ON CONFLICT (cik) DO UPDATE SET
-            name = COALESCE(EXCLUDED.name, sec_companies.name),
-            entity_type = EXCLUDED.entity_type,
-            sic = EXCLUDED.sic,
-            category = EXCLUDED.category,
-            fiscal_year_end = EXCLUDED.fiscal_year_end,
-            state_of_incorporation = EXCLUDED.state_of_incorporation,
-            ein = EXCLUDED.ein,
-            exchanges = EXCLUDED.exchanges,
-            fetched_at = now()
-        """,
-        (
-            c.cik,
-            c.name,
-            c.entity_type,
-            c.sic,
-            c.category,
-            c.fiscal_year_end,
-            c.state_of_incorporation,
-            c.ein,
-            c.exchanges,
-        ),
+    fields = ("entity_type", "sic", "category", "fiscal_year_end", "state_of_incorporation", "ein", "exchanges")
+    stmt = insert(Company).values(
+        cik=c.cik, name=c.name, fetched_at=func.now(), **{f: getattr(c, f) for f in fields}
+    )
+    conn.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[Company.cik],
+            set_={
+                "name": func.coalesce(stmt.excluded.name, Company.name),
+                **{f: stmt.excluded[f] for f in fields},
+                "fetched_at": func.now(),
+            },
+        )
     )
 
 
-def apply_alpaca_tradable(cur: Any, assets: Mapping[str, str]) -> int:
+def apply_alpaca_tradable(conn: Connection, assets: Mapping[str, str]) -> int:
     """Set ``is_alpaca_tradable`` on every ``symbols`` row from the Alpaca asset map; return tradable count."""
     syms = list(assets.keys())
-    ids = [assets[s] for s in syms]
-    cur.execute(
-        """
-        UPDATE symbols s SET
-            is_alpaca_tradable = (m.asset_id IS NOT NULL),
-            alpaca_asset_id = m.asset_id,
-            alpaca_checked_at = now()
-        FROM (
-            SELECT s2.id, a.asset_id
-            FROM symbols s2
-            LEFT JOIN unnest(%s::text[], %s::text[]) AS a(symbol, asset_id) ON a.symbol = s2.ticker
-        ) m
-        WHERE s.id = m.id
-        """,
-        (syms, ids),
+    a = (
+        func.unnest(literal(syms, ARRAY(Text)), literal([assets[s] for s in syms], ARRAY(Text)))
+        .table_valued("symbol", "asset_id")
+        .render_derived(name="a")
     )
-    cur.execute("SELECT count(*) FROM symbols WHERE is_alpaca_tradable")
-    return int(cur.fetchone()[0])
+    m = select(Symbol.id, a.c.asset_id).outerjoin(a, a.c.symbol == Symbol.ticker).subquery("m")
+    conn.execute(
+        update(Symbol)
+        .where(Symbol.id == m.c.id)
+        .values(is_alpaca_tradable=m.c.asset_id.is_not(None), alpaca_asset_id=m.c.asset_id, alpaca_checked_at=func.now())
+    )
+    return int(conn.execute(select(func.count()).select_from(Symbol).where(Symbol.is_alpaca_tradable)).scalar_one())
 
 
 # --- DB reads (the only path backtests / order cycles use) ------------------------------------
 
 
-def tradable_symbols(cur: Any, tickers: Optional[Iterable[str]] = None) -> List[str]:
+def tradable_symbols(conn: Connection, tickers: Optional[Iterable[str]] = None) -> List[str]:
     """Sorted tickers flagged ``is_alpaca_tradable`` (optionally restricted to ``tickers``)."""
-    if tickers is None:
-        cur.execute("SELECT ticker FROM symbols WHERE is_alpaca_tradable ORDER BY ticker")
-    else:
-        cur.execute(
-            "SELECT ticker FROM symbols WHERE is_alpaca_tradable AND ticker = ANY(%s) ORDER BY ticker",
-            (sorted({str(t) for t in tickers}),),
-        )
-    return [str(r[0]) for r in cur.fetchall()]
+    stmt = select(Symbol.ticker).where(Symbol.is_alpaca_tradable).order_by(Symbol.ticker)
+    if tickers is not None:
+        stmt = stmt.where(Symbol.ticker.in_(sorted({str(t) for t in tickers})))
+    return [str(t) for t in conn.execute(stmt).scalars()]
 
 
 def sync_reference(
-    conn: Any,
+    engine: Engine,
     *,
     sec: Optional[SecClient] = None,
     trading_client: Any = None,
@@ -286,9 +268,8 @@ def sync_reference(
     """
     sec = sec or SecClient()
     stats: dict[str, int] = {}
-    with conn.cursor() as cur:
-        stats["sec_tickers"] = upsert_sec_tickers(cur, sec.company_tickers())
-    conn.commit()
+    with engine.begin() as conn:
+        stats["sec_tickers"] = upsert_sec_tickers(conn, sec.company_tickers())
     log(f"sec tickers: {stats['sec_tickers']}")
 
     if not skip_alpaca:
@@ -296,18 +277,17 @@ def sync_reference(
             from shunya.integration.alpaca_settings import build_trading_client, load_alpaca_settings_from_env
 
             trading_client = build_trading_client(load_alpaca_settings_from_env())
-        with conn.cursor() as cur:
-            stats["alpaca_tradable"] = apply_alpaca_tradable(cur, alpaca_tradable_assets(trading_client))
+        with engine.begin() as conn:
+            stats["alpaca_tradable"] = apply_alpaca_tradable(conn, alpaca_tradable_assets(trading_client))
             # After the flag pass, which clears alpaca_asset_id on rows not in the active map.
-            stats["alpaca_inactive"] = add_inactive_assets(cur, alpaca_inactive_assets(trading_client))
-        conn.commit()
+            stats["alpaca_inactive"] = add_inactive_assets(conn, alpaca_inactive_assets(trading_client))
         log(f"alpaca tradable: {stats['alpaca_tradable']}, inactive added: {stats['alpaca_inactive']}")
 
     stats["submissions"] = 0
     stats["submissions_failed"] = 0
     if not skip_submissions:
-        with conn.cursor() as cur:
-            ciks = ciks_needing_submissions(cur, refresh=refresh, limit=limit)
+        with engine.begin() as conn:
+            ciks = ciks_needing_submissions(conn, refresh=refresh, limit=limit)
         log(f"submissions to fetch: {len(ciks)}")
         for i, cik in enumerate(ciks, 1):
             try:
@@ -316,9 +296,8 @@ def sync_reference(
                 stats["submissions_failed"] += 1
                 log(f"submissions {cik} failed: {exc}")
                 continue
-            with conn.cursor() as cur:
-                upsert_sec_company(cur, company)
-            conn.commit()
+            with engine.begin() as conn:
+                upsert_sec_company(conn, company)
             stats["submissions"] += 1
             if i % 500 == 0:
                 log(f"submissions: {i}/{len(ciks)}")

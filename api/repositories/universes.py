@@ -7,9 +7,11 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
 
-from psycopg.rows import dict_row
+from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 
-from shunya.db.engine import database_url
+from api.repositories.ids import is_unique_violation, parse_uuid
 from api.schemas import (
     UniverseBreakdownSlice,
     UniverseCreate,
@@ -20,58 +22,51 @@ from api.schemas import (
 )
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.timescale.sec_facts_provider import latest_market_caps
+from shunya.db.engine import connect
+from shunya.db.models import ApiUniverse as U, ApiUniverseMember as M, Symbol, symbol_reference as R
 
-
-def _parse_uuid(uid: str) -> Optional[UUID]:
-    """Return ``None`` when the string is not a valid UUID."""
-    try:
-        return UUID(str(uid).strip())
-    except ValueError:
-        return None
+_MEMBER_COUNT = (
+    select(func.count()).select_from(M).where(M.universe_id == U.id).scalar_subquery().label("member_count")
+)
+_UNIVERSE_COLUMNS = (U.id, U.name, U.description, U.created_at, U.updated_at, _MEMBER_COUNT)
 
 
 def universe_exists(universe_id: str) -> bool:
     """Check ``api_universes`` for the parsed universe id."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return False
-    import psycopg
+    with connect() as conn:
+        return conn.scalar(select(U.id).where(U.id == u)) is not None
 
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM api_universes WHERE id = %s LIMIT 1", (str(u),))
-            return cur.fetchone() is not None
+
+def _tradable_member_tickers(conn: Connection, u: UUID) -> list[str]:
+    """Sorted tradable tickers of universe ``u``."""
+    stmt = (
+        select(Symbol.ticker)
+        .join(M, M.symbol_id == Symbol.id)
+        .where(M.universe_id == u, Symbol.is_alpaca_tradable)
+        .order_by(Symbol.ticker)
+    )
+    return list(conn.scalars(stmt))
 
 
 def constituent_tickers(universe_id: str) -> list[str]:
     """List ``is_alpaca_tradable`` tickers for universe members via ``api_universe_members``."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return []
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.ticker
-                FROM api_universe_members m
-                JOIN symbols s ON s.id = m.symbol_id
-                WHERE m.universe_id = %s AND s.is_alpaca_tradable
-                ORDER BY s.ticker
-                """,
-                (str(u),),
-            )
-            return [str(r[0]) for r in cur.fetchall()]
+    with connect() as conn:
+        return _tradable_member_tickers(conn, u)
 
 
-def _row_universe_out(row: dict[str, Any]) -> UniverseOut:
+def _row_universe_out(row: RowMapping) -> UniverseOut:
     """Build ``UniverseOut`` including ``member_count`` from the query row."""
     return UniverseOut(
         id=str(row["id"]),
         name=row["name"],
-        description=row.get("description"),
-        member_count=int(row.get("member_count") or 0),
+        description=row["description"],
+        member_count=int(row["member_count"] or 0),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -79,126 +74,64 @@ def _row_universe_out(row: dict[str, Any]) -> UniverseOut:
 
 def insert_universe(body: UniverseCreate) -> UniverseOut:
     """Insert into ``api_universes`` and surface duplicate names as ``RuntimeError``."""
-    import psycopg
-    from psycopg import errors as pg_errors
-
+    stmt = insert(U).values(name=body.name.strip(), description=body.description).returning(U.id)
     try:
-        with psycopg.connect(database_url()) as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(
-                    """
-                    INSERT INTO api_universes (name, description)
-                    VALUES (%s, %s)
-                    RETURNING id, name, description, created_at, updated_at,
-                              (SELECT COUNT(*)::int FROM api_universe_members m WHERE m.universe_id = id) AS member_count
-                    """,
-                    (body.name.strip(), body.description),
-                )
-                row = cur.fetchone()
-            conn.commit()
-    except pg_errors.UniqueViolation as exc:
-        raise RuntimeError("duplicate_universe_name") from exc
-    if row is None:
+        with connect() as conn:
+            uid = conn.execute(stmt).scalar_one()
+    except IntegrityError as exc:
+        if is_unique_violation(exc):
+            raise RuntimeError("duplicate_universe_name") from exc
+        raise
+    out = get_universe(str(uid))
+    if out is None:
         raise RuntimeError("insert_universe: no row")
-    return _row_universe_out(row)
+    return out
 
 
 def list_universes(*, limit: int = 100, offset: int = 0) -> list[UniverseOut]:
     """List universes ordered by ``updated_at`` descending."""
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT u.id, u.name, u.description, u.created_at, u.updated_at,
-                       (SELECT COUNT(*)::int FROM api_universe_members m WHERE m.universe_id = u.id) AS member_count
-                FROM api_universes u
-                ORDER BY u.updated_at DESC
-                LIMIT %s OFFSET %s
-                """,
-                (limit, offset),
-            )
-            rows = cur.fetchall()
-    return [_row_universe_out(r) for r in rows]
+    stmt = select(*_UNIVERSE_COLUMNS).order_by(U.updated_at.desc()).limit(limit).offset(offset)
+    with connect() as conn:
+        return [_row_universe_out(r) for r in conn.execute(stmt).mappings()]
 
 
 def get_universe(universe_id: str) -> Optional[UniverseOut]:
     """Fetch one universe row with member count, or ``None``."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return None
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT u.id, u.name, u.description, u.created_at, u.updated_at,
-                       (SELECT COUNT(*)::int FROM api_universe_members m WHERE m.universe_id = u.id) AS member_count
-                FROM api_universes u
-                WHERE u.id = %s
-                """,
-                (str(u),),
-            )
-            row = cur.fetchone()
+    with connect() as conn:
+        row = conn.execute(select(*_UNIVERSE_COLUMNS).where(U.id == u)).mappings().first()
     return _row_universe_out(row) if row else None
 
 
 def update_universe(universe_id: str, patch: UniversePatch) -> Optional[UniverseOut]:
     """Patch name or description and bump ``updated_at``."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return None
     data = patch.model_dump(exclude_unset=True)
-    fields: list[str] = []
-    params: list[Any] = []
-    if "name" in data:
-        fields.append("name = %s")
-        params.append(data["name"])
-    if "description" in data:
-        fields.append("description = %s")
-        params.append(data["description"])
-    if not fields:
+    values: dict[str, Any] = {k: data[k] for k in ("name", "description") if k in data}
+    if not values:
         return get_universe(universe_id)
-    fields.append("updated_at = %s")
-    params.append(datetime.now(timezone.utc))
-    params.append(str(u))
-    import psycopg
-    from psycopg import errors as pg_errors
-
+    values["updated_at"] = datetime.now(timezone.utc)
     try:
-        with psycopg.connect(database_url()) as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(
-                    f"""
-                    UPDATE api_universes SET {", ".join(fields)}
-                    WHERE id = %s
-                    RETURNING id, name, description, created_at, updated_at,
-                              (SELECT COUNT(*)::int FROM api_universe_members m WHERE m.universe_id = id) AS member_count
-                    """,
-                    tuple(params),
-                )
-                row = cur.fetchone()
-            conn.commit()
-    except pg_errors.UniqueViolation:
-        raise RuntimeError("duplicate_universe_name") from None
-    return _row_universe_out(row) if row else None
+        with connect() as conn:
+            n = conn.execute(update(U).where(U.id == u).values(**values)).rowcount
+    except IntegrityError as exc:
+        if is_unique_violation(exc):
+            raise RuntimeError("duplicate_universe_name") from None
+        raise
+    return get_universe(universe_id) if n else None
 
 
 def delete_universe(universe_id: str) -> bool:
     """Delete the universe row when the id is valid."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return False
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM api_universes WHERE id = %s", (str(u),))
-            n = cur.rowcount
-        conn.commit()
-    return n > 0
+    with connect() as conn:
+        return conn.execute(delete(U).where(U.id == u)).rowcount > 0
 
 
 def list_members(
@@ -207,56 +140,34 @@ def list_members(
     limit: int = 200,
     offset: int = 0,
 ) -> tuple[list[UniverseMemberOut], int]:
-    """Return paginated member rows with latest classification labels and total count."""
-    u = _parse_uuid(universe_id)
+    """Return paginated member rows with SEC classification labels and total count."""
+    u = parse_uuid(universe_id)
     if u is None:
         return [], 0
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                "SELECT COUNT(*)::int AS cnt FROM api_universe_members WHERE universe_id = %s",
-                (str(u),),
-            )
-            cr = cur.fetchone()
-            total = int(cr["cnt"]) if cr else 0
-            cur.execute(
-                """
-                SELECT r.ticker,
-                       r.name AS long_name,
-                       r.sector AS sector_disp,
-                       r.industry AS industry_disp
-                FROM api_universe_members m
-                JOIN symbol_reference r ON r.symbol_id = m.symbol_id
-                WHERE m.universe_id = %s
-                ORDER BY s.ticker
-                LIMIT %s OFFSET %s
-                """,
-                (str(u), limit, offset),
-            )
-            rows = cur.fetchall()
+    rows_stmt = (
+        select(R.c.ticker, R.c.name, R.c.sector, R.c.industry)
+        .join(M, M.symbol_id == R.c.symbol_id)
+        .where(M.universe_id == u)
+        .order_by(R.c.ticker)
+        .limit(limit)
+        .offset(offset)
+    )
+    with connect() as conn:
+        total = conn.scalar(select(func.count()).select_from(M).where(M.universe_id == u)) or 0
+        rows = conn.execute(rows_stmt).all()
     out = [
-        UniverseMemberOut(
-            ticker=str(r["ticker"]),
-            long_name=r.get("long_name"),
-            sector_disp=r.get("sector_disp"),
-            industry_disp=r.get("industry_disp"),
-        )
+        UniverseMemberOut(ticker=str(r.ticker), long_name=r.name, sector_disp=r.sector, industry_disp=r.industry)
         for r in rows
     ]
-    return out, total
+    return out, int(total)
 
 
-def _symbol_ids_tradable_only(cur: Any, tickers: list[str]) -> dict[str, int]:
+def _symbol_ids_tradable_only(conn: Connection, tickers: list[str]) -> dict[str, int]:
     """Return ticker -> symbol_id for known symbols; raise when one is not ``is_alpaca_tradable``."""
     if not tickers:
         return {}
-    cur.execute(
-        "SELECT id, ticker, is_alpaca_tradable FROM symbols WHERE ticker = ANY(%s)",
-        (tickers,),
-    )
-    rows = {str(tk): (int(sid), bool(ok)) for sid, tk, ok in cur.fetchall()}
+    stmt = select(Symbol.id, Symbol.ticker, Symbol.is_alpaca_tradable).where(Symbol.ticker.in_(tickers))
+    rows = {str(r.ticker): (int(r.id), bool(r.is_alpaca_tradable)) for r in conn.execute(stmt)}
     out: dict[str, int] = {}
     for t in tickers:
         if t not in rows:
@@ -268,209 +179,127 @@ def _symbol_ids_tradable_only(cur: Any, tickers: list[str]) -> dict[str, int]:
     return out
 
 
+def _insert_members(conn: Connection, u: UUID, symbol_ids: list[int]) -> int:
+    """Add ``symbol_ids`` to universe ``u`` (existing members are kept); return how many were given."""
+    if not symbol_ids:
+        return 0
+    stmt = (
+        pg_insert(M)
+        .values([{"universe_id": u, "symbol_id": sid} for sid in symbol_ids])
+        .on_conflict_do_nothing(index_elements=[M.universe_id, M.symbol_id])
+    )
+    return conn.execute(stmt).rowcount
+
+
 def add_members(universe_id: str, tickers: list[str]) -> int:
     """Insert members; skips unknown tickers (caller may treat as error). Returns rows inserted."""
-    u = _parse_uuid(universe_id)
-    if u is None:
+    u = parse_uuid(universe_id)
+    if u is None or not tickers:
         return 0
-    if not tickers:
-        return 0
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            try:
-                mapping = _symbol_ids_tradable_only(cur, tickers)
-            except ValueError:
-                conn.rollback()
-                raise
-            if not mapping:
-                conn.commit()
-                return 0
-            n = 0
-            for sym_id in mapping.values():
-                cur.execute(
-                    """
-                    INSERT INTO api_universe_members (universe_id, symbol_id)
-                    VALUES (%s, %s)
-                    ON CONFLICT (universe_id, symbol_id) DO NOTHING
-                    """,
-                    (str(u), sym_id),
-                )
-                n += cur.rowcount
-        conn.commit()
-    return n
+    with connect() as conn:
+        return _insert_members(conn, u, list(_symbol_ids_tradable_only(conn, tickers).values()))
 
 
 def add_members_strict(universe_id: str, tickers: list[str]) -> int:
     """Like add_members but raises if any ticker is unknown."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         raise ValueError("invalid_universe_id")
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            mapping = _symbol_ids_tradable_only(cur, tickers)
+    with connect() as conn:
+        mapping = _symbol_ids_tradable_only(conn, tickers)
         missing = [t for t in tickers if t not in mapping]
         if missing:
             raise ValueError("unknown_tickers:" + ",".join(missing[:20]))
-        with conn.cursor() as cur:
-            n = 0
-            for sym_id in mapping.values():
-                cur.execute(
-                    """
-                    INSERT INTO api_universe_members (universe_id, symbol_id)
-                    VALUES (%s, %s)
-                    ON CONFLICT (universe_id, symbol_id) DO NOTHING
-                    """,
-                    (str(u), sym_id),
-                )
-                n += cur.rowcount
-        conn.commit()
-    return n
+        return _insert_members(conn, u, list(mapping.values()))
 
 
 def remove_members(universe_id: str, tickers: list[str]) -> int:
     """Delete membership rows matching the given tickers."""
-    u = _parse_uuid(universe_id)
-    if u is None:
+    u = parse_uuid(universe_id)
+    if u is None or not tickers:
         return 0
-    if not tickers:
-        return 0
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                DELETE FROM api_universe_members m
-                USING symbols s
-                WHERE m.symbol_id = s.id AND m.universe_id = %s AND s.ticker = ANY(%s)
-                """,
-                (str(u), tickers),
-            )
-            n = cur.rowcount
-        conn.commit()
-    return n
+    stmt = delete(M).where(
+        M.universe_id == u,
+        M.symbol_id.in_(select(Symbol.id).where(Symbol.ticker.in_(tickers))),
+    )
+    with connect() as conn:
+        return conn.execute(stmt).rowcount
 
 
 def replace_members(universe_id: str, tickers: list[str]) -> None:
-    """Replace all members, raising on unknown tickers after clearing existing rows."""
-    u = _parse_uuid(universe_id)
+    """Replace all members; raises (and rolls back) on unknown or non-tradable tickers."""
+    u = parse_uuid(universe_id)
     if u is None:
         raise ValueError("invalid_universe_id")
-    import psycopg
+    with connect() as conn:
+        conn.execute(delete(M).where(M.universe_id == u))
+        if not tickers:
+            return
+        mapping = _symbol_ids_tradable_only(conn, tickers)
+        missing = [t for t in tickers if t not in mapping]
+        if missing:
+            raise ValueError("unknown_tickers:" + ",".join(missing[:20]))
+        _insert_members(conn, u, list(mapping.values()))
 
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM api_universe_members WHERE universe_id = %s", (str(u),))
-            if not tickers:
-                conn.commit()
-                return
-            mapping = _symbol_ids_tradable_only(cur, tickers)
-            missing = [t for t in tickers if t not in mapping]
-            if missing:
-                raise ValueError("unknown_tickers:" + ",".join(missing[:20]))
-            for sym_id in mapping.values():
-                cur.execute(
-                    "INSERT INTO api_universe_members (universe_id, symbol_id) VALUES (%s, %s)",
-                    (str(u), sym_id),
-                )
-        conn.commit()
+
+def _counted_label(label: Optional[str], key: Optional[str]) -> bool:
+    """A classification counts in a breakdown unless its key is blank or its label is a placeholder."""
+    if not (key or "").strip():
+        return False
+    return (label or "").strip().lower() not in ("", "other", "unknown")
+
+
+def _breakdown(counts: dict[str, int]) -> list[UniverseBreakdownSlice]:
+    """Label counts as slices with their share of the total."""
+    denom = sum(counts.values()) or 1
+    return [
+        UniverseBreakdownSlice(label=k, count=v, fraction=round(v / denom, 6))
+        for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
 
 
 def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
     """Aggregate sector/industry breakdown and median market cap (SEC shares × close) for members."""
-    u = _parse_uuid(universe_id)
+    u = parse_uuid(universe_id)
     if u is None:
         return None
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                "SELECT COUNT(*)::int AS n FROM api_universe_members WHERE universe_id = %s",
-                (str(u),),
+    with connect() as conn:
+        member_count = int(conn.scalar(select(func.count()).select_from(M).where(M.universe_id == u)) or 0)
+        if member_count == 0:
+            return UniverseSummaryOut(
+                member_count=0,
+                classified_for_breakdown_count=0,
+                sector_breakdown=[],
+                industry_breakdown=[],
+                market_cap_coverage_count=0,
+                median_market_cap=None,
             )
-            row0 = cur.fetchone()
-            member_count = int(row0["n"]) if row0 else 0
-            if member_count == 0:
-                return UniverseSummaryOut(
-                    member_count=0,
-                    classified_for_breakdown_count=0,
-                    sector_breakdown=[],
-                    industry_breakdown=[],
-                    market_cap_coverage_count=0,
-                    median_market_cap=None,
-                )
-
-            cur.execute(
-                """
-                SELECT r.sector AS sector_disp, r.sector AS sector_key,
-                       r.industry AS industry_disp, r.sic AS industry_key
-                FROM api_universe_members m
-                JOIN symbol_reference r ON r.symbol_id = m.symbol_id
-                WHERE m.universe_id = %s
-                """,
-                (str(u),),
-            )
-            class_rows = cur.fetchall()
-
-    def _excluded_sector(label: Optional[str], key: Optional[str]) -> bool:
-        if key is None or (isinstance(key, str) and not str(key).strip()):
-            return True
-        ld = (label or "").strip().lower()
-        if ld in ("", "other", "unknown"):
-            return True
-        return False
-
-    def _excluded_industry(label: Optional[str], key: Optional[str]) -> bool:
-        if key is None or (isinstance(key, str) and not str(key).strip()):
-            return True
-        ld = (label or "").strip().lower()
-        if ld in ("", "other", "unknown"):
-            return True
-        return False
+        class_rows = conn.execute(
+            select(R.c.sector, R.c.industry, R.c.sic)
+            .join(M, M.symbol_id == R.c.symbol_id)
+            .where(M.universe_id == u)
+        ).all()
+        caps = list(
+            latest_market_caps(
+                conn, _tradable_member_tickers(conn, u), feed=market_data_settings().stored_feed
+            ).values()
+        )
 
     sector_counts: dict[str, int] = {}
     industry_counts: dict[str, int] = {}
     for r in class_rows:
-        sd = r.get("sector_disp") or r.get("sector_key") or "Unknown"
-        id_ = r.get("industry_disp") or r.get("industry_key") or "Unknown"
-        sk = r.get("sector_key")
-        ik = r.get("industry_key")
-        if not _excluded_sector(str(sd) if sd else None, str(sk) if sk else None):
-            sector_counts[str(sd)] = sector_counts.get(str(sd), 0) + 1
-        if not _excluded_industry(str(id_) if id_ else None, str(ik) if ik else None):
-            industry_counts[str(id_)] = industry_counts.get(str(id_), 0) + 1
-
-    classified = sum(sector_counts.values())
-    denom = classified if classified > 0 else 1
-    sector_breakdown = [
-        UniverseBreakdownSlice(label=k, count=v, fraction=round(v / denom, 6))
-        for k, v in sorted(sector_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    ]
-    ind_denom = sum(industry_counts.values()) or 1
-    industry_breakdown = [
-        UniverseBreakdownSlice(label=k, count=v, fraction=round(v / ind_denom, 6))
-        for k, v in sorted(industry_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    ]
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            caps = list(latest_market_caps(cur, constituent_tickers(str(u)), feed=market_data_settings().stored_feed).values())
-
-    def _med(xs: list[float]) -> Optional[float]:
-        if not xs:
-            return None
-        return float(statistics.median(xs))
+        sector = r.sector or "Unknown"
+        industry = r.industry or r.sic or "Unknown"
+        if _counted_label(sector, r.sector):
+            sector_counts[sector] = sector_counts.get(sector, 0) + 1
+        if _counted_label(industry, r.sic):
+            industry_counts[industry] = industry_counts.get(industry, 0) + 1
 
     return UniverseSummaryOut(
         member_count=member_count,
-        classified_for_breakdown_count=classified,
-        sector_breakdown=sector_breakdown,
-        industry_breakdown=industry_breakdown,
+        classified_for_breakdown_count=sum(sector_counts.values()),
+        sector_breakdown=_breakdown(sector_counts),
+        industry_breakdown=_breakdown(industry_counts),
         market_cap_coverage_count=len(caps),
-        median_market_cap=_med(caps),
+        median_market_cap=float(statistics.median(caps)) if caps else None,
     )

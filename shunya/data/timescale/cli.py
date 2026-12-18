@@ -10,10 +10,18 @@ from datetime import date
 from pathlib import Path
 from typing import List, Sequence
 
+from shunya.db.engine import get_engine
 from shunya.db.migrate import upgrade
 
-from shunya.db.engine import database_url
+from . import alpaca_ingest as ai
+from .companyfacts_sync import (
+    download_companyfacts_zip,
+    ingest_companyfacts_for_ciks,
+    ingest_companyfacts_zip,
+    tradable_ciks,
+)
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
+from .reference_sync import SecClient, pad_cik, sec_user_agent, sync_reference
 
 
 def _extract_database_url_from_argv(argv: Sequence[str]) -> tuple[list[str], str | None]:
@@ -48,65 +56,36 @@ def _parse_symbols(s: str) -> List[str]:
     return [x.strip() for x in s.replace(",", " ").split() if x.strip()]
 
 
-def _tickers_from_symbols_table(*, limit: int | None, offset: int) -> List[str]:
-    import psycopg
-
-    dsn = database_url()
-    parts = ["SELECT ticker FROM symbols WHERE is_alpaca_tradable ORDER BY ticker"]
-    params: list[int] = []
-    if limit is not None:
-        parts.append("LIMIT %s")
-        params.append(int(limit))
-    if offset:
-        parts.append("OFFSET %s")
-        params.append(int(offset))
-    sql = " ".join(parts)
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            return [str(r[0]) for r in cur.fetchall()]
-
-
 def cmd_sync_reference(args: argparse.Namespace) -> int:
     """SEC tickers/CIK, Alpaca tradability flag, then SEC submissions (SIC) for missing CIKs."""
-    import psycopg
-
-    from .reference_sync import sync_reference
-
-    with psycopg.connect(database_url()) as conn:
-        stats = sync_reference(
-            conn,
-            skip_submissions=args.skip_submissions,
-            skip_alpaca=args.skip_alpaca,
-            refresh=args.refresh,
-            limit=args.limit,
-        )
+    stats = sync_reference(
+        get_engine(),
+        skip_submissions=args.skip_submissions,
+        skip_alpaca=args.skip_alpaca,
+        refresh=args.refresh,
+        limit=args.limit,
+    )
     print(json.dumps(stats))
     return 0
 
 
 def cmd_ingest_bars(args: argparse.Namespace) -> int:
     """Calendar, raw Alpaca daily bars and (unless skipped) corporate actions for a date range."""
-    import psycopg
-
-    from . import alpaca_ingest as ai
-
     trading, data, corp = ai.alpaca_clients()
-    with psycopg.connect(database_url()) as conn:
-        stats = ai.run_ingest(
-            conn,
-            trading,
-            data,
-            corp,
-            date.fromisoformat(args.start),
-            date.fromisoformat(args.end),
-            tickers=_parse_symbols(args.symbols) if args.symbols else None,
-            scope=args.scope or "tradable",
-            limit=args.db_limit,
-            offset=int(args.db_offset or 0),
-            feed=args.feed,
-            corporate_actions=not args.skip_corporate_actions,
-        )
+    stats = ai.run_ingest(
+        get_engine(),
+        trading,
+        data,
+        corp,
+        date.fromisoformat(args.start),
+        date.fromisoformat(args.end),
+        tickers=_parse_symbols(args.symbols) if args.symbols else None,
+        scope=args.scope or "tradable",
+        limit=args.db_limit,
+        offset=int(args.db_offset or 0),
+        feed=args.feed,
+        corporate_actions=not args.skip_corporate_actions,
+    )
     stats["empty"] = len(stats["empty"])
     print(json.dumps(stats))
     return 0
@@ -114,28 +93,18 @@ def cmd_ingest_bars(args: argparse.Namespace) -> int:
 
 def cmd_ingest_corporate_actions(args: argparse.Namespace) -> int:
     """Corporate actions for a date range, then factor recompute (run after bars)."""
-    import psycopg
-
-    from . import alpaca_ingest as ai
-
     _, _, corp = ai.alpaca_clients()
-    with psycopg.connect(database_url()) as conn:
-        stats = ai.ingest_corporate_actions(
-            conn, corp, date.fromisoformat(args.start), date.fromisoformat(args.end), feed=args.feed
-        )
+    stats = ai.ingest_corporate_actions(
+        get_engine(), corp, date.fromisoformat(args.start), date.fromisoformat(args.end), feed=args.feed
+    )
     print(json.dumps(stats))
     return 0
 
 
 def cmd_update_daily(args: argparse.Namespace) -> int:
     """Cron job: heal the last N closed sessions for tradable symbols."""
-    import psycopg
-
-    from . import alpaca_ingest as ai
-
     trading, data, corp = ai.alpaca_clients()
-    with psycopg.connect(database_url()) as conn:
-        stats = ai.update_daily(conn, trading, data, corp, sessions=args.sessions, feed=args.feed)
+    stats = ai.update_daily(get_engine(), trading, data, corp, sessions=args.sessions, feed=args.feed)
     stats["empty"] = len(stats["empty"])
     print(json.dumps(stats))
     return 0
@@ -149,67 +118,52 @@ def cmd_migrate(_: argparse.Namespace) -> int:
 
 def cmd_sync_index_memberships(_: argparse.Namespace) -> int:
     """Fill ``symbol_index_membership`` from PyTickerSymbols (no OHLCV download)."""
-    import psycopg
-
     symbols, membership_sets, display_names = load_py_ticker_index_union()
     if not symbols:
         print("PyTickerSymbols returned no tickers", file=sys.stderr)
         return 1
-    dsn = database_url()
-    sync_symbol_index_memberships(psycopg, dsn, symbols, membership_sets, display_names)
+    sync_symbol_index_memberships(get_engine(), symbols, membership_sets, display_names)
     print(f"sync-index-memberships: upserted memberships for {len(symbols)} tickers")
     return 0
 
 
 def cmd_ingest_companyfacts(args: argparse.Namespace) -> int:
     """Load SEC companyfacts into ``sec_facts`` (bulk zip and/or per-CIK incremental)."""
-    import psycopg
-
-    from .companyfacts_sync import (
-        download_companyfacts_zip,
-        ingest_companyfacts_for_ciks,
-        ingest_companyfacts_zip,
-        tradable_ciks,
-    )
-    from .reference_sync import SecClient, pad_cik, sec_user_agent
-
     try:
         sec_user_agent()
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 2
 
-    dsn = database_url()
+    engine = get_engine()
     sec = SecClient()
-    with psycopg.connect(dsn) as conn:
-        if args.zip_path or args.download_zip:
-            zip_path = args.zip_path
-            if args.download_zip:
-                print("downloading companyfacts.zip (needs-paper-verification) …")
-                zip_path = str(
-                    download_companyfacts_zip(sec, dest=None if not zip_path else Path(zip_path))
-                )
-                print(f"saved {zip_path}")
-            if not zip_path:
-                print("--zip-path required unless --download-zip writes a temp file", file=sys.stderr)
-                return 2
-            ciks = None
-            if args.tradable_only:
-                with conn.cursor() as cur:
-                    ciks = tradable_ciks(cur, limit=args.limit)
-            stats = ingest_companyfacts_zip(conn, zip_path, ciks=ciks)
-            print(f"ingest-companyfacts zip: {stats}")
-            return 0
-
-        with conn.cursor() as cur:
-            ciks = tradable_ciks(cur, limit=args.limit)
-        if args.ciks:
-            ciks = [pad_cik(c) for c in _parse_symbols(args.ciks)]
-        if not ciks:
-            print("no CIKs to refresh (run sync-reference first, or pass --ciks / --zip-path)", file=sys.stderr)
+    if args.zip_path or args.download_zip:
+        zip_path = args.zip_path
+        if args.download_zip:
+            print("downloading companyfacts.zip (needs-paper-verification) …")
+            zip_path = str(download_companyfacts_zip(sec, dest=None if not zip_path else Path(zip_path)))
+            print(f"saved {zip_path}")
+        if not zip_path:
+            print("--zip-path required unless --download-zip writes a temp file", file=sys.stderr)
             return 2
-        stats = ingest_companyfacts_for_ciks(conn, ciks, sec=sec)
-        print(f"ingest-companyfacts: {stats}")
+        ciks = None
+        if args.tradable_only:
+            with engine.begin() as conn:
+                ciks = tradable_ciks(conn, limit=args.limit)
+        stats = ingest_companyfacts_zip(engine, zip_path, ciks=ciks)
+        print(f"ingest-companyfacts zip: {stats}")
+        return 0
+
+    if args.ciks:
+        ciks = [pad_cik(c) for c in _parse_symbols(args.ciks)]
+    else:
+        with engine.begin() as conn:
+            ciks = tradable_ciks(conn, limit=args.limit)
+    if not ciks:
+        print("no CIKs to refresh (run sync-reference first, or pass --ciks / --zip-path)", file=sys.stderr)
+        return 2
+    stats = ingest_companyfacts_for_ciks(engine, ciks, sec=sec)
+    print(f"ingest-companyfacts: {stats}")
     return 0
 
 

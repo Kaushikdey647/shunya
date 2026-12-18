@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field
 from api.repositories import alphas as alphas_repo
 from api.repositories import universes as universes_repo
 from api.settings import get_settings
+from shunya.data.timescale.reference_sync import tradable_symbols
+from shunya.db.engine import connect
 from shunya.enums import ControlState, KillLevel
 from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
@@ -181,13 +183,8 @@ class DeployIn(BaseModel):
 
 def _tradable(tickers: List[str]) -> List[str]:
     """Subset of ``tickers`` flagged ``is_alpaca_tradable`` in Timescale."""
-    import psycopg
-
-    from shunya.db.engine import database_url
-    from shunya.data.timescale.reference_sync import tradable_symbols
-
-    with psycopg.connect(database_url()) as conn, conn.cursor() as cur:
-        return tradable_symbols(cur, tickers)
+    with connect() as conn:
+        return tradable_symbols(conn, tickers)
 
 
 @router.post("/deploy", status_code=201)

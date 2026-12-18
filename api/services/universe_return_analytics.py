@@ -19,6 +19,8 @@ from api.schemas import (
     UniverseXsVolPoint,
 )
 from shunya.data.timescale.ohlcv_window import period_to_utc_bounds
+from shunya.data.timescale.sec_facts_provider import latest_market_caps
+from shunya.db.engine import connect
 from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
 
@@ -54,12 +56,8 @@ def _corr_matrix_to_lists(corr: pd.DataFrame, tickers: list[str]) -> list[list[f
 
 def _fetch_latest_market_caps(dsn: str, tickers: Sequence[str], *, feed: Feed) -> tuple[dict[str, float], bool]:
     """Return ticker -> SEC shares × close market cap and whether any member had no cap."""
-    import psycopg
-
-    from shunya.data.timescale.sec_facts_provider import latest_market_caps
-
-    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
-        caps = latest_market_caps(cur, tickers, feed=feed)
+    with connect(dsn) as conn:
+        caps = latest_market_caps(conn, tickers, feed=feed)
     return caps, len(caps) < len(tickers)
 
 

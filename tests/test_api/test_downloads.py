@@ -120,18 +120,9 @@ def test_ingest_worker_runs_job_and_records_progress(monkeypatch: pytest.MonkeyP
 
     updates: list = []
     monkeypatch.setattr(ingest_worker.ai, "alpaca_clients", lambda: (None, None, None))
-    monkeypatch.setattr(ingest_worker, "database_url", lambda: "postgresql://unused")
+    monkeypatch.setattr(ingest_worker, "get_engine", lambda: "engine")
 
-    class _Conn:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return None
-
-    monkeypatch.setattr(ingest_worker.psycopg, "connect", lambda dsn: _Conn())
-
-    def _run(conn, t, d, c, start, end, *, tickers, feed, log, on_phase, on_progress):
+    def _run(engine, t, d, c, start, end, *, tickers, feed, log, on_phase, on_progress):
         on_phase("bars")
         on_progress(1, 1, 20)
         return {}

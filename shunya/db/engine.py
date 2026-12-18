@@ -31,7 +31,10 @@ def sqlalchemy_url(url: str) -> str:
 
 @lru_cache(maxsize=None)
 def _engine(url: str) -> Engine:
-    return create_engine(url, pool_pre_ping=True)
+    try:
+        return create_engine(url, pool_pre_ping=True)
+    except ModuleNotFoundError as exc:
+        raise ImportError("Install the timescale extra: pip install 'shunya-py[timescale]'") from exc
 
 
 def get_engine(url: str | None = None) -> Engine:

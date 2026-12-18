@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Sequence
+from typing import Mapping, Sequence
+
+from sqlalchemy import Connection, func
+from sqlalchemy.dialects.postgresql import insert
+
+from shunya.db.models import Symbol
 
 _NAME_MAX = 2048
 
 
 def ensure_symbols(
-    cur: Any,
+    conn: Connection,
     tickers: Sequence[str],
     *,
     display_names: Mapping[str, str | None] | None = None,
@@ -21,35 +26,15 @@ def ensure_symbols(
     dn = display_names or {}
     for t in tickers:
         tick = str(t)
-        raw_nm = dn.get(tick)
-        nm: str | None = None
-        if raw_nm is not None:
-            s = str(raw_nm).strip()
-            if s:
-                nm = s[:_NAME_MAX]
+        nm = str(dn.get(tick) or "").strip()[:_NAME_MAX]
+        stmt = insert(Symbol).values(ticker=tick, name=nm or None)
+        # A no-op SET (ticker = excluded.ticker) makes RETURNING yield the existing row's id.
+        set_ = {"ticker": stmt.excluded.ticker}
         if nm:
-            cur.execute(
-                """
-                INSERT INTO symbols (ticker, name) VALUES (%s, %s)
-                ON CONFLICT (ticker) DO UPDATE SET
-                    ticker = EXCLUDED.ticker,
-                    name = COALESCE(NULLIF(EXCLUDED.name, ''), symbols.name)
-                RETURNING id
-                """,
-                (tick, nm),
-            )
-        else:
-            cur.execute(
-                """
-                INSERT INTO symbols (ticker) VALUES (%s)
-                ON CONFLICT (ticker) DO UPDATE SET ticker = EXCLUDED.ticker
-                RETURNING id
-                """,
-                (tick,),
-            )
-        row = cur.fetchone()
-        if row is None:
-            cur.execute("SELECT id FROM symbols WHERE ticker = %s", (tick,))
-            row = cur.fetchone()
-        out[tick] = int(row[0])
+            set_["name"] = func.coalesce(func.nullif(stmt.excluded.name, ""), Symbol.name)
+        out[tick] = int(
+            conn.execute(
+                stmt.on_conflict_do_update(index_elements=[Symbol.ticker], set_=set_).returning(Symbol.id)
+            ).scalar_one()
+        )
     return out

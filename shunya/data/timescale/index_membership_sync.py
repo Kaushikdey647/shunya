@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Sequence
 
+from sqlalchemy import Engine, delete, select
+from sqlalchemy.dialects.postgresql import insert
+
 from shunya.data.timescale.ingest_lib import ensure_symbols
+from shunya.db.models import ApiUniverse, ApiUniverseMember, Symbol, SymbolIndexMembership as M
 
 _LOG = logging.getLogger(__name__)
 
@@ -94,8 +98,7 @@ def load_py_ticker_index_union() -> tuple[list[str], dict[str, set[str]], dict[s
 
 
 def sync_symbol_index_memberships(
-    psycopg_module: Any,
-    dsn: str,
+    engine: Engine,
     tickers: Sequence[str],
     membership_sets: dict[str, set[str]],
     ticker_display_names: dict[str, str],
@@ -107,41 +110,30 @@ def sync_symbol_index_memberships(
     tickers_list = list(tickers)
     if not tickers_list:
         return
-    with psycopg_module.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            tmap = ensure_symbols(
-                cur,
-                tickers_list,
-                display_names={t: ticker_display_names.get(str(t)) for t in tickers_list},
-            )
-            cur.execute(
-                """
-                DELETE FROM symbol_index_membership m
-                USING symbols s
-                WHERE m.symbol_id = s.id AND s.ticker = ANY(%s)
-                """,
-                (tickers_list,),
-            )
-            for t in tickers_list:
-                sid = tmap[str(t)]
-                for code in sorted(membership_sets.get(str(t).upper(), set())):
-                    cur.execute(
-                        """
-                        INSERT INTO symbol_index_membership (symbol_id, index_code)
-                        VALUES (%s, %s)
-                        ON CONFLICT (symbol_id, index_code) DO NOTHING
-                        """,
-                        (sid, code),
-                    )
-            cur.execute(
-                """
-                INSERT INTO api_universe_members (universe_id, symbol_id)
-                SELECT u.id, m.symbol_id
-                FROM api_universes u
-                JOIN symbol_index_membership m ON m.index_code = 'SP100'
-                WHERE u.name = 'SP100'
-                ON CONFLICT (universe_id, symbol_id) DO NOTHING
-                """
-            )
-        conn.commit()
+    with engine.begin() as conn:
+        tmap = ensure_symbols(
+            conn,
+            tickers_list,
+            display_names={t: ticker_display_names.get(str(t)) for t in tickers_list},
+        )
+        conn.execute(
+            delete(M).where(M.symbol_id == Symbol.id, Symbol.ticker.in_(tickers_list))
+        )
+        rows = [
+            {"symbol_id": tmap[str(t)], "index_code": code}
+            for t in tickers_list
+            for code in sorted(membership_sets.get(str(t).upper(), set()))
+        ]
+        if rows:
+            conn.execute(insert(M).on_conflict_do_nothing(index_elements=[M.symbol_id, M.index_code]), rows)
+        sp100 = (
+            select(ApiUniverse.id, M.symbol_id)
+            .join(M, M.index_code == "SP100")
+            .where(ApiUniverse.name == "SP100")
+        )
+        conn.execute(
+            insert(ApiUniverseMember)
+            .from_select(["universe_id", "symbol_id"], sp100)
+            .on_conflict_do_nothing(index_elements=[ApiUniverseMember.universe_id, ApiUniverseMember.symbol_id])
+        )
     _LOG.info("Synced symbol_index_membership for %d tickers", len(tickers_list))

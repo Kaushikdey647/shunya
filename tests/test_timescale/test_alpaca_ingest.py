@@ -1,4 +1,4 @@
-"""Alpaca ingest with real alpaca-py models and fake clients/cursors (no network, no database)."""
+"""Alpaca ingest with real alpaca-py models and fake clients/connections (no network, no database)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from alpaca.data.models.corporate_actions import CorporateActionsSet
 from alpaca.data.timeframe import TimeFrameUnit
 
 from shunya.data.timescale import alpaca_ingest as ai
+from tests.sa_fake import FakeConnection, FakeEngine
 
 # Alpaca stamps daily bars at the session's midnight Eastern (05:00Z in winter).
 _BARS_RAW = {
@@ -23,49 +24,6 @@ _BARS_RAW = {
         {"t": "2024-01-04T05:00:00Z", "o": 383.18, "h": 383.18, "l": 379.0, "c": 380.37, "v": 20000000, "n": 400000, "vw": 381.0},
     ],
 }
-
-
-class _Cur:
-    """Records statements; ``rows`` maps an SQL substring to ``fetchall`` results."""
-
-    def __init__(self, log: list, rows: dict[str, list[tuple]] | None = None) -> None:
-        self.log, self.rows, self._last = log, rows or {}, ""
-
-    def __enter__(self) -> "_Cur":
-        return self
-
-    def __exit__(self, *a: Any) -> None:
-        return None
-
-    def execute(self, sql: str, params: Any = None) -> None:
-        self._last = " ".join(sql.split())
-        self.log.append(("execute", self._last, params))
-
-    def executemany(self, sql: str, rows: Any) -> None:
-        self.log.append(("executemany", " ".join(sql.split()), list(rows)))
-
-    def fetchall(self) -> list[tuple]:
-        return next((v for k, v in self.rows.items() if k in self._last), [])
-
-    def fetchone(self) -> tuple | None:
-        rows = self.fetchall()
-        return rows[0] if rows else None
-
-
-class _Conn:
-    def __init__(self, rows: dict[str, list[tuple]] | None = None) -> None:
-        self.log: list = []
-        self.rows = rows or {}
-        self.commits = 0
-
-    def cursor(self) -> _Cur:
-        return _Cur(self.log, self.rows)
-
-    def commit(self) -> None:
-        self.commits += 1
-
-    def calls(self, prefix: str) -> list:
-        return [e for e in self.log if e[1].startswith(prefix)]
 
 
 class _DataClient:
@@ -107,18 +65,23 @@ def test_fetch_daily_bars_requests_raw_sip_and_chunks() -> None:
 
 def test_ingest_bars_skips_open_session_reports_empty_and_refreshes_coverage() -> None:
     # Only the 3rd is a closed session in the calendar; the 4th is still open / inside the SIP delay.
-    conn = _Conn({"FROM market_sessions": [(date(2024, 1, 3),)]})
+    conn = FakeEngine({"FROM market_sessions": [(date(2024, 1, 3),)]})
     ids = {"AAPL": 1, "MSFT": 2, "ZZZZ": 3}
     stats = ai.ingest_bars(
         conn, _DataClient(), ids, date(2024, 1, 3), date(2024, 1, 4),
         now=datetime(2024, 1, 4, 15, tzinfo=timezone.utc), log=lambda m: None,
     )
     (_, _, rows), = conn.calls("INSERT INTO alpaca_bars_daily")
-    assert rows == [(1, date(2024, 1, 3), "sip", 187.15, 188.44, 183.89, 184.25, 58414460, 185.5, 656956)]
+    assert rows == [
+        {
+            "symbol_id": 1, "session_date": date(2024, 1, 3), "feed": "sip", "open": 187.15, "high": 188.44,
+            "low": 183.89, "close": 184.25, "volume": 58414460, "vwap": 185.5, "trade_count": 656956,
+        }
+    ]
     assert stats["bars"] == 1
     assert stats["empty"] == ["MSFT", "ZZZZ"]
     (_, _, params), = conn.calls("SELECT refresh_symbol_data_coverage")
-    assert params == ("sip", [1])
+    assert list(params.values()) == ["sip", [1]]
 
 
 ID_s1 = "00000000-0000-0000-0000-000000000001"
@@ -146,12 +109,24 @@ _CA_RAW = {
 
 def test_flatten_actions_maps_symbols_dates_and_rates() -> None:
     rows = {r[0]: r for r in ai.flatten_actions(CorporateActionsSet(_CA_RAW))}
-    # (id, type, symbol, lookup, other, ex, process, record, payable, old, new, rate, special, payload)
-    assert rows[ID_s1][1:6] == ("forward_split", "NVDA", "NVDA", None, "2024-06-10")
-    assert (rows[ID_s1][9], rows[ID_s1][10]) == (1, 10)
-    assert rows[ID_d1][1] == "cash_dividend" and rows[ID_d1][11] == 0.24 and rows[ID_d1][12] is False
-    assert rows[ID_o1][2] == "GE" and rows[ID_o1][4] == "GEV" and (rows[ID_o1][9], rows[ID_o1][10]) == (1, 0.25)
-    assert rows[ID_m1][2] == "TGT" and rows[ID_m1][4] == "ACQ" and rows[ID_m1][5] == "2024-03-04" and rows[ID_m1][11] == 12.5
+    rows = {k: dict(zip(ai.ACTION_COLUMNS, r)) for k, r in rows.items()}
+    s1, d1, o1, m1 = rows[ID_s1], rows[ID_d1], rows[ID_o1], rows[ID_m1]
+    assert (s1["action_type"], s1["symbol"], s1["other_symbol"], s1["ex_date"]) == ("forward_split", "NVDA", None, "2024-06-10")
+    assert (s1["old_rate"], s1["new_rate"]) == (1, 10) and s1["payload"]["id"] == ID_s1
+    assert d1["action_type"] == "cash_dividend" and d1["rate"] == 0.24 and d1["special"] is False
+    assert o1["symbol"] == "GE" and o1["other_symbol"] == "GEV" and (o1["old_rate"], o1["new_rate"]) == (1, 0.25)
+    assert m1["symbol"] == "TGT" and m1["other_symbol"] == "ACQ" and m1["ex_date"] == "2024-03-04" and m1["rate"] == 12.5
+
+
+def test_upsert_actions_links_symbol_ids_by_ticker() -> None:
+    conn = FakeConnection({"SELECT symbols.ticker, symbols.id": [("NVDA", 7)]})
+    ai.upsert_actions(conn, ai.flatten_actions(CorporateActionsSet(_CA_RAW)))
+    (_, sql, rows), = conn.calls("INSERT INTO alpaca_corporate_actions")
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[ID_s1]["symbol_id"] == 7 and by_id[ID_d1]["symbol_id"] is None
+    assert "ON CONFLICT (id) DO UPDATE" in sql
+    ai.upsert_actions(conn, [])  # empty batch: no statement
+    assert len(conn.calls("INSERT INTO alpaca_corporate_actions")) == 1
 
 
 def test_fetch_corporate_actions_windows() -> None:
@@ -164,7 +139,7 @@ def test_fetch_corporate_actions_windows() -> None:
 
 
 def test_recompute_factors_uses_prev_close_for_cash_dividends() -> None:
-    conn = _Conn(
+    conn = FakeConnection(
         {
             "FROM alpaca_corporate_actions": [
                 ("s1", "forward_split", 1.0, 4.0, None, 500.0),
@@ -174,18 +149,18 @@ def test_recompute_factors_uses_prev_close_for_cash_dividends() -> None:
             ]
         }
     )
-    with conn.cursor() as cur:
-        assert ai.recompute_factors(cur, date(2020, 1, 1), date(2024, 1, 1)) == 4
+    assert ai.recompute_factors(conn, date(2020, 1, 1), date(2024, 1, 1)) == 4
     (_, _, updates), = conn.calls("UPDATE alpaca_corporate_actions")
-    assert updates == [(0.25, 4.0, "s1"), (0.99, 1.0, "d1"), (None, None, "d2"), (None, None, "o1")]
+    assert [(u["b_pf"], u["b_vf"], u["b_id"]) for u in updates] == [
+        (0.25, 4.0, "s1"), (0.99, 1.0, "d1"), (None, None, "d2"), (None, None, "o1"),
+    ]
 
 
 def test_add_inactive_assets_never_overrides_tradable() -> None:
-    conn = _Conn()
-    with conn.cursor() as cur:
-        ai.add_inactive_assets(cur, {"OLD": ("id1", "Old Corp")})
+    conn = FakeConnection()
+    ai.add_inactive_assets(conn, {"OLD": ("id1", "Old Corp")})
     (_, sql, rows), = conn.calls("INSERT INTO symbols")
-    assert rows == [("OLD", "Old Corp", "id1")]
+    assert rows == [{"ticker": "OLD", "name": "Old Corp", "alpaca_asset_id": "id1", "active": False}]
     assert "NOT symbols.is_alpaca_tradable" in sql
 
 
@@ -195,22 +170,22 @@ def test_update_daily_window_and_order() -> None:
     trading = SimpleNamespace(get_calendar=lambda req: cal)
     corp_reqs: list = []
     corp = SimpleNamespace(get_corporate_actions=lambda req: (corp_reqs.append((req.start, req.end)), CorporateActionsSet({}))[1])
-    conn = _Conn(
+    conn = FakeEngine(
         {
-            "SELECT session_date FROM market_sessions WHERE close_at": [(date(2024, 1, 5),), (date(2024, 1, 4),), (date(2024, 1, 3),)],
-            "SELECT ticker, id FROM symbols": [("AAPL", 1)],
-            "SELECT session_date FROM market_sessions WHERE session_date BETWEEN": [(date(2024, 1, 3),), (date(2024, 1, 4),)],
+            "WHERE market_sessions.close_at": [(date(2024, 1, 5),), (date(2024, 1, 4),), (date(2024, 1, 3),)],
+            "SELECT symbols.ticker, symbols.id FROM symbols": [("AAPL", 1)],
+            "WHERE market_sessions.session_date BETWEEN": [(date(2024, 1, 3),), (date(2024, 1, 4),)],
         }
     )
     stats = ai.update_daily(conn, trading, _DataClient(), corp, sessions=3, now=now, log=lambda m: None)
     assert corp_reqs == [(date(2024, 1, 3), date(2024, 1, 5))]
     assert stats["bars"] == 2 and stats["empty"] == []
-    kinds = [e[1].split(" (")[0] for e in conn.log if e[0] == "executemany"]
+    kinds = [e[1].split(" (")[0] for e in conn.log if e[0] == "many"]
     assert kinds.index("INSERT INTO market_sessions") < kinds.index("INSERT INTO alpaca_bars_daily")
 
 
 def test_ingest_bars_records_windows_and_reports_progress() -> None:
-    conn = _Conn({"FROM market_sessions": [(date(2024, 1, 3),), (date(2024, 1, 4),)]})
+    conn = FakeEngine({"FROM market_sessions": [(date(2024, 1, 3),), (date(2024, 1, 4),)]})
     ids = {"AAPL": 1, "MSFT": 2, "ZZZZ": 3}
     progress: list = []
     ai.ingest_bars(
@@ -221,14 +196,17 @@ def test_ingest_bars_records_windows_and_reports_progress() -> None:
     assert progress == [(2, 3, 3), (3, 3, 3)]
     windows = [r for _, _, rows in conn.calls("INSERT INTO bar_ingest_windows") for r in rows]
     # Every requested symbol is recorded (ZZZZ had no bars), ending at the last closed session.
-    assert windows == [(i, "sip", date(2024, 1, 2), date(2024, 1, 4)) for i in (1, 2, 3)]
+    assert windows == [
+        {"symbol_id": i, "feed": "sip", "start_date": date(2024, 1, 2), "end_date": date(2024, 1, 4)} for i in (1, 2, 3)
+    ]
+    assert conn.commits == 4  # calendar read, two chunks, coverage refresh
 
 
 def test_run_ingest_order_and_scoped_corporate_actions() -> None:
     cal = [SimpleNamespace(date=date(2024, 1, 3), open=datetime(2024, 1, 3, 9, 30), close=datetime(2024, 1, 3, 16, 0))]
     corp_syms: list = []
     corp = SimpleNamespace(get_corporate_actions=lambda req: (corp_syms.append(req.symbols), CorporateActionsSet({}))[1])
-    conn = _Conn({"INSERT INTO symbols": [(7,)], "FROM market_sessions": [(date(2024, 1, 3),)]})
+    conn = FakeEngine({"INSERT INTO symbols": [(7,)], "FROM market_sessions": [(date(2024, 1, 3),)]})
     phases: list = []
     ai.run_ingest(
         conn, SimpleNamespace(get_calendar=lambda req: cal), _DataClient(), corp,
@@ -238,7 +216,7 @@ def test_run_ingest_order_and_scoped_corporate_actions() -> None:
     assert phases == ["calendar", "bars", "corporate_actions"]
     assert corp_syms == [["AAPL"]]
     (_, _, rows), = conn.calls("INSERT INTO alpaca_bars_daily")
-    assert rows[0][0] == 7
+    assert rows[0]["symbol_id"] == 7
 
 
 def test_last_closed_date_respects_close_and_sip_delay() -> None:
@@ -249,33 +227,31 @@ def test_last_closed_date_respects_close_and_sip_delay() -> None:
 def test_missing_coverage_uses_attempted_windows_and_calendar() -> None:
     now = datetime(2024, 3, 1, tzinfo=timezone.utc)
     sessions = [(date(2024, 1, d),) for d in (2, 3, 4, 5, 8, 9, 10, 11, 12)]
-    conn = _Conn(
+    conn = FakeConnection(
         {
             "FROM bar_ingest_windows": [
                 ("AAPL", date(2024, 1, 2), date(2024, 1, 5)),
                 ("AAPL", date(2024, 1, 8), date(2024, 1, 12)),  # weekend gap between windows: no session
                 ("OLD", date(2024, 1, 2), date(2024, 1, 9)),  # delisted: attempted, no bars needed
             ],
-            "WHERE session_date BETWEEN": sessions,
-            "SELECT min(session_date)": [(date(2024, 1, 2), date(2024, 1, 12))],
+            "WHERE market_sessions.session_date BETWEEN": sessions,
+            "SELECT min(market_sessions.session_date)": [(date(2024, 1, 2), date(2024, 1, 12))],
         }
     )
-    with conn.cursor() as cur:
-        out = ai.missing_coverage(cur, ["AAPL", "OLD", "NEW"], date(2024, 1, 2), date(2024, 1, 12), now=now)
+    out = ai.missing_coverage(conn, ["AAPL", "OLD", "NEW"], date(2024, 1, 2), date(2024, 1, 12), now=now)
     assert "AAPL" not in out
     assert out["OLD"] == [(date(2024, 1, 10), date(2024, 1, 12))]
     assert out["NEW"] == [(date(2024, 1, 2), date(2024, 1, 12))]
 
 
 def test_missing_coverage_flags_weekdays_beyond_synced_calendar() -> None:
-    conn = _Conn(
+    conn = FakeConnection(
         {
             "FROM bar_ingest_windows": [("AAPL", date(2024, 1, 2), date(2024, 1, 5))],
-            "SELECT min(session_date)": [(date(2024, 1, 2), date(2024, 1, 5))],
+            "SELECT min(market_sessions.session_date)": [(date(2024, 1, 2), date(2024, 1, 5))],
         }
     )
-    with conn.cursor() as cur:
-        out = ai.missing_coverage(cur, ["AAPL"], date(2024, 1, 2), date(2024, 1, 9), now=datetime(2024, 3, 1, tzinfo=timezone.utc))
+    out = ai.missing_coverage(conn, ["AAPL"], date(2024, 1, 2), date(2024, 1, 9), now=datetime(2024, 3, 1, tzinfo=timezone.utc))
     assert out == {"AAPL": [(date(2024, 1, 6), date(2024, 1, 9))]}
-    with conn.cursor() as cur:  # only a weekend past the calendar: nothing to fetch
-        assert ai.missing_coverage(cur, ["AAPL"], date(2024, 1, 2), date(2024, 1, 7), now=datetime(2024, 3, 1, tzinfo=timezone.utc)) == {}
+    # only a weekend past the calendar: nothing to fetch
+    assert ai.missing_coverage(conn, ["AAPL"], date(2024, 1, 2), date(2024, 1, 7), now=datetime(2024, 3, 1, tzinfo=timezone.utc)) == {}

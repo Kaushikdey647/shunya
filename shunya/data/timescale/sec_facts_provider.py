@@ -6,6 +6,7 @@ from datetime import date
 from typing import Optional, Sequence
 
 import pandas as pd
+from sqlalchemy import Connection, select, true
 
 from ...enums import Feed
 from ...time.types import DateLike, to_session_date
@@ -18,7 +19,8 @@ from ..companyfacts_derive import (
     derive_ratio_columns,
 )
 from ..fundamentals import validate_fundamental_fields
-from shunya.db.engine import database_url
+from shunya.db.engine import connect, database_url
+from shunya.db.models import AlpacaBarDaily as B, SecFact as F, Symbol
 
 # Intermediate columns needed to derive ratios / FCF but not always in FUNDAMENTAL_FIELDS.
 _HELPER_FIELDS: tuple[str, ...] = (
@@ -33,22 +35,19 @@ _HELPER_FIELDS: tuple[str, ...] = (
 
 
 def _load_raw_facts(
-    cur: object,
+    conn: Connection,
     *,
     tickers: Sequence[str],
 ) -> dict[str, list[RawFact]]:
     """Load allow-listed concepts for tickers that have a CIK."""
     concepts = sorted({c for chain in SEC_FIELD_CONCEPTS.values() for _, c in chain})
-    sql = """
-    SELECT s.ticker, f.taxonomy, f.concept, f.unit, f.period_start, f.period_end, f.val, f.filed
-    FROM sec_facts f
-    JOIN symbols s ON s.cik = f.cik
-    WHERE s.ticker = ANY(%s)
-      AND f.concept = ANY(%s)
-    """
-    cur.execute(sql, (list(str(t) for t in tickers), concepts))
+    stmt = (
+        select(Symbol.ticker, F.taxonomy, F.concept, F.unit, F.period_start, F.period_end, F.val, F.filed)
+        .join(Symbol, Symbol.cik == F.cik)
+        .where(Symbol.ticker.in_([str(t) for t in tickers]), F.concept.in_(concepts))
+    )
     out: dict[str, list[RawFact]] = {str(t): [] for t in tickers}
-    for ticker, taxonomy, concept, unit, pstart, pend, val, filed in cur.fetchall():
+    for ticker, taxonomy, concept, unit, pstart, pend, val, filed in conn.execute(stmt).all():
         t = str(ticker)
         if t not in out:
             out[t] = []
@@ -101,13 +100,6 @@ class SecCompanyfactsFundamentalProvider:
             )
             return pd.DataFrame(index=idx, columns=want, dtype=float)
 
-        try:
-            import psycopg
-        except ModuleNotFoundError as exc:
-            raise ImportError(
-                "Install the timescale extra: pip install 'shunya-py[timescale]'"
-            ) from exc
-
         # Pull helpers needed for ratios even if not requested.
         derive_fields = list(dict.fromkeys([*want, *_HELPER_FIELDS, *INSTANT_FIELDS, *YTD_DIFFERENCE_FIELDS]))
         # Only keep fields we know how to source from SEC concepts or derive
@@ -117,9 +109,8 @@ class SecCompanyfactsFundamentalProvider:
             if f in SEC_FIELD_CONCEPTS or f in want
         ]
 
-        with psycopg.connect(self._dsn) as conn:
-            with conn.cursor() as cur:
-                by_ticker = _load_raw_facts(cur, tickers=ticker_list)
+        with connect(self._dsn) as conn:
+            by_ticker = _load_raw_facts(conn, tickers=ticker_list)
 
         panel = build_periodic_panel(by_ticker, [f for f in derive_fields if f in SEC_FIELD_CONCEPTS])
         panel = derive_ratio_columns(panel)
@@ -143,33 +134,33 @@ class SecCompanyfactsFundamentalProvider:
         return panel.sort_index()
 
 
-_MARKET_CAP_SQL = """
-SELECT s.ticker, sh.val * b.close
-FROM symbols s
-JOIN LATERAL (
-    SELECT f.val FROM sec_facts f
-    WHERE f.cik = s.cik AND f.taxonomy = 'dei' AND f.concept = 'EntityCommonStockSharesOutstanding'
-    ORDER BY f.filed DESC, f.period_end DESC
-    LIMIT 1
-) sh ON true
-JOIN LATERAL (
-    SELECT b.close FROM alpaca_bars_daily b
-    WHERE b.symbol_id = s.id AND b.feed = %s
-    ORDER BY b.session_date DESC
-    LIMIT 1
-) b ON true
-WHERE s.ticker = ANY(%s) AND sh.val > 0 AND b.close > 0
-"""
-
-
-def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: Feed) -> dict[str, float]:
+def latest_market_caps(conn: Connection, tickers: Sequence[str], *, feed: Feed) -> dict[str, float]:
     """``ticker -> latest SEC shares outstanding × latest raw close``; tickers without either are omitted.
 
     Raw (unadjusted) close matches the reported share count, except across a split between the
     last filing and the last bar.
     """
-    cur.execute(_MARKET_CAP_SQL, (feed, [str(t) for t in tickers]))
-    return {str(t): float(v) for t, v in cur.fetchall()}
+    shares = (
+        select(F.val)
+        .where(F.cik == Symbol.cik, F.taxonomy == "dei", F.concept == "EntityCommonStockSharesOutstanding")
+        .order_by(F.filed.desc(), F.period_end.desc())
+        .limit(1)
+        .lateral("sh")
+    )
+    close = (
+        select(B.close)
+        .where(B.symbol_id == Symbol.id, B.feed == feed)
+        .order_by(B.session_date.desc())
+        .limit(1)
+        .lateral("b")
+    )
+    stmt = (
+        select(Symbol.ticker, shares.c.val * close.c.close)
+        .join(shares, true())
+        .join(close, true())
+        .where(Symbol.ticker.in_([str(t) for t in tickers]), shares.c.val > 0, close.c.close > 0)
+    )
+    return {str(t): float(v) for t, v in conn.execute(stmt).all()}
 
 
 __all__ = ["SecCompanyfactsFundamentalProvider", "latest_market_caps"]

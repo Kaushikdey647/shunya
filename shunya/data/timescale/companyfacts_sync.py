@@ -16,6 +16,11 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
 
+from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from shunya.db.models import SecFact, Symbol
+
 from .reference_sync import SecClient, pad_cik
 
 COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
@@ -47,23 +52,6 @@ SEC_CONCEPT_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
-_UPSERT_SQL = """
-INSERT INTO sec_facts (
-    cik, taxonomy, concept, unit, period_start, period_end, val, fy, fp, form, filed, accn
-) VALUES (
-    %(cik)s, %(taxonomy)s, %(concept)s, %(unit)s, %(period_start)s, %(period_end)s,
-    %(val)s, %(fy)s, %(fp)s, %(form)s, %(filed)s, %(accn)s
-)
-ON CONFLICT (cik, taxonomy, concept, unit, period_start_key, period_end, accn) DO UPDATE SET
-    val = EXCLUDED.val,
-    fy = EXCLUDED.fy,
-    fp = EXCLUDED.fp,
-    form = EXCLUDED.form,
-    filed = EXCLUDED.filed,
-    ingested_at = now()
-"""
-
-
 @dataclass(frozen=True)
 class SecFactRow:
     """One companyfacts unit entry ready for ``sec_facts``."""
@@ -82,7 +70,7 @@ class SecFactRow:
     accn: str
 
     def as_params(self) -> dict[str, Any]:
-        """Keyword args for the ``sec_facts`` upsert SQL."""
+        """Column values for the ``sec_facts`` upsert."""
         return {
             "cik": self.cik,
             "taxonomy": self.taxonomy,
@@ -168,28 +156,30 @@ def parse_companyfacts(
     return out
 
 
-def upsert_sec_facts(cur: Any, rows: Sequence[SecFactRow]) -> int:
+def upsert_sec_facts(conn: Connection, rows: Sequence[SecFactRow]) -> int:
     """Upsert fact rows; return count of rows submitted."""
     if not rows:
         return 0
-    cur.executemany(_UPSERT_SQL, [r.as_params() for r in rows])
+    stmt = insert(SecFact)
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_sec_facts_fact",
+        set_={**{c: stmt.excluded[c] for c in ("val", "fy", "fp", "form", "filed")}, "ingested_at": func.now()},
+    )
+    conn.execute(stmt, [r.as_params() for r in rows])
     return len(rows)
 
 
-def tradable_ciks(cur: Any, *, limit: Optional[int] = None) -> list[str]:
+def tradable_ciks(conn: Connection, *, limit: Optional[int] = None) -> list[str]:
     """Distinct CIKs for Alpaca-tradable symbols that have a CIK."""
-    sql = """
-        SELECT DISTINCT s.cik
-        FROM symbols s
-        WHERE s.is_alpaca_tradable AND s.cik IS NOT NULL
-        ORDER BY s.cik
-    """
+    stmt = (
+        select(Symbol.cik)
+        .distinct()
+        .where(Symbol.is_alpaca_tradable, Symbol.cik.is_not(None))
+        .order_by(Symbol.cik)
+    )
     if limit is not None:
-        sql += " LIMIT %s"
-        cur.execute(sql, (int(limit),))
-    else:
-        cur.execute(sql)
-    return [str(r[0]) for r in cur.fetchall()]
+        stmt = stmt.limit(int(limit))
+    return [str(c) for c in conn.execute(stmt).scalars()]
 
 
 def fetch_companyfacts_doc(sec: SecClient, cik: str) -> Mapping[str, Any]:
@@ -230,7 +220,7 @@ def download_companyfacts_zip(sec: SecClient, *, dest: Optional[Path] = None) ->
 
 
 def ingest_companyfacts_for_ciks(
-    conn: Any,
+    engine: Engine,
     ciks: Sequence[str],
     *,
     sec: Optional[SecClient] = None,
@@ -248,9 +238,8 @@ def ingest_companyfacts_for_ciks(
             stats["failed"] += 1
             log(f"companyfacts {cik} failed: {exc}")
             continue
-        with conn.cursor() as cur:
-            n = upsert_sec_facts(cur, rows)
-        conn.commit()
+        with engine.begin() as conn:
+            n = upsert_sec_facts(conn, rows)
         stats["ciks"] += 1
         stats["rows"] += n
         if i % 100 == 0:
@@ -259,7 +248,7 @@ def ingest_companyfacts_for_ciks(
 
 
 def ingest_companyfacts_zip(
-    conn: Any,
+    engine: Engine,
     zip_path: Path | str,
     *,
     ciks: Optional[Iterable[str]] = None,
@@ -279,14 +268,12 @@ def ingest_companyfacts_zip(
         batch.extend(rows)
         stats["docs"] += 1
         if len(batch) >= batch_size:
-            with conn.cursor() as cur:
-                stats["rows"] += upsert_sec_facts(cur, batch)
-            conn.commit()
+            with engine.begin() as conn:
+                stats["rows"] += upsert_sec_facts(conn, batch)
             batch.clear()
             if stats["docs"] % 500 == 0:
                 log(f"companyfacts zip: docs={stats['docs']} rows={stats['rows']}")
     if batch:
-        with conn.cursor() as cur:
-            stats["rows"] += upsert_sec_facts(cur, batch)
-        conn.commit()
+        with engine.begin() as conn:
+            stats["rows"] += upsert_sec_facts(conn, batch)
     return stats

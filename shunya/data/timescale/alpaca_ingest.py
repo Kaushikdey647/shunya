@@ -7,13 +7,25 @@ and ``symbols.has_alpaca_data`` are refreshed from what was stored (``refresh_sy
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import BigInteger, Connection, Engine, and_, bindparam, func, literal, not_, select, true, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
+
 from shunya.data.adjustments import event_factors
+from shunya.db.models import (
+    AlpacaBarDaily as B,
+    AlpacaCorporateAction as A,
+    BarIngestWindow as W,
+    MarketSession as MS,
+    Symbol,
+)
 from shunya.enums import Feed
+
+from .ingest_lib import ensure_symbols
 
 NY = ZoneInfo("America/New_York")
 # SIP is delayed 15 minutes on the free plan; requests must end before that.
@@ -40,43 +52,40 @@ _ACTION_TYPES = {
     "rights_distributions": "rights_distribution",
 }
 
-UPSERT_BARS_SQL = """
-INSERT INTO alpaca_bars_daily (symbol_id, session_date, feed, open, high, low, close, volume, vwap, trade_count)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT (symbol_id, session_date, feed) DO UPDATE SET
-    open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, close = EXCLUDED.close,
-    volume = EXCLUDED.volume, vwap = EXCLUDED.vwap, trade_count = EXCLUDED.trade_count,
-    ingested_at = now()
-"""
+_BAR_FIELDS = ("open", "high", "low", "close", "volume", "vwap", "trade_count")
+# Column order of :func:`flatten_actions` rows.
+ACTION_COLUMNS = (
+    "id", "action_type", "symbol", "other_symbol", "ex_date", "process_date", "record_date",
+    "payable_date", "old_rate", "new_rate", "rate", "special", "payload",
+)
 
-UPSERT_ACTION_SQL = """
-INSERT INTO alpaca_corporate_actions (
-    id, action_type, symbol, symbol_id, other_symbol, ex_date, process_date, record_date, payable_date,
-    old_rate, new_rate, rate, special, payload
-) VALUES (%s, %s, %s, (SELECT id FROM symbols WHERE ticker = %s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
-ON CONFLICT (id) DO UPDATE SET
-    action_type = EXCLUDED.action_type, symbol = EXCLUDED.symbol, symbol_id = EXCLUDED.symbol_id,
-    other_symbol = EXCLUDED.other_symbol, ex_date = EXCLUDED.ex_date, process_date = EXCLUDED.process_date,
-    record_date = EXCLUDED.record_date, payable_date = EXCLUDED.payable_date, old_rate = EXCLUDED.old_rate,
-    new_rate = EXCLUDED.new_rate, rate = EXCLUDED.rate, special = EXCLUDED.special,
-    payload = EXCLUDED.payload, ingested_at = now()
-"""
 
-UPSERT_WINDOW_SQL = """
-INSERT INTO bar_ingest_windows (symbol_id, feed, start_date, end_date) VALUES (%s, %s, %s, %s)
-ON CONFLICT (symbol_id, feed, start_date, end_date) DO UPDATE SET ingested_at = now()
-"""
+def _execute_many(conn: Connection, stmt: Any, rows: Sequence[Mapping[str, Any]]) -> None:
+    """Executemany that skips empty batches (an empty parameter list would run the statement once)."""
+    if rows:
+        conn.execute(stmt, list(rows))
 
-_FACTOR_INPUT_SQL = """
-SELECT a.id, a.action_type, a.old_rate, a.new_rate, a.rate, p.close
-FROM alpaca_corporate_actions a
-LEFT JOIN LATERAL (
-    SELECT b.close FROM alpaca_bars_daily b
-    WHERE b.symbol_id = a.symbol_id AND b.feed = %s AND b.session_date < a.ex_date
-    ORDER BY b.session_date DESC LIMIT 1
-) p ON true
-WHERE a.ex_date BETWEEN %s AND %s
-"""
+
+def _upsert_bars_stmt() -> Any:
+    stmt = insert(B)
+    set_ = {f: stmt.excluded[f] for f in _BAR_FIELDS}
+    return stmt.on_conflict_do_update(
+        index_elements=[B.symbol_id, B.session_date, B.feed], set_={**set_, "ingested_at": func.now()}
+    )
+
+
+def _upsert_windows_stmt() -> Any:
+    return insert(W).on_conflict_do_update(
+        index_elements=[W.symbol_id, W.feed, W.start_date, W.end_date], set_={"ingested_at": func.now()}
+    )
+
+
+def _upsert_actions_stmt() -> Any:
+    stmt = insert(A)
+    cols = [c for c in ACTION_COLUMNS if c != "id"] + ["symbol_id"]
+    return stmt.on_conflict_do_update(
+        index_elements=[A.id], set_={**{c: stmt.excluded[c] for c in cols}, "ingested_at": func.now()}
+    )
 
 
 @dataclass(frozen=True)
@@ -115,8 +124,6 @@ def alpaca_clients() -> tuple[Any, Any, Any]:
     Market data is not served from the paper sandbox host, so the data client always uses live
     data endpoints (paper keys work there).
     """
-    from dataclasses import replace
-
     from shunya.integration.alpaca_settings import (
         build_corporate_actions_client,
         build_stock_historical_data_client,
@@ -186,41 +193,39 @@ def fetch_daily_bars(
 # --- calendar ---------------------------------------------------------------------------------
 
 
-def sync_calendar(cur: Any, trading_client: Any, start: date, end: date) -> int:
+def sync_calendar(conn: Connection, trading_client: Any, start: date, end: date) -> int:
     """Upsert Alpaca ``/v2/calendar`` sessions (naive Eastern open/close) into ``market_sessions``."""
     from alpaca.trading.requests import GetCalendarRequest
 
     days = trading_client.get_calendar(GetCalendarRequest(start=start, end=end))
-    rows = [(d.date, d.open.replace(tzinfo=NY), d.close.replace(tzinfo=NY)) for d in days]
-    cur.executemany(
-        """
-        INSERT INTO market_sessions (session_date, open_at, close_at) VALUES (%s, %s, %s)
-        ON CONFLICT (session_date) DO UPDATE SET open_at = EXCLUDED.open_at, close_at = EXCLUDED.close_at
-        """,
-        rows,
+    rows = [
+        {"session_date": d.date, "open_at": d.open.replace(tzinfo=NY), "close_at": d.close.replace(tzinfo=NY)}
+        for d in days
+    ]
+    stmt = insert(MS)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[MS.session_date], set_={"open_at": stmt.excluded.open_at, "close_at": stmt.excluded.close_at}
     )
+    _execute_many(conn, stmt, rows)
     return len(rows)
 
 
-def last_closed_sessions(cur: Any, n: int, *, now: Optional[datetime] = None) -> List[date]:
+def _closed_by(now: datetime) -> Any:
+    return MS.close_at + literal(SIP_DELAY) <= now
+
+
+def last_closed_sessions(conn: Connection, n: int, *, now: Optional[datetime] = None) -> List[date]:
     """The latest ``n`` sessions whose close is at least ``SIP_DELAY`` ago, ascending."""
     now = now or datetime.now(timezone.utc)
-    cur.execute(
-        "SELECT session_date FROM market_sessions WHERE close_at + %s <= %s ORDER BY session_date DESC LIMIT %s",
-        (SIP_DELAY, now, int(n)),
-    )
-    return sorted(r[0] for r in cur.fetchall())
+    stmt = select(MS.session_date).where(_closed_by(now)).order_by(MS.session_date.desc()).limit(int(n))
+    return sorted(conn.execute(stmt).scalars())
 
 
-def closed_session_dates(cur: Any, start: date, end: date, *, now: Optional[datetime] = None) -> set[date]:
+def closed_session_dates(conn: Connection, start: date, end: date, *, now: Optional[datetime] = None) -> set[date]:
     """Calendar sessions in ``[start, end]`` that are finished and past the SIP delay (partial bars excluded)."""
     now = now or datetime.now(timezone.utc)
-    cur.execute(
-        "SELECT session_date FROM market_sessions "
-        "WHERE session_date BETWEEN %s AND %s AND close_at + %s <= %s",
-        (start, end, SIP_DELAY, now),
-    )
-    return {r[0] for r in cur.fetchall()}
+    stmt = select(MS.session_date).where(MS.session_date.between(start, end), _closed_by(now))
+    return set(conn.execute(stmt).scalars())
 
 
 # --- symbols ----------------------------------------------------------------------------------
@@ -237,44 +242,51 @@ def alpaca_inactive_assets(trading_client: Any) -> Dict[str, tuple[str, str]]:
     return {str(a.symbol).upper(): (str(a.id), str(a.name or "")) for a in assets}
 
 
-def add_inactive_assets(cur: Any, assets: Mapping[str, tuple[str, str]]) -> int:
+def add_inactive_assets(conn: Connection, assets: Mapping[str, tuple[str, str]]) -> int:
     """Insert delisted tickers (``active=false``, ``alpaca_asset_id`` as identity); never touch tradable rows.
 
     A ticker already in ``symbols`` keeps its row, so a reused ticker is not split into two entities
     (known gap: an old issuer's bars share the row of the current holder).
     """
-    rows = [(sym, name or None, aid) for sym, (aid, name) in assets.items()]
-    cur.executemany(
-        """
-        INSERT INTO symbols (ticker, name, alpaca_asset_id, active) VALUES (%s, %s, %s, false)
-        ON CONFLICT (ticker) DO UPDATE SET alpaca_asset_id = EXCLUDED.alpaca_asset_id
-        WHERE NOT symbols.is_alpaca_tradable AND symbols.alpaca_asset_id IS NULL
-        """,
-        rows,
+    rows = [
+        {"ticker": sym, "name": name or None, "alpaca_asset_id": aid, "active": False}
+        for sym, (aid, name) in assets.items()
+    ]
+    stmt = insert(Symbol)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[Symbol.ticker],
+        set_={"alpaca_asset_id": stmt.excluded.alpaca_asset_id},
+        where=and_(not_(Symbol.is_alpaca_tradable), Symbol.alpaca_asset_id.is_(None)),
     )
+    _execute_many(conn, stmt, rows)
     return len(rows)
 
 
-def symbols_to_ingest(cur: Any, scope: str, *, limit: Optional[int] = None, offset: int = 0) -> Dict[str, int]:
+_SCOPES = {"tradable": Symbol.is_alpaca_tradable, "data": Symbol.has_alpaca_data, "all": true()}
+
+
+def symbols_to_ingest(
+    conn: Connection, scope: str, *, limit: Optional[int] = None, offset: int = 0
+) -> Dict[str, int]:
     """``ticker -> symbol_id``: ``tradable`` (live + daily update), ``data`` (has bars) or ``all`` (probe delisted too)."""
-    where = {"tradable": "is_alpaca_tradable", "data": "has_alpaca_data", "all": "true"}[scope]
-    sql = f"SELECT ticker, id FROM symbols WHERE {where} ORDER BY ticker"
-    params: list[int] = []
+    stmt = select(Symbol.ticker, Symbol.id).where(_SCOPES[scope]).order_by(Symbol.ticker)
     if limit is not None:
-        sql += " LIMIT %s"
-        params.append(int(limit))
+        stmt = stmt.limit(int(limit))
     if offset:
-        sql += " OFFSET %s"
-        params.append(int(offset))
-    cur.execute(sql, params)
-    return {str(t): int(i) for t, i in cur.fetchall()}
+        stmt = stmt.offset(int(offset))
+    return {str(t): int(i) for t, i in conn.execute(stmt).all()}
 
 
 # --- bars -------------------------------------------------------------------------------------
 
 
+def refresh_coverage(conn: Connection, feed: Feed, symbol_ids: Sequence[int]) -> None:
+    """Recompute ``symbol_data_coverage`` and ``symbols.has_alpaca_data`` for ``symbol_ids``."""
+    conn.execute(select(func.refresh_symbol_data_coverage(feed, literal(list(symbol_ids), ARRAY(BigInteger)))))
+
+
 def ingest_bars(
-    conn: Any,
+    engine: Engine,
     data_client: Any,
     symbol_ids: Mapping[str, int],
     start: date,
@@ -293,27 +305,27 @@ def ingest_bars(
     ``bar_ingest_windows`` rows (``start`` .. last closed session), and then calls
     ``on_progress(done_symbols, total_symbols, bars)``. ``empty`` lists symbols that returned no bars.
     """
-    with conn.cursor() as cur:
-        closed = closed_session_dates(cur, start, end, now=now)
+    with engine.begin() as conn:
+        closed = closed_session_dates(conn, start, end, now=now)
     tickers = sorted(symbol_ids)
     stats: dict[str, Any] = {"requested": len(tickers), "bars": 0, "empty": []}
     got: set[str] = set()
     done = 0
     for part, rows in fetch_daily_bars(data_client, tickers, start, end, feed=feed, now=now, chunk=chunk):
         kept = [r for r in rows if r.session_date in closed]
-        with conn.cursor() as cur:
-            cur.executemany(
-                UPSERT_BARS_SQL,
-                [
-                    (symbol_ids[r.ticker], r.session_date, feed, r.open, r.high, r.low, r.close, r.volume, r.vwap, r.trade_count)
-                    for r in kept
-                ],
-            )
+        bar_rows = [
+            {"symbol_id": symbol_ids[r.ticker], "session_date": r.session_date, "feed": feed}
+            | {f: getattr(r, f) for f in _BAR_FIELDS}
+            for r in kept
+        ]
+        with engine.begin() as conn:
+            _execute_many(conn, _upsert_bars_stmt(), bar_rows)
             if closed:
-                cur.executemany(
-                    UPSERT_WINDOW_SQL, [(symbol_ids[t], feed, start, max(closed)) for t in part]
-                )
-        conn.commit()
+                windows = [
+                    {"symbol_id": symbol_ids[t], "feed": feed, "start_date": start, "end_date": max(closed)}
+                    for t in part
+                ]
+                _execute_many(conn, _upsert_windows_stmt(), windows)
         got.update(r.ticker for r in kept)
         done += len(part)
         stats["bars"] += len(kept)
@@ -321,9 +333,8 @@ def ingest_bars(
         if on_progress is not None:
             on_progress(done, len(tickers), stats["bars"])
     stats["empty"] = [t for t in tickers if t not in got]
-    with conn.cursor() as cur:
-        cur.execute("SELECT refresh_symbol_data_coverage(%s, %s)", (feed, [symbol_ids[t] for t in sorted(got)]))
-    conn.commit()
+    with engine.begin() as conn:
+        refresh_coverage(conn, feed, [symbol_ids[t] for t in sorted(got)])
     return stats
 
 
@@ -338,13 +349,12 @@ def _first(row: Mapping[str, Any], *names: str) -> Any:
 
 
 def flatten_actions(action_set: Any) -> List[tuple]:
-    """alpaca-py ``CorporateActionsSet`` → rows for :data:`UPSERT_ACTION_SQL` (one per action).
+    """alpaca-py ``CorporateActionsSet`` → row tuples (one per action).
 
     ``symbol`` is the affected (old / source / acquiree) ticker and ``other_symbol`` the new / acquirer one.
     ``ex_date`` falls back to ``effective_date`` then ``process_date``. Actions without an id or any date are skipped.
+    Columns follow :data:`ACTION_COLUMNS`.
     """
-    import json
-
     out: List[tuple] = []
     for key, actions in (action_set.data or {}).items():
         atype = _ACTION_TYPES.get(key, key)
@@ -363,7 +373,6 @@ def flatten_actions(action_set: Any) -> List[tuple]:
                     row["id"],
                     atype,
                     str(symbol).upper(),
-                    str(symbol).upper(),
                     _first(row, "new_symbol", "acquirer_symbol"),
                     ex,
                     row.get("process_date"),
@@ -373,7 +382,7 @@ def flatten_actions(action_set: Any) -> List[tuple]:
                     new_rate,
                     _first(row, "rate", "cash_rate"),
                     row.get("special"),
-                    json.dumps(row),
+                    row,
                 )
             )
     return out
@@ -393,24 +402,49 @@ def fetch_corporate_actions(
         lo = hi + timedelta(days=1)
 
 
-def recompute_factors(cur: Any, start: date, end: date, *, feed: Feed = Feed.SIP) -> int:
+def upsert_actions(conn: Connection, rows: Sequence[tuple]) -> None:
+    """Upsert :func:`flatten_actions` rows; ``symbol_id`` is looked up from ``symbol`` (NULL when unknown)."""
+    if not rows:
+        return
+    dicts = [dict(zip(ACTION_COLUMNS, r)) for r in rows]
+    tickers = sorted({d["symbol"] for d in dicts})
+    ids = dict(conn.execute(select(Symbol.ticker, Symbol.id).where(Symbol.ticker.in_(tickers))).all())
+    _execute_many(conn, _upsert_actions_stmt(), [d | {"symbol_id": ids.get(d["symbol"])} for d in dicts])
+
+
+def recompute_factors(conn: Connection, start: date, end: date, *, feed: Feed = Feed.SIP) -> int:
     """Set ``price_factor`` / ``volume_factor`` for actions with ``ex_date`` in the range from stored raw bars.
 
     Run after bars are ingested: cash dividends need the raw close before the ex date.
     """
-    cur.execute(_FACTOR_INPUT_SQL, (feed, start, end))
-    updates = []
-    for aid, atype, old_rate, new_rate, rate, prev_close in cur.fetchall():
-        f = event_factors(atype, old_rate=old_rate, new_rate=new_rate, rate=rate, prev_close=prev_close)
-        updates.append((f[0] if f else None, f[1] if f else None, aid))
-    cur.executemany(
-        "UPDATE alpaca_corporate_actions SET price_factor = %s, volume_factor = %s WHERE id = %s", updates
+    prev_close = (
+        select(B.close)
+        .where(B.symbol_id == A.symbol_id, B.feed == feed, B.session_date < A.ex_date)
+        .order_by(B.session_date.desc())
+        .limit(1)
+        .lateral("p")
     )
+    stmt = (
+        select(A.id, A.action_type, A.old_rate, A.new_rate, A.rate, prev_close.c.close)
+        .select_from(A)
+        .outerjoin(prev_close, true())
+        .where(A.ex_date.between(start, end))
+    )
+    updates = []
+    for aid, atype, old_rate, new_rate, rate, close in conn.execute(stmt).all():
+        f = event_factors(atype, old_rate=old_rate, new_rate=new_rate, rate=rate, prev_close=close)
+        updates.append({"b_id": aid, "b_pf": f[0] if f else None, "b_vf": f[1] if f else None})
+    set_factors = (
+        update(A)
+        .where(A.id == bindparam("b_id"))
+        .values(price_factor=bindparam("b_pf"), volume_factor=bindparam("b_vf"))
+    )
+    _execute_many(conn, set_factors, updates)
     return len(updates)
 
 
 def ingest_corporate_actions(
-    conn: Any,
+    engine: Engine,
     corp_client: Any,
     start: date,
     end: date,
@@ -422,14 +456,12 @@ def ingest_corporate_actions(
     """Upsert actions for ``[start, end]`` (symbols linked by ticker), then recompute factors."""
     n = 0
     for rows in fetch_corporate_actions(corp_client, start, end, symbols=symbols):
-        with conn.cursor() as cur:
-            cur.executemany(UPSERT_ACTION_SQL, rows)
-        conn.commit()
+        with engine.begin() as conn:
+            upsert_actions(conn, rows)
         n += len(rows)
         log(f"corporate actions: {n}")
-    with conn.cursor() as cur:
-        refactored = recompute_factors(cur, start, end, feed=feed)
-    conn.commit()
+    with engine.begin() as conn:
+        refactored = recompute_factors(conn, start, end, feed=feed)
     return {"actions": n, "factors": refactored}
 
 
@@ -437,7 +469,7 @@ def ingest_corporate_actions(
 
 
 def update_daily(
-    conn: Any,
+    engine: Engine,
     trading_client: Any,
     data_client: Any,
     corp_client: Any,
@@ -454,17 +486,16 @@ def update_daily(
     """
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(NY).date()
-    with conn.cursor() as cur:
-        sync_calendar(cur, trading_client, today - timedelta(days=sessions * 2 + 10), today)
-        closed = last_closed_sessions(cur, sessions, now=now)
+    with engine.begin() as conn:
+        sync_calendar(conn, trading_client, today - timedelta(days=sessions * 2 + 10), today)
+        closed = last_closed_sessions(conn, sessions, now=now)
         if not closed:
             raise RuntimeError("no closed sessions in the calendar window")
-        symbol_ids = symbols_to_ingest(cur, "tradable")
-    conn.commit()
+        symbol_ids = symbols_to_ingest(conn, "tradable")
     start, end = closed[0], closed[-1]
     log(f"update-daily: {start}..{end}, {len(symbol_ids)} symbols")
-    stats = ingest_bars(conn, data_client, symbol_ids, start, end, feed=feed, now=now, log=log)
-    stats["corporate_actions"] = ingest_corporate_actions(conn, corp_client, start, end, feed=feed, log=log)
+    stats = ingest_bars(engine, data_client, symbol_ids, start, end, feed=feed, now=now, log=log)
+    stats["corporate_actions"] = ingest_corporate_actions(engine, corp_client, start, end, feed=feed, log=log)
     return stats
 
 
@@ -472,7 +503,7 @@ def update_daily(
 
 
 def run_ingest(
-    conn: Any,
+    engine: Engine,
     trading_client: Any,
     data_client: Any,
     corp_client: Any,
@@ -495,23 +526,20 @@ def run_ingest(
     Corporate actions are requested for ``tickers`` only when given, else for all symbols.
     ``on_phase`` receives ``calendar``, ``bars``, ``corporate_actions``.
     """
-    from .ingest_lib import ensure_symbols
-
     phase = on_phase or (lambda _p: None)
     phase("calendar")
-    with conn.cursor() as cur:
-        sync_calendar(cur, trading_client, start, end)
+    with engine.begin() as conn:
+        sync_calendar(conn, trading_client, start, end)
         if tickers:
-            symbol_ids = ensure_symbols(cur, list(tickers))
+            symbol_ids = ensure_symbols(conn, list(tickers))
         else:
-            symbol_ids = symbols_to_ingest(cur, scope, limit=limit, offset=offset)
-    conn.commit()
+            symbol_ids = symbols_to_ingest(conn, scope, limit=limit, offset=offset)
     phase("bars")
-    stats = ingest_bars(conn, data_client, symbol_ids, start, end, feed=feed, now=now, log=log, on_progress=on_progress)
+    stats = ingest_bars(engine, data_client, symbol_ids, start, end, feed=feed, now=now, log=log, on_progress=on_progress)
     if corporate_actions:
         phase("corporate_actions")
         stats["corporate_actions"] = ingest_corporate_actions(
-            conn, corp_client, start, end, feed=feed, symbols=tickers or None, log=log
+            engine, corp_client, start, end, feed=feed, symbols=tickers or None, log=log
         )
     return stats
 
@@ -558,7 +586,7 @@ def _gap_has_session(
 
 
 def missing_coverage(
-    cur: Any,
+    conn: Connection,
     tickers: Sequence[str],
     start: date,
     end: date,
@@ -576,24 +604,19 @@ def missing_coverage(
     tickers = list(dict.fromkeys(str(t) for t in tickers))
     if not tickers or end < start:
         return {}
-    cur.execute(
-        """
-        SELECT s.ticker, w.start_date, w.end_date
-        FROM bar_ingest_windows w JOIN symbols s ON s.id = w.symbol_id
-        WHERE w.feed = %s AND s.ticker = ANY (%s) AND w.end_date >= %s AND w.start_date <= %s
-        """,
-        (feed, tickers, start, end),
+    window_stmt = (
+        select(Symbol.ticker, W.start_date, W.end_date)
+        .join(Symbol, Symbol.id == W.symbol_id)
+        .where(W.feed == feed, Symbol.ticker.in_(tickers), W.end_date >= start, W.start_date <= end)
     )
     windows: Dict[str, List[tuple[date, date]]] = {}
-    for t, lo, hi in cur.fetchall():
+    for t, lo, hi in conn.execute(window_stmt).all():
         windows.setdefault(str(t), []).append((lo, hi))
-    cur.execute("SELECT session_date FROM market_sessions WHERE session_date BETWEEN %s AND %s", (start, end))
-    sessions = [r[0] for r in cur.fetchall()]
-    cur.execute("SELECT min(session_date), max(session_date) FROM market_sessions")
-    cal = cur.fetchone() or (None, None)
+    sessions = list(conn.execute(select(MS.session_date).where(MS.session_date.between(start, end))).scalars())
+    cal = conn.execute(select(func.min(MS.session_date), func.max(MS.session_date))).one()
     out: Dict[str, List[tuple[date, date]]] = {}
     for t in tickers:
-        gaps = [g for g in _uncovered(windows.get(t, []), start, end) if _gap_has_session(g, sessions, cal)]
+        gaps = [g for g in _uncovered(windows.get(t, []), start, end) if _gap_has_session(g, sessions, tuple(cal))]
         if gaps:
             out[t] = gaps
     return out
