@@ -37,8 +37,6 @@ The React + Vite app in `ui/` is the front end for the FastAPI service. The brow
 | Page | What it shows |
 |------|---------------|
 | **Live** `/live` | dashboard for the hosted daily runner: status, kill switch, books and sleeves, deploy an alpha + universe as a sleeve, recent runs. Polls every 15 s through the local API bridge; see [Deploy the daily live runner](deploy-live-runner.md) |
-| **Portfolios** `/portfolios`, `/portfolios/:id` | blend alphas into a portfolio config. Stored in browser `localStorage` only |
-| **Risk** `/risk` | risk surface over the same browser-local state |
 
 Keyboard shortcuts (⌘/Ctrl+K palette, ⇧Space ticker jump, ⇧↑/⇧↓ through the sidebar): [UI keyboard shortcuts](../reference/ui-keyboard-shortcuts.md).
 

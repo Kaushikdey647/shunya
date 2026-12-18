@@ -42,7 +42,6 @@ import { DEFAULT_ALPHA_BODY } from '../alphaEditor/defaults'
 import { unwrapAlphaSource, wrapAlphaBody } from '../alphaEditor/wrapAlphaBody'
 import { defaultFinStratConfig } from '../api/defaultConfigs'
 import ApiErrorAlert from '../components/ApiErrorAlert'
-import AddToPortfolioModal from '../components/trade/AddToPortfolioModal'
 import AlphaSourceEditor from '../components/AlphaSourceEditor'
 import BacktestConfigPanel from '../components/BacktestConfigPanel'
 import BacktestResultCharts from '../components/BacktestResultCharts'
@@ -466,7 +465,6 @@ function AlphaStudioWorkspaceInner({ alphaId }: { alphaId: string }) {
   const [assistIssues, setAssistIssues] = useState<AlphaAssistIssue[]>([])
   const [assistNonce, setAssistNonce] = useState(0)
   const [railTab, setRailTab] = useState<RailTab>('details')
-  const [portfolioModalOpen, setPortfolioModalOpen] = useState(false)
   const activeJobId = searchParams.get('job')
 
   const alphaQ = useQuery({
@@ -504,7 +502,6 @@ function AlphaStudioWorkspaceInner({ alphaId }: { alphaId: string }) {
     if (!alphaQ.data) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key !== 'Enter') return
-      if (portfolioModalOpen) return
       if (isInsideAriaModal(e.target)) return
       const form = document.getElementById(BT_FORM_ID) as HTMLFormElement | null
       const submitter = document.querySelector(
@@ -517,7 +514,7 @@ function AlphaStudioWorkspaceInner({ alphaId }: { alphaId: string }) {
     }
     window.addEventListener('keydown', onKeyDown, { capture: true })
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
-  }, [alphaQ.data, portfolioModalOpen])
+  }, [alphaQ.data])
 
   const detailsMut = useMutation({
     mutationFn: (body: { name?: string; description?: string | null }) =>
@@ -674,16 +671,7 @@ function AlphaStudioWorkspaceInner({ alphaId }: { alphaId: string }) {
                 Studio · {alphaQ.data.id}
               </Text>
             </div>
-            <Button variant="light" color="yellow" onClick={() => setPortfolioModalOpen(true)}>
-              Add to portfolio
-            </Button>
           </Group>
-          <AddToPortfolioModal
-            opened={portfolioModalOpen}
-            onClose={() => setPortfolioModalOpen(false)}
-            alphaId={alphaId}
-            alphaName={alphaQ.data.name}
-          />
 
           <WorkspaceGrid
             primarySpan={7}

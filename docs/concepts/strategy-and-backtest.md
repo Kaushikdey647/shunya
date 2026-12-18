@@ -89,7 +89,7 @@ Every API backtest result carries a `benchmark` block with correlation to the st
 
 ## Multiple strategies
 
-There is no in-library blender. Run several alphas as sleeves of one live book: the runner sums per-sleeve USD targets (`sum_target_maps`) and splits fills back with `allocate_proportional_by_request` (`shunya/algorithm/portfolio_manager.py`). To blend inside one backtest, combine the signals in a single alpha (for example `0.5 * cs.zscore(a) + 0.5 * cs.zscore(b)`). The UI's Portfolios pages are a browser-local planning sandbox stored in `localStorage`.
+There is no in-library blender. Run several alphas as sleeves of one live book: the runner sums per-sleeve USD targets (`sum_target_maps`) and splits fills back with `allocate_proportional_by_request` (`shunya/algorithm/portfolio_manager.py`). To blend inside one backtest, combine the signals in a single alpha (for example `0.5 * cs.zscore(a) + 0.5 * cs.zscore(b)`).
 
 ## Risk vetting
 

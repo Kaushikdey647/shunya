@@ -156,7 +156,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Encapsulation cleanup in `finTs`.** Defensive `getattr`s removed; test stubs set every attribute. Drop defensive `getattr(self, "_trading_axis_mode", …)` (and siblings) where `__init__` always sets the attrs; indicates partial-init / pickle debt.
 - [x] **Delete empty `shunya/streaming/`** (only `__pycache__`, untracked) and the empty `__all__` stubs in `adapters/`, `ports/`, `api/`.
 - [x] **Scrub ghost `oms` / `ems` references** — removed from `scripts/docstring_coverage.py` and this file's live/reconcile/market-data sections (streaming, L1 hub, micro-price, warm-up items dropped). CHANGELOG history left as is.
-- [x] **#28 leftovers** ([#28](https://github.com/Kaushikdey647/shunya/issues/28)) — token renamed to `SHUNYA_API_ADMIN_TOKEN` / `X-Shunya-Admin-Token`; notification hub deleted. Open: UI `tradeDeskStore` (localStorage portfolios/risk mock) still carries the name. Was: rename the trade-desk token (`SHUNYA_API_TRADE_DESK_TOKEN` / `X-Shunya-Trade-Desk-Token` in `api/settings.py`, `.env.example`, `SettingsPage.tsx`, configuration/http-api/glossary docs) and delete the dead notification hub (`api/services/notification_hub.py`, `notify_background.py`, its `api/worker.py` calls).
+- [x] **#28 leftovers** ([#28](https://github.com/Kaushikdey647/shunya/issues/28)) — token renamed to `SHUNYA_API_ADMIN_TOKEN` / `X-Shunya-Admin-Token`; notification hub deleted. The UI `tradeDeskStore` mock (Portfolios / Risk pages, Add-to-portfolio modal) is deleted. Was: rename the trade-desk token (`SHUNYA_API_TRADE_DESK_TOKEN` / `X-Shunya-Trade-Desk-Token` in `api/settings.py`, `.env.example`, `SettingsPage.tsx`, configuration/http-api/glossary docs) and delete the dead notification hub (`api/services/notification_hub.py`, `notify_background.py`, its `api/worker.py` calls).
 
 ### D. Correctness & robustness
 - [x] **`except Exception` audit.** Every remaining catch-all is a fault boundary with a `# noqa: BLE001 — reason` (kill switch fails closed, per-book/per-CIK isolation, workers, health checks, user alpha `exec`, provider calls re-raised as typed errors). Narrowed `fints` index check, DB-URL lookup, runtime-config read; removed the `tls_env` bare pass and the two routes that mapped any error to 400; HTTP 503s no longer echo exception text; kill-switch failures log tracebacks.
@@ -196,7 +196,7 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 1. ~~Delete dead code (intraday, `streaming/`)~~ — done.
 2. ~~`DateLike`/`DateRange` + enums (A)~~ — done.
 3. ~~Config objects (B)~~ — done; leftover splat/twins still open under B.
-4. ~~`except Exception` audit (D) on `live/` first; scrub ghost `oms`/`ems` refs + dead `examples` import_ref + #28 leftovers~~ — done (UI `tradeDeskStore` naming still open).
+4. ~~`except Exception` audit (D) on `live/` first; scrub ghost `oms`/`ems` refs + dead `examples` import_ref + #28 leftovers~~ — done.
 5. Delete or re-wire CrossSection adapters; isolate `Future_1d_Ret`; public calendar API.
 6. Tooling + golden/property pins (G) before structural splits.
 7. `finTs` split + viz move + other god-module shrinks + ports/Settings (C). The `api/` repository split and `live/store.py` shrink ride on the ORM port (M6).

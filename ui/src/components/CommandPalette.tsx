@@ -135,9 +135,7 @@ export default function CommandPalette({ open, onClose }: Props) {
         },
         { key: 'goto-bt', section: 'Go to', onSelect: () => go('/backtests'), label: 'Backtests list' },
         { key: 'goto-data', section: 'Go to', onSelect: () => go('/data'), label: 'Data summary' },
-        { key: 'goto-port', section: 'Go to', onSelect: () => go('/portfolios'), label: 'Portfolios' },
         { key: 'goto-live', section: 'Go to', onSelect: () => go('/live'), label: 'Live cockpit' },
-        { key: 'goto-risk', section: 'Go to', onSelect: () => go('/risk'), label: 'Risk center' },
       )
     }
     if (debounced.length >= 1) {

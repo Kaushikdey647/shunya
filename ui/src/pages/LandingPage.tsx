@@ -112,7 +112,7 @@ export default function LandingPage() {
             <li>Alpha Studio — Monaco editor, lint, optional assist, enqueue backtests from the browser.</li>
             <li>Universes and jobs — saved equity sets, membership, and backtest history with rich detail pages.</li>
             <li>Data integrity — interval coverage and risk versus log total return from stored closes.</li>
-            <li>Trade — portfolios, live cockpit, execution tracer, risk command center, account hooks.</li>
+            <li>Trade — live cockpit: books, sleeves, runs and the kill switch.</li>
           </ul>
           <div className={styles.ctaWrap}>
             <Button component={Link} to="/dashboard" color="yellow" size="md">

@@ -7,7 +7,7 @@ This complements the Mantine theme in [`ui/src/mantine/theme.ts`](https://github
 The desk UI targets **equity and quantitative researchers** (long sessions with code, factors, and tables). Prefer:
 
 - **IDE + terminal** ergonomics: high-contrast cool neutrals, minimal decorative chrome, data-forward layouts.
-- **Research vs execution:** keep **large filled CTAs** off research surfaces (Studio, universe analytics, portfolio blender). Prefer **compact**, **subtle**, or **outline** actions for live/risk paths.
+- **Research vs execution:** keep **large filled CTAs** off research surfaces (Studio, universe analytics). Prefer **compact**, **subtle**, or **outline** actions for live/risk paths.
 
 ## Dark palette (IDE-standard cool neutral)
 

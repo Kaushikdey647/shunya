@@ -19,9 +19,7 @@ export const PRIMARY_NAV_STUDIO: PrimaryNavItem[] = [
 ]
 
 export const PRIMARY_NAV_TRADE: PrimaryNavItem[] = [
-  { to: '/portfolios', label: 'Portfolios', end: false },
   { to: '/live', label: 'Live', end: true },
-  { to: '/risk', label: 'Risk', end: true },
 ]
 
 export const PRIMARY_NAV_SECTIONS: PrimaryNavSection[] = [

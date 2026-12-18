@@ -19,7 +19,6 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getBacktest, getBacktestResult } from '../api/endpoints'
 import ApiErrorAlert from '../components/ApiErrorAlert'
-import AddToPortfolioModal from '../components/trade/AddToPortfolioModal'
 import BacktestResultCharts from '../components/BacktestResultCharts'
 import PageScaffold from '../components/PageScaffold'
 import { useMantineTableDensity } from '../hooks/useMantineTableDensity'
@@ -101,7 +100,6 @@ export default function BacktestDetailPage() {
   const { jobId } = useParams<{ jobId: string }>()
   const density = useMantineTableDensity()
   const [rawJson, setRawJson] = useState(false)
-  const [deployOpen, setDeployOpen] = useState(false)
 
   const jobQ = useQuery({
     queryKey: ['backtest', jobId],
@@ -242,22 +240,6 @@ export default function BacktestDetailPage() {
                 )}
                 {resultQ.data && (
                   <>
-                    <Group mb="md">
-                      <Button color="yellow" variant="light" onClick={() => setDeployOpen(true)}>
-                        Deploy to live portfolio
-                      </Button>
-                      <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 200 }}>
-                        Creates a StrategySpec slot on a book (client-side store until PM service is wired).
-                      </Text>
-                    </Group>
-                    <AddToPortfolioModal
-                      opened={deployOpen}
-                      onClose={() => setDeployOpen(false)}
-                      alphaId={jobQ.data.alpha_id}
-                      alphaName={jobQ.data.alpha_name}
-                      title="Deploy to live portfolio"
-                      sourceJobId={jobQ.data.id}
-                    />
                     <Paper p="md" radius="md" withBorder>
                       <BacktestResultCharts data={resultQ.data} />
                     </Paper>

@@ -15,9 +15,6 @@ import DownloadsPage from './pages/DownloadsPage'
 import InstrumentDetailPage from './pages/InstrumentDetailPage'
 import LandingPage from './pages/LandingPage'
 import LivePage from './pages/LivePage'
-import PortfoliosListPage from './pages/PortfoliosListPage'
-import PortfolioWorkspacePage from './pages/PortfolioWorkspacePage'
-import RiskCommandCenterPage from './pages/RiskCommandCenterPage'
 import SearchResultsPage from './pages/SearchResultsPage'
 import SettingsPage from './pages/SettingsPage'
 import UniverseDetailPage from './pages/UniverseDetailPage'
@@ -53,10 +50,7 @@ export default function App() {
         <Route path="universe" element={<UniverseListPage />} />
         <Route path="universe/:id" element={<UniverseDetailPage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="portfolios" element={<PortfoliosListPage />} />
-        <Route path="portfolios/:id" element={<PortfolioWorkspacePage />} />
         <Route path="live" element={<LivePage />} />
-        <Route path="risk" element={<RiskCommandCenterPage />} />
       </Route>
     </Routes>
   )

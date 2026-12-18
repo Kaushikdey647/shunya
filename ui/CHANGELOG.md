@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Removed
 
+- Browser-local **Portfolios** (`/portfolios`, `/portfolios/:id`) and **Risk** (`/risk`) mock pages, the **Add to portfolio** / **Deploy to live portfolio** modal, and `tradeDeskStore` / `useTradeDesk` / `tradeDeskMockMetrics`. Books and sleeves are managed on **Live** (`/live`).
 - FinStrat config "Panel columns" field (removed from the library).
 - Backtest "Backtrader analyzers" card and the `returns_analysis` / `drawdown_analysis` / `sharpe_analysis` result fields (the engine no longer produces them).
 - Realtime trading UI (#16): Live Data L1 tab, blotter/execution/account pages, market-clock strip WebSocket, notification WebSocket (toasts remain client-side).
