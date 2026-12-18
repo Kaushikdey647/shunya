@@ -127,7 +127,7 @@ These need Alpaca keys; provider failures return `502`.
 | Route | Purpose |
 |-------|---------|
 | `GET /settings/app` | Non-secret environment flags, effective runtime tunables (environment merged with the `api_runtime_config` overlay) and per-field `sources`. |
-| `PATCH /settings/app` | Write tunables into the overlay. Requires `X-Shunya-Trade-Desk-Token` when `SHUNYA_API_TRADE_DESK_TOKEN` is set. |
+| `PATCH /settings/app` | Write tunables into the overlay. Requires `X-Shunya-Admin-Token` when `SHUNYA_API_ADMIN_TOKEN` is set. |
 | `GET /settings/market-clock` | US and India listing-time lines and `us_listed_rth_open`. |
 
 ## Live runner
@@ -148,7 +148,7 @@ Every route needs header `X-Shunya-Live-Token` equal to `SHUNYA_LIVE_TOKEN` (`50
 
 ### Local bridge (`api.main:app`)
 
-The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_LIVE_TOKEN`. Every route needs `X-Shunya-Trade-Desk-Token` equal to `SHUNYA_API_TRADE_DESK_TOKEN` (`503` when unset).
+The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_LIVE_TOKEN`. Every route needs `X-Shunya-Admin-Token` equal to `SHUNYA_API_ADMIN_TOKEN` (`503` when unset).
 
 | Route | Purpose |
 |-------|---------|

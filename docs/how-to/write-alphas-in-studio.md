@@ -43,7 +43,7 @@ Editor completion comes from `ui/src/alphaEditor/alphaDslCatalog.ts`. When you a
   - `SHUNYA_API_OLLAMA_HOST`, e.g. `http://127.0.0.1:11434`
   - `SHUNYA_API_OLLAMA_MODEL` (default `llama3.2`)
 
-  Model and timeout are also runtime tunables under **Settings** (`PATCH /settings/app`; needs a database and the `X-Shunya-Trade-Desk-Token` header when `SHUNYA_API_TRADE_DESK_TOKEN` is set).
+  Model and timeout are also runtime tunables under **Settings** (`PATCH /settings/app`; needs a database and the `X-Shunya-Admin-Token` header when `SHUNYA_API_ADMIN_TOKEN` is set).
 
 ## 4. Run a backtest
 

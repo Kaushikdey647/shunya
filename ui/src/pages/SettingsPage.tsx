@@ -84,7 +84,7 @@ export default function SettingsPage() {
 
 
 
-  const writeEnabled = q.data?.environment.trade_desk_write_configured ?? false
+  const writeEnabled = q.data?.environment.admin_write_configured ?? false
   const dirty = baseline && form ? Object.keys(buildPatch(baseline, form)).length > 0 : false
 
   return (
@@ -139,12 +139,12 @@ export default function SettingsPage() {
               </Text>
               <Text size="sm">
                 <strong>Runtime PATCH allowed:</strong>{' '}
-                {q.data.environment.trade_desk_write_configured ? 'yes (token required)' : 'no'}
+                {q.data.environment.admin_write_configured ? 'yes (token required)' : 'no'}
               </Text>
             </SimpleGrid>
-            {!q.data.environment.trade_desk_write_configured && (
+            {!q.data.environment.admin_write_configured && (
               <Alert color="yellow" mt="md" title="Writes disabled">
-                Set <code>SHUNYA_API_TRADE_DESK_TOKEN</code> on the API and restart. Without it,{' '}
+                Set <code>SHUNYA_API_ADMIN_TOKEN</code> on the API and restart. Without it,{' '}
                 <code>PATCH /settings/app</code> returns 503.
               </Alert>
             )}
@@ -195,8 +195,8 @@ export default function SettingsPage() {
                 </SimpleGrid>
 
                 <PasswordInput
-                  label="X-Shunya-Trade-Desk-Token (for save only)"
-                  description="Not stored by this page. Paste the same value as SHUNYA_API_TRADE_DESK_TOKEN on the API."
+                  label="X-Shunya-Admin-Token (for save only)"
+                  description="Not stored by this page. Paste the same value as SHUNYA_API_ADMIN_TOKEN on the API."
                   value={tradeToken}
                   onChange={(e) => setTradeToken(e.currentTarget.value)}
                   disabled={!writeEnabled}

@@ -5,12 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from api.db import resolve_database_url
 from api.repositories import runtime_config as runtime_repo
-from api.services.notify_background import schedule_notification
 from api.settings import get_settings
 from api.tunable_config import (
     TUNABLE_KEYS,
@@ -32,8 +31,8 @@ class AppSettingsEnvironmentOut(BaseModel):
     database_configured: bool = Field(description="DATABASE_URL or SHUNYA_API_DATABASE_URL is set")
     alpaca_enabled: bool
     ollama_host_configured: bool
-    trade_desk_write_configured: bool = Field(
-        description="PATCH allowed when SHUNYA_API_TRADE_DESK_TOKEN is set"
+    admin_write_configured: bool = Field(
+        description="PATCH allowed when SHUNYA_API_ADMIN_TOKEN is set"
     )
 
 
@@ -56,19 +55,19 @@ class MarketClockResponse(BaseModel):
     )
 
 
-def require_trade_desk_token_for_settings(
-    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Trade-Desk-Token")] = None,
+def require_admin_token_for_settings(
+    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Admin-Token")] = None,
 ) -> None:
-    """Requires X-Shunya-Trade-Desk-Token when runtime PATCH is enabled."""
+    """Requires X-Shunya-Admin-Token when runtime PATCH is enabled."""
     settings = get_settings()
-    expected = settings.trade_desk_token
+    expected = settings.admin_token
     if not expected:
         raise HTTPException(
             status_code=503,
-            detail="Runtime settings write is disabled: set SHUNYA_API_TRADE_DESK_TOKEN on the API process.",
+            detail="Runtime settings write is disabled: set SHUNYA_API_ADMIN_TOKEN on the API process.",
         )
     if not x_token or x_token != expected:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Shunya-Trade-Desk-Token header.")
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Shunya-Admin-Token header.")
 
 
 def _environment_out() -> AppSettingsEnvironmentOut:
@@ -85,7 +84,7 @@ def _environment_out() -> AppSettingsEnvironmentOut:
         database_configured=db_ok,
         alpaca_enabled=bool(s.alpaca_enabled),
         ollama_host_configured=bool(host),
-        trade_desk_write_configured=bool(s.trade_desk_token),
+        admin_write_configured=bool(s.admin_token),
     )
 
 
@@ -112,9 +111,9 @@ def get_market_clock() -> MarketClockResponse:
     )
 
 
-@router.patch("/app", response_model=AppSettingsResponse, dependencies=[Depends(require_trade_desk_token_for_settings)])
-def patch_app_settings(body: RuntimeOverlayPatch, background_tasks: BackgroundTasks) -> AppSettingsResponse:
-    """Merge tunables into ``api_runtime_config`` (requires trade-desk token)."""
+@router.patch("/app", response_model=AppSettingsResponse, dependencies=[Depends(require_admin_token_for_settings)])
+def patch_app_settings(body: RuntimeOverlayPatch) -> AppSettingsResponse:
+    """Merge tunables into ``api_runtime_config`` (requires admin token)."""
     try:
         resolve_database_url()
     except RuntimeError as exc:
@@ -136,16 +135,6 @@ def patch_app_settings(body: RuntimeOverlayPatch, background_tasks: BackgroundTa
         raise HTTPException(status_code=503, detail="Failed to save settings to the database.") from exc
     clear_tunables_cache()
     eff = get_effective_tunables(force_refresh=True)
-    keys = list(body.model_dump(exclude_unset=True).keys())
-    nk = len(keys)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="App settings updated",
-        message=f"Runtime tunables saved ({nk} key(s)).",
-        code="settings.app_patched",
-        context={"patch_keys": ",".join(keys)[:240]},
-    )
     return AppSettingsResponse(
         environment=_environment_out(),
         runtime=eff.as_public_dict(),

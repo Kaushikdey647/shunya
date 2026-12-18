@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     alpaca_enabled: bool = False
     """When true, the API process builds shared Alpaca clients at startup (requires APCA_* keys)."""
 
-    trade_desk_token: str | None = None
-    """Shared secret for ``X-Shunya-Trade-Desk-Token`` (settings PATCH + live bridge)."""
+    admin_token: str | None = None
+    """Shared secret for ``X-Shunya-Admin-Token`` (settings PATCH + live bridge)."""
 
     database_url: str | None = None
     """If unset, falls back to DATABASE_URL / SHUNYA_DATABASE_URL via dbutil."""

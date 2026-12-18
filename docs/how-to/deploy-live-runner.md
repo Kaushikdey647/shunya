@@ -43,11 +43,11 @@ In the repo-root `.env` of the API you run locally:
 ```bash
 SHUNYA_LIVE_URL=https://<your-live-web>.up.railway.app
 SHUNYA_LIVE_TOKEN=<same secret>
-SHUNYA_API_TRADE_DESK_TOKEN=<local secret>   # enables the /live bridge on the local API
+SHUNYA_API_ADMIN_TOKEN=<local secret>   # enables the /live bridge on the local API
 SHUNYA_API_ALPACA_ENABLED=1                  # kill-switch fallback straight to Alpaca with local APCA_* keys
 ```
 
-Restart the API. In the UI open **Live** (`/live`) and enter the trade-desk token (kept in the tab's `sessionStorage`).
+Restart the API. In the UI open **Live** (`/live`) and enter the admin token (kept in the tab's `sessionStorage`).
 
 ## 3. Create a book and deploy a sleeve
 

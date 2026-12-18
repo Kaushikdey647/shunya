@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-const SESSION_KEY = 'shunya_trade_desk_token_v1'
+const SESSION_KEY = 'shunya_admin_token_v1'
 
 function readSession(): string {
   if (typeof window === 'undefined') return ''
@@ -22,12 +22,12 @@ function writeSession(token: string): void {
 }
 
 /**
- * Draft/applied `X-Shunya-Trade-Desk-Token` pattern shared by Settings PATCH and Live bridge.
+ * Draft/applied `X-Shunya-Admin-Token` pattern shared by Settings PATCH and Live bridge.
  *
  * Requests only fire against `appliedToken`, set via {@link applyToken}, so the token
  * isn't sent on every keystroke. Persisted in `sessionStorage` (cleared when the tab closes).
  */
-export function useTradeDeskToken() {
+export function useAdminToken() {
   const [draftToken, setDraftToken] = useState(() => readSession())
   const [appliedToken, setAppliedToken] = useState(() => readSession())
 

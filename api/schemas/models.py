@@ -747,6 +747,6 @@ class AlphaAssistBacktestReviewResponse(BaseModel):
     summary_markdown: str = ""
     suggested_body: Optional[str] = None
 
-# --- Trade desk: Alpaca account (equity-focused) --------------------------------
+# --- Alpaca account (equity-focused) --------------------------------
 
 # --- Manual OMS order entry / blotter -----------------------------------------------

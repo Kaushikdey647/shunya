@@ -26,21 +26,21 @@ from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 _log = logging.getLogger(__name__)
 
 
-def require_trade_desk_token(
-    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Trade-Desk-Token")] = None,
+def require_admin_token(
+    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Admin-Token")] = None,
 ) -> None:
-    """Require ``X-Shunya-Trade-Desk-Token`` matching ``SHUNYA_API_TRADE_DESK_TOKEN``."""
-    expected = get_settings().trade_desk_token
+    """Require ``X-Shunya-Admin-Token`` matching ``SHUNYA_API_ADMIN_TOKEN``."""
+    expected = get_settings().admin_token
     if not expected:
         raise HTTPException(
             status_code=503,
-            detail="Live bridge disabled: set SHUNYA_API_TRADE_DESK_TOKEN on the API process.",
+            detail="Live bridge disabled: set SHUNYA_API_ADMIN_TOKEN on the API process.",
         )
     if not x_token or x_token != expected:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Shunya-Trade-Desk-Token header.")
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Shunya-Admin-Token header.")
 
 
-router = APIRouter(prefix="/live", tags=["live"], dependencies=[Depends(require_trade_desk_token)])
+router = APIRouter(prefix="/live", tags=["live"], dependencies=[Depends(require_admin_token)])
 
 _TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated, Optional
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Query, status
+from fastapi import APIRouter, Query, status
 
 from api.repositories import universes as universes_repo
 from api.routers.instruments import ALLOWED_PERIODS
@@ -23,7 +23,6 @@ from api.schemas.models import (
     UniverseTickerListOut,
 )
 from api.services.universe_return_analytics import compute_universe_return_analytics
-from api.services.notify_background import schedule_notification
 from shunya.data.market_data.constants import stored_bar_feed
 from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
@@ -39,8 +38,8 @@ def _require_uuid(universe_id: str) -> str:
 
 
 @router.post("", response_model=UniverseOut, status_code=status.HTTP_201_CREATED)
-def create_universe(body: UniverseCreate, background_tasks: BackgroundTasks) -> UniverseOut:
-    """Inserts a universe and schedules universe.created notification."""
+def create_universe(body: UniverseCreate) -> UniverseOut:
+    """Inserts a universe."""
     try:
         out = universes_repo.insert_universe(body)
     except RuntimeError as exc:
@@ -51,14 +50,6 @@ def create_universe(body: UniverseCreate, background_tasks: BackgroundTasks) -> 
                 http_status=409,
             ) from exc
         raise
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe created",
-        message=f'Universe "{out.name}" created.',
-        code="universe.created",
-        context={"universe_id": out.id},
-    )
     return out
 
 
@@ -82,7 +73,7 @@ def get_universe(universe_id: str) -> UniverseOut:
 
 
 @router.patch("/{universe_id}", response_model=UniverseOut)
-def patch_universe(universe_id: str, body: UniversePatch, background_tasks: BackgroundTasks) -> UniverseOut:
+def patch_universe(universe_id: str, body: UniversePatch) -> UniverseOut:
     """Updates universe fields and schedules universe.updated."""
     uid = _require_uuid(universe_id)
     try:
@@ -97,19 +88,11 @@ def patch_universe(universe_id: str, body: UniversePatch, background_tasks: Back
         raise
     if row is None:
         raise ShunyaError("Universe not found.", code=ErrorCode.UNIVERSE_NOT_FOUND, http_status=404)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe updated",
-        message=f'Universe "{row.name}" updated.',
-        code="universe.updated",
-        context={"universe_id": uid},
-    )
     return row
 
 
 @router.delete("/{universe_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_universe(universe_id: str, background_tasks: BackgroundTasks) -> None:
+def delete_universe(universe_id: str) -> None:
     """Deletes a universe and schedules universe.deleted."""
     uid = _require_uuid(universe_id)
     row = universes_repo.get_universe(uid)
@@ -117,14 +100,6 @@ def delete_universe(universe_id: str, background_tasks: BackgroundTasks) -> None
         raise ShunyaError("Universe not found.", code=ErrorCode.UNIVERSE_NOT_FOUND, http_status=404)
     if not universes_repo.delete_universe(uid):
         raise ShunyaError("Universe not found.", code=ErrorCode.UNIVERSE_NOT_FOUND, http_status=404)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe deleted",
-        message=f'Universe "{row.name}" deleted.',
-        code="universe.deleted",
-        context={"universe_id": uid},
-    )
 
 
 @router.get("/{universe_id}/tickers", response_model=UniverseTickerListOut)
@@ -152,7 +127,7 @@ def list_universe_members(
 
 @router.post("/{universe_id}/members", response_model=UniverseMembersMutationOut)
 def add_universe_members(
-    universe_id: str, body: UniverseMembersAddRequest, background_tasks: BackgroundTasks
+    universe_id: str, body: UniverseMembersAddRequest
 ) -> UniverseMembersMutationOut:
     """Adds members via Postgres; unknown tickers raise UNIVERSE_UNKNOWN_TICKER."""
     uid = _require_uuid(universe_id)
@@ -180,14 +155,6 @@ def add_universe_members(
     fresh = universes_repo.get_universe(uid)
     mc = fresh.member_count if fresh else 0
     out = UniverseMembersMutationOut(changed=n, member_count=mc)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe members added",
-        message=f"Added {n} member(s) to universe {uid}.",
-        code="universe.members_added",
-        context={"universe_id": uid, "changed": n},
-    )
     return out
 
 
@@ -195,7 +162,6 @@ def add_universe_members(
 def remove_universe_members(
     universe_id: str,
     tickers: Annotated[list[str], Query(description="Repeat tickers= for each symbol to remove.")],
-    background_tasks: BackgroundTasks,
 ) -> UniverseMembersMutationOut:
     """Removes tickers passed as repeated query params."""
     uid = _require_uuid(universe_id)
@@ -206,20 +172,12 @@ def remove_universe_members(
     fresh = universes_repo.get_universe(uid)
     mc = fresh.member_count if fresh else 0
     out = UniverseMembersMutationOut(changed=n, member_count=mc)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe members removed",
-        message=f"Removed {n} member(s) from universe {uid}.",
-        code="universe.members_removed",
-        context={"universe_id": uid, "changed": n},
-    )
     return out
 
 
 @router.put("/{universe_id}/members", response_model=UniverseMembersMutationOut)
 def replace_universe_members(
-    universe_id: str, body: UniverseMembersReplaceRequest, background_tasks: BackgroundTasks
+    universe_id: str, body: UniverseMembersReplaceRequest
 ) -> UniverseMembersMutationOut:
     """Replaces full membership and schedules universe.members_replaced."""
     uid = _require_uuid(universe_id)
@@ -247,14 +205,6 @@ def replace_universe_members(
     fresh = universes_repo.get_universe(uid)
     mc = fresh.member_count if fresh else 0
     out = UniverseMembersMutationOut(changed=len(body.tickers), member_count=mc)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Universe members replaced",
-        message=f"Replaced members for universe {uid} ({len(body.tickers)} tickers).",
-        code="universe.members_replaced",
-        context={"universe_id": uid, "count": len(body.tickers)},
-    )
     return out
 
 

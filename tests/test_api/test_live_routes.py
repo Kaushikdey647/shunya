@@ -78,7 +78,7 @@ def local(monkeypatch):
     async def _no_worker(stop):  # noqa: ARG001
         return None
 
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "desk")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "desk")
     monkeypatch.setenv("SHUNYA_API_ALPACA_ENABLED", "false")
     monkeypatch.setenv("SHUNYA_LIVE_URL", "http://hosted.invalid")
     monkeypatch.setenv("SHUNYA_LIVE_TOKEN", "live-tok")
@@ -101,7 +101,7 @@ def test_bridge_kill_falls_back_to_direct_alpaca(local, monkeypatch) -> None:
     client.cancel_orders.return_value = [1, 2]
     client.close_all_positions.return_value = [1]
     monkeypatch.setattr("api.routers.live_bridge._local_trading_client", lambda _req: client)
-    r = c.post("/live/kill", headers={"X-Shunya-Trade-Desk-Token": "desk"}, json={"level": "flatten", "reason": "x"})
+    r = c.post("/live/kill", headers={"X-Shunya-Admin-Token": "desk"}, json={"level": "flatten", "reason": "x"})
     body = r.json()
     assert r.status_code == 200 and body["route"] == "direct_alpaca"
     assert body["orders_cancelled"] == 2 and body["positions_closed"] == 1
@@ -117,7 +117,7 @@ def test_bridge_kill_uses_hosted_when_up(local, monkeypatch) -> None:
         return httpx.Response(200, json={"level": "cancel", "flag_set": True, "orders_cancelled": 0})
 
     monkeypatch.setattr("api.routers.live_bridge.httpx.request", fake_request)
-    r = c.post("/live/kill", headers={"X-Shunya-Trade-Desk-Token": "desk"}, json={"level": "cancel", "reason": "x"})
+    r = c.post("/live/kill", headers={"X-Shunya-Admin-Token": "desk"}, json={"level": "cancel", "reason": "x"})
     assert r.json()["route"] == "hosted"
     assert calls == [("POST", "http://hosted.invalid/live/kill", {"X-Shunya-Live-Token": "live-tok"})]
 
@@ -126,6 +126,6 @@ def test_bridge_requires_desk_token_and_reports_hosted_down(local, monkeypatch) 
     c, _ = local
     assert c.get("/live/status").status_code == 401
     monkeypatch.setattr("api.routers.live_bridge.httpx.request", _hosted_down)
-    st = c.get("/live/status", headers={"X-Shunya-Trade-Desk-Token": "desk"}).json()
+    st = c.get("/live/status", headers={"X-Shunya-Admin-Token": "desk"}).json()
     assert st["hosted_reachable"] is False and "unreachable" in st["hosted_error"]
-    assert c.get("/live/books", headers={"X-Shunya-Trade-Desk-Token": "desk"}).status_code == 502
+    assert c.get("/live/books", headers={"X-Shunya-Admin-Token": "desk"}).status_code == 502

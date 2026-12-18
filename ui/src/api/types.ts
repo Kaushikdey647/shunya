@@ -468,7 +468,7 @@ export interface AppSettingsEnvironment {
   database_configured: boolean
   alpaca_enabled: boolean
   ollama_host_configured: boolean
-  trade_desk_write_configured: boolean
+  admin_write_configured: boolean
 }
 
 /** Effective operator tunables (env merged with optional DB overlay). */

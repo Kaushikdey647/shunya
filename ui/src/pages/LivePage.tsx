@@ -34,7 +34,7 @@ import {
 import type { LiveBook, LiveKillLevel, LiveKillResult, LiveSleeve } from '../api/types'
 import ApiErrorAlert from '../components/ApiErrorAlert'
 import PageScaffold from '../components/PageScaffold'
-import { useTradeDeskToken } from '../hooks/useTradeDeskToken'
+import { useAdminToken } from '../hooks/useAdminToken'
 
 const POLL_MS = 15_000
 /** Cron fires every 15 min; older than this means the runner stopped ticking. */
@@ -366,7 +366,7 @@ function RunsPanel({ token, bookId }: { token: string; bookId: string | undefine
 
 /** Local dashboard for the hosted daily runner: polls status, kill switch, books/sleeves, deploy, runs. */
 export default function LivePage() {
-  const { draftToken, setDraftToken, appliedToken, applyToken } = useTradeDeskToken()
+  const { draftToken, setDraftToken, appliedToken, applyToken } = useAdminToken()
   const statusQ = useQuery({
     queryKey: ['liveStatus', appliedToken],
     queryFn: () => getLiveStatus(appliedToken),
@@ -391,7 +391,7 @@ export default function LivePage() {
       <Paper withBorder p="md" radius="md">
         <Group align="flex-end">
           <PasswordInput
-            label="X-Shunya-Trade-Desk-Token"
+            label="X-Shunya-Admin-Token"
             value={draftToken}
             onChange={(e) => setDraftToken(e.currentTarget.value)}
             style={{ flex: 1 }}

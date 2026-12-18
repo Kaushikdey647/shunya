@@ -60,17 +60,17 @@ export async function getMarketClock(): Promise<MarketClockResponse> {
 
 export async function patchAppSettings(
   body: Partial<AppRuntimeTunables>,
-  tradeDeskToken: string,
+  adminToken: string,
 ): Promise<AppSettingsResponse> {
   return apiFetch<AppSettingsResponse>('/settings/app', {
     method: 'PATCH',
     body: JSON.stringify(body),
-    headers: { 'X-Shunya-Trade-Desk-Token': tradeDeskToken },
+    headers: { 'X-Shunya-Admin-Token': adminToken },
   })
 }
 
-function tradeDeskHeaders(tradeDeskToken: string): HeadersInit {
-  return { 'X-Shunya-Trade-Desk-Token': tradeDeskToken }
+function adminHeaders(adminToken: string): HeadersInit {
+  return { 'X-Shunya-Admin-Token': adminToken }
 }
 
 export async function postMarketSnapshot(body: {
@@ -440,56 +440,56 @@ export async function getInstrumentOhlcv(
   )
 }
 
-// --- Live runner (local API proxies to the hosted service; trade-desk token) ---
+// --- Live runner (local API proxies to the hosted service; admin token) ---
 
-export async function getLiveStatus(tradeDeskToken: string): Promise<LiveStatus> {
-  return apiFetch<LiveStatus>('/live/status', { method: 'GET', headers: tradeDeskHeaders(tradeDeskToken) })
+export async function getLiveStatus(adminToken: string): Promise<LiveStatus> {
+  return apiFetch<LiveStatus>('/live/status', { method: 'GET', headers: adminHeaders(adminToken) })
 }
 
 export async function liveKill(
-  tradeDeskToken: string,
+  adminToken: string,
   body: { level: LiveKillLevel; reason: string },
 ): Promise<LiveKillResult> {
   return apiFetch<LiveKillResult>('/live/kill', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 
-export async function liveResume(tradeDeskToken: string, reason: string): Promise<{ state: string }> {
+export async function liveResume(adminToken: string, reason: string): Promise<{ state: string }> {
   return apiFetch<{ state: string }>('/live/resume', {
     method: 'POST',
     body: JSON.stringify({ reason }),
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 
-export async function listLiveRuns(tradeDeskToken: string, bookId?: string): Promise<LiveRun[]> {
+export async function listLiveRuns(adminToken: string, bookId?: string): Promise<LiveRun[]> {
   const q = bookId ? `?book_id=${encodeURIComponent(bookId)}` : ''
-  return apiFetch<LiveRun[]>(`/live/runs${q}`, { method: 'GET', headers: tradeDeskHeaders(tradeDeskToken) })
+  return apiFetch<LiveRun[]>(`/live/runs${q}`, { method: 'GET', headers: adminHeaders(adminToken) })
 }
 
-export async function getLiveRun(tradeDeskToken: string, runId: string): Promise<LiveRunDetail> {
+export async function getLiveRun(adminToken: string, runId: string): Promise<LiveRunDetail> {
   return apiFetch<LiveRunDetail>(`/live/runs/${encodeURIComponent(runId)}`, {
     method: 'GET',
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 
 export async function createLiveBook(
-  tradeDeskToken: string,
+  adminToken: string,
   body: { name: string; capital_fraction: number; risk_config?: Record<string, unknown> },
 ): Promise<{ id: string }> {
   return apiFetch<{ id: string }>('/live/books', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 
 export async function patchLiveSleeve(
-  tradeDeskToken: string,
+  adminToken: string,
   bookId: string,
   sleeveId: string,
   patch: Partial<Pick<LiveSleeve, 'weight' | 'status' | 'ramp_days'>>,
@@ -497,18 +497,18 @@ export async function patchLiveSleeve(
   return apiFetch<unknown>(`/live/books/${encodeURIComponent(bookId)}/sleeves/${encodeURIComponent(sleeveId)}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 
 export async function liveDeploy(
-  tradeDeskToken: string,
+  adminToken: string,
   body: LiveDeployBody,
 ): Promise<{ version_id: string; sleeve_id?: string; n_tickers: number }> {
   return apiFetch<{ version_id: string; sleeve_id?: string; n_tickers: number }>('/live/deploy', {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: tradeDeskHeaders(tradeDeskToken),
+    headers: adminHeaders(adminToken),
   })
 }
 

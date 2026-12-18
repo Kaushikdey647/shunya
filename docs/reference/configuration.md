@@ -39,7 +39,7 @@ Pydantic settings in `api/settings.py`. Runtime tunables can also be overridden 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `SHUNYA_API_ALPACA_ENABLED` | `false` | Alpaca probe in `GET /health`; direct-Alpaca fallback for the live bridge. |
-| `SHUNYA_API_TRADE_DESK_TOKEN` | — | Shared secret for `X-Shunya-Trade-Desk-Token` (`PATCH /settings/app`, `/live/*` bridge). The bridge is disabled when unset. |
+| `SHUNYA_API_ADMIN_TOKEN` | — | Shared secret for `X-Shunya-Admin-Token` (`PATCH /settings/app`, `/live/*` bridge). The bridge is disabled when unset. |
 | `SHUNYA_API_OLLAMA_HOST` | — | Ollama base URL for alpha assist; assist returns no markers when unset. |
 | `SHUNYA_API_OLLAMA_MODEL` | `llama3.2` | Ollama model id (tunable). |
 | `SHUNYA_API_OLLAMA_TIMEOUT_SECONDS` | `120` | Ollama request timeout (tunable). |

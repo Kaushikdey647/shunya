@@ -57,29 +57,29 @@ def test_get_effective_tunables_overlay_overrides_env(monkeypatch: pytest.Monkey
     assert eff.worker_poll_interval_seconds == 42.0
 
 
-def test_patch_app_settings_401_when_trade_desk_token_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_patch_app_settings_503_when_admin_token_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.main import create_app
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
-    monkeypatch.delenv("SHUNYA_API_TRADE_DESK_TOKEN", raising=False)
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "")  # overrides any .env value
     get_settings.cache_clear()
 
     with TestClient(create_app()) as client:
         r = client.patch("/settings/app", json={"ollama_model": "x"})
-    assert r.status_code == 401
+    assert r.status_code == 503
 
 
 def test_patch_app_settings_401_wrong_token(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.main import create_app
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "expected")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "expected")
     get_settings.cache_clear()
 
     with TestClient(create_app()) as client:
         r = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "wrong"},
+            headers={"X-Shunya-Admin-Token": "wrong"},
             json={"ollama_model": "m"},
         )
     assert r.status_code == 401
@@ -89,7 +89,7 @@ def test_patch_app_settings_503_when_database_url_unset(monkeypatch: pytest.Monk
     from api.main import create_app
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "tok")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
     monkeypatch.delenv("SHUNYA_API_DATABASE_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SHUNYA_DATABASE_URL", raising=False)
@@ -98,7 +98,7 @@ def test_patch_app_settings_503_when_database_url_unset(monkeypatch: pytest.Monk
     with TestClient(create_app()) as client:
         r = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "tok"},
+            headers={"X-Shunya-Admin-Token": "tok"},
             json={"ollama_model": "m"},
         )
     assert r.status_code == 503
@@ -108,7 +108,7 @@ def test_patch_app_settings_503_when_runtime_row_unreadable(monkeypatch: pytest.
     from api.main import create_app
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "tok")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
     monkeypatch.setenv("SHUNYA_API_DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
     monkeypatch.setattr("api.repositories.runtime_config.fetch_runtime_payload", lambda: None)
     get_settings.cache_clear()
@@ -116,7 +116,7 @@ def test_patch_app_settings_503_when_runtime_row_unreadable(monkeypatch: pytest.
     with TestClient(create_app()) as client:
         r = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "tok"},
+            headers={"X-Shunya-Admin-Token": "tok"},
             json={"ollama_model": "m"},
         )
     assert r.status_code == 503
@@ -126,7 +126,7 @@ def test_patch_app_settings_persists_merge(monkeypatch: pytest.MonkeyPatch) -> N
     from api.main import create_app
 
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "tok")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "tok")
     monkeypatch.setenv("SHUNYA_API_DATABASE_URL", "postgresql://unused:unused@127.0.0.1:9/unused")
 
     store: dict[str, object] = {"worker_poll_interval_seconds": 3.0}
@@ -147,7 +147,7 @@ def test_patch_app_settings_persists_merge(monkeypatch: pytest.MonkeyPatch) -> N
     with TestClient(create_app()) as client:
         r = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "tok"},
+            headers={"X-Shunya-Admin-Token": "tok"},
             json={"ollama_model": "custom-model"},
         )
     assert r.status_code == 200
@@ -162,7 +162,7 @@ def test_settings_patch_roundtrip_database(api_database_url: str, monkeypatch: p
     from shunya.data.timescale.dbutil import apply_migrations
 
     monkeypatch.setenv("DATABASE_URL", api_database_url)
-    monkeypatch.setenv("SHUNYA_API_TRADE_DESK_TOKEN", "integration-secret")
+    monkeypatch.setenv("SHUNYA_API_ADMIN_TOKEN", "integration-secret")
     monkeypatch.setattr("api.main.backtest_worker_loop", _worker_no_db)
     get_settings.cache_clear()
     clear_tunables_cache()
@@ -178,7 +178,7 @@ def test_settings_patch_roundtrip_database(api_database_url: str, monkeypatch: p
 
         p = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "integration-secret"},
+            headers={"X-Shunya-Admin-Token": "integration-secret"},
             json={"ollama_model": "integration-test-model"},
         )
         assert p.status_code == 200
@@ -187,7 +187,7 @@ def test_settings_patch_roundtrip_database(api_database_url: str, monkeypatch: p
 
         p2 = client.patch(
             "/settings/app",
-            headers={"X-Shunya-Trade-Desk-Token": "integration-secret"},
+            headers={"X-Shunya-Admin-Token": "integration-secret"},
             json={"ollama_model": before_model},
         )
         assert p2.status_code == 200

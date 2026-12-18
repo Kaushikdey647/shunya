@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Query, status
+from fastapi import APIRouter, Query, status
 
 from api.alpha_assist import run_alpha_assist, run_alpha_backtest_review
 from api.alpha_lint import run_pyright_on_wrapped
 from api.repositories import alphas as repo
 from api.repositories import universes as universes_repo
-from api.services.notify_background import schedule_notification
 from api.schemas.models import (
     AlphaAssistBacktestReviewRequest,
     AlphaAssistBacktestReviewResponse,
@@ -97,8 +96,8 @@ def assist_backtest_review(body: AlphaAssistBacktestReviewRequest) -> AlphaAssis
 
 
 @router.post("", response_model=AlphaOut, status_code=status.HTTP_201_CREATED)
-def create_alpha(body: AlphaCreate, background_tasks: BackgroundTasks) -> AlphaOut:
-    """Inserts an alpha in Postgres and schedules an alpha.created notification."""
+def create_alpha(body: AlphaCreate) -> AlphaOut:
+    """Inserts an alpha in Postgres."""
     _validate_default_universe_id(body.default_universe_id)
     try:
         out = repo.insert_alpha(body)
@@ -110,14 +109,6 @@ def create_alpha(body: AlphaCreate, background_tasks: BackgroundTasks) -> AlphaO
                 http_status=409,
             ) from exc
         raise
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Alpha created",
-        message=f'Alpha "{out.name}" created.',
-        code="alpha.created",
-        context={"alpha_id": out.id},
-    )
     return out
 
 
@@ -140,39 +131,23 @@ def get_alpha(alpha_id: str) -> AlphaOut:
 
 
 @router.patch("/{alpha_id}", response_model=AlphaOut)
-def patch_alpha(alpha_id: str, body: AlphaPatch, background_tasks: BackgroundTasks) -> AlphaOut:
-    """Updates an alpha and schedules alpha.updated notification."""
+def patch_alpha(alpha_id: str, body: AlphaPatch) -> AlphaOut:
+    """Updates an alpha."""
     data = body.model_dump(exclude_unset=True)
     if "default_universe_id" in data:
         _validate_default_universe_id(data.get("default_universe_id"))
     row = repo.update_alpha(alpha_id, body)
     if row is None:
         raise ShunyaError("Alpha not found.", code=ErrorCode.ALPHA_NOT_FOUND, http_status=404)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Alpha updated",
-        message=f'Alpha "{row.name}" updated.',
-        code="alpha.updated",
-        context={"alpha_id": alpha_id},
-    )
     return row
 
 
 @router.delete("/{alpha_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_alpha(alpha_id: str, background_tasks: BackgroundTasks) -> None:
-    """Deletes an alpha and schedules alpha.deleted notification."""
+def delete_alpha(alpha_id: str) -> None:
+    """Deletes an alpha."""
     row = repo.get_alpha(alpha_id)
     if row is None:
         raise ShunyaError("Alpha not found.", code=ErrorCode.ALPHA_NOT_FOUND, http_status=404)
     ok = repo.delete_alpha(alpha_id)
     if not ok:
         raise ShunyaError("Alpha not found.", code=ErrorCode.ALPHA_NOT_FOUND, http_status=404)
-    schedule_notification(
-        background_tasks,
-        level="info",
-        title="Alpha deleted",
-        message=f'Alpha "{row.name}" deleted.',
-        code="alpha.deleted",
-        context={"alpha_id": alpha_id},
-    )

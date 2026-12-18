@@ -104,7 +104,7 @@ export default function LandingPage() {
           </p>
           <p className={styles.tagline}>
             A research and execution desk for systematic equity work: macro context, instrument search, alpha
-            authoring, universes and backtests, coverage-aware data views, and trade-desk surfaces — wired to
+            authoring, universes and backtests, coverage-aware data views, and live-runner controls — wired to
             your Shunya API when you are ready to run.
           </p>
           <ul className={styles.features}>
