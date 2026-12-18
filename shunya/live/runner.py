@@ -212,7 +212,6 @@ def plan_book(
         proposed,
         current_usd=current_usd,
         equity_usd=equity,
-        prices=closes,
         universe=universe,
         buying_power_usd=acct.buying_power,
     )

@@ -17,7 +17,7 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 - [ ] **Document the simulation contract** — bar timestamps (open vs close), rebalance moment vs bar boundary, and how `FinStrat.weights()` rows map to fills (see `docs/concepts/pipeline-alpha-to-execution.md`, extend if gaps).
 - [ ] **Align default costs with Alpaca** — commission schedule, regulatory fees, and whether backtest uses the same assumptions as paper/live (configurable, versioned defaults).
 - [ ] **Slippage model** — explicit model (fixed bps, spread fraction, volume participation) and sensitivity runs; avoid implicit “perfect mid” unless documented.
-- [ ] **Price basis** — define and test: last vs bid/ask vs bar close for notionals and fills; match what live `AlpacaExecutionAdapter` / desk uses for `prices` inputs.
+- [ ] **Price basis** — define and test: last vs bid/ask vs bar close for notionals and fills; match what the live runner (`shunya/live/runner.py`) uses for `prices` inputs.
 - [ ] **Corporate actions** — document current behavior (none vs simplistic); if excluded, state impact on long-held backtests.
 - [ ] **Constraint semantics** — sector/group caps, turnover budget, ADV participation: unit tests for edge cases (empty universe, single name, all NaN scores).
 - [ ] **Determinism** — seed or fix any stochastic paths; record library versions in backtest job metadata for reproducibility.
@@ -113,7 +113,7 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
   - Not done on purpose: `risk_engine.RiskVetConfig` stays separate; its live limits (gross, single-name, vol, buying power) are a different set from the backtest caps.
 - [x] **`CostModel(commission, slippage_frac)`** — also the natural home for the Alpaca cost parity item above.
 - [x] **`finTs.__init__` (17 params)** → `finTs(config: FinTsConfig, market_data, ...)`; `FinTsRequest` subclasses `FinTsConfig`.
-- [ ] **`risk_engine.vet` (236 lines, 14 params)** → pipeline of small check objects (`Check.apply(ctx) -> Violation | None`), `VetRequest`/`VetResult` dataclasses. `orders.build`/`build_many` (14 params) → request dataclass.
+- [x] **`risk_engine.vet` (236 lines, 14 params)** — resolved by deletion: `vet` keeps the three checks the live runner uses (gross, single-name, buying power); `orders.py` / `order_manager.py` / `execution.py` had no production caller and are removed.
 - [ ] **`simulator._scan` (18 params)** → pytree/NamedTuple carry + params (also cleaner for JAX jit static args).
 
 ### C. Structure & dependency direction

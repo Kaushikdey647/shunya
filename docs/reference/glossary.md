@@ -23,7 +23,7 @@
 | **Kill switch** | Sticky live-runner halt (`halt`, `cancel`, `flatten`) set via `shunya-live halt` or `/live/kill`. |
 | **`MarketDataProvider`** | Pluggable bar loader: `TimescaleAlpacaProvider` (stored bars) or `AlpacaHistoricalMarketDataProvider` (live REST). |
 | **OPG order** | Market-on-open order filled at the next session's opening auction; what the daily runner submits. |
-| **`PortfolioRiskEngine`** | Pre-trade risk vetting of targets; covariance-based pieces need the `[risk]` extra. |
+| **`PortfolioRiskEngine`** | Pre-trade risk vetting of live targets: gross cap, single-name cap, buying power. |
 | **Trade-desk token** | `SHUNYA_API_TRADE_DESK_TOKEN`; clients send `X-Shunya-Trade-Desk-Token` for settings writes and the live bridge. |
 | **Universe (saved)** | Named ticker set in `api_universes` / `api_universe_members`, managed via `/universes`. |
 | **Worker** | Asyncio task in the API process that claims queued `api_backtest_jobs` rows. |

@@ -91,6 +91,6 @@ There is no in-library blender. Run several alphas as sleeves of one live book: 
 
 ## Risk vetting
 
-`PortfolioRiskEngine.vet()` with `RiskVetConfig` (`shunya/algorithm/risk_engine.py`) checks proposed USD targets against equity: gross cap (`max_gross_fraction_of_equity`, `max_gross_book_usd`), single-name cap, ADV participation and turnover on deltas, sector gross/net caps, volatility targeting, buying power and shortability, with `constraints_on_breach` = `rescale` or `raise`. CVXPY-backed joint solving (`use_cvxpy`) needs the `[risk]` extra.
+`PortfolioRiskEngine.vet()` with `RiskVetConfig` (`shunya/algorithm/risk_engine.py`) scales proposed USD targets in three steps: gross cap (`max_gross_fraction_of_equity` × equity), single-name cap (`max_single_name_fraction` × equity), then positive deltas to fit `buying_power_usd × buying_power_buffer`.
 
 The live runner calls it on every book with the book's gross cap and single-name cap; backtests do not use it (they use the `FinBT` constraints above).

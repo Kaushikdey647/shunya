@@ -62,7 +62,7 @@ export default function RiskCommandCenterPage() {
     <PageScaffold size="fluid" px={{ base: 'sm', md: 'md' }}>
       <Title order={1}>Risk command center</Title>
       <Text c="dimmed" size="sm">
-        Global hard limits for <Text span ff="monospace">cvxpy</Text> / RiskEngine — persisted locally until config API ships.
+        Global hard limits, persisted locally until a config API ships.
       </Text>
 
       <Paper withBorder p="md" radius="md">

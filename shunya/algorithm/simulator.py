@@ -13,7 +13,7 @@ One :func:`jax.lax.scan` over bars. At bar ``t``:
    the bar's universe target 0. Orders from the last bar never fill.
 
 The constraint kernels mirror the dict helpers in :mod:`shunya.algorithm.targets`
-(which the live risk engine uses), vectorized over tickers.
+(kept as readable reference implementations), vectorized over tickers.
 """
 
 from __future__ import annotations

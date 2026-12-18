@@ -38,8 +38,7 @@ def usd_targets_to_share_targets(
     """
     Convert vetted USD notionals to *floating* share targets using last prices.
 
-    Callers that require whole-share targets should floor/round with their own
-    :class:`~shunya.algorithm.orders.RiskPolicy` (lot size) before submission.
+    Callers that require whole-share targets floor/round before submission.
     """
     out: Dict[str, float] = {}
     for sym in universe:
