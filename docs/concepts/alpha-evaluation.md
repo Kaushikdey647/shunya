@@ -18,7 +18,7 @@ Returns come from exposure, not from the formula:
 - **Benchmark.** Compare against the cap-weighted return of the same universe (the default) or an explicit ticker such as `SPY`; see [Strategy and backtest](strategy-and-backtest.md#benchmark).
 - **Stability.** Performance that decays across sub-periods often means a spurious or crowded effect.
 - **Turnover and capacity.** High turnover erodes net returns; check the turnover series and cost sensitivity.
-- **Survivorship.** Universes built from today's tradable names overstate history. Stored bars keep delisted symbols, but index memberships are current, not point-in-time.
+- **Survivorship.** Universes built from today's tradable names overstate history. Stored bars keep delisted symbols, but index memberships are current, not point-in-time. The backtest UI surfaces this when you pick an index universe; point-in-time liquidity tiers ([#18](https://github.com/Kaushikdey647/shunya/issues/18)) are the planned replacement.
 
 ## Metrics
 

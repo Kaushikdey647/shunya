@@ -19,8 +19,6 @@ const FUN_STMT = [
   'Return_On_Assets',
   'Return_On_Equity',
   'Debt_To_Equity',
-  'Free_Cash_Flow_Yield',
-  'Price_To_Earnings',
   'Shares_Outstanding',
 ] as const
 

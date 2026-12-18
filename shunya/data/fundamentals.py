@@ -78,18 +78,6 @@ _FUNDAMENTAL_FIELD_SPECS: tuple[FundamentalFieldSpec, ...] = (
         "Debt-to-Equity Ratio",
     ),
     FundamentalFieldSpec(
-        "FREE_CASH_FLOW_YIELD",
-        "Free_Cash_Flow_Yield",
-        FundamentalSource.SOLVENCY_RATIOS,
-        "Free Cash Flow Yield",
-    ),
-    FundamentalFieldSpec(
-        "PRICE_TO_EARNINGS",
-        "Price_To_Earnings",
-        FundamentalSource.VALUATION_RATIOS,
-        "Price-to-Earnings",
-    ),
-    FundamentalFieldSpec(
         "SHARES_OUTSTANDING",
         "Shares_Outstanding",
         FundamentalSource.BALANCE_SHEET_STATEMENT,

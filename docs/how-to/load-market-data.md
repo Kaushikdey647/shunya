@@ -48,7 +48,7 @@ Re-run it to pick up new listings. `has_alpaca_data` is set later from what bar 
 
 ### 3. Index memberships: `sync-index-memberships`
 
-Fills `symbol_index_membership` from PyTickerSymbols (SP100, SP500, NASDAQ100, DOWJONES, …). No bars are downloaded. Only needed for backtests with `index_code`. Membership is today's list, not point-in-time.
+Fills `symbol_index_membership` from PyTickerSymbols for the US catalog (SP100, SP500, SP600, NASDAQ100, DOWJONES). No bars are downloaded. Only needed for backtests with `index_code`. Membership is today's list, not point-in-time (survivorship bias in historical index runs).
 
 ### 4. Daily bars: `ingest-bars`
 

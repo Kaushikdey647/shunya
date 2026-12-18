@@ -96,8 +96,6 @@ class FunNamespace:
     Return_On_Assets: AlphaSeries
     Return_On_Equity: AlphaSeries
     Debt_To_Equity: AlphaSeries
-    Free_Cash_Flow_Yield: AlphaSeries
-    Price_To_Earnings: AlphaSeries
     Market_Cap: AlphaSeries
     Enterprise_Value: AlphaSeries
     Trailing_PE: AlphaSeries

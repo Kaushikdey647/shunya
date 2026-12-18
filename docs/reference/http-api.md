@@ -76,7 +76,7 @@ The response's `alignment` string records the window, counts and thresholds used
 
 ## Indices: `/indices`
 
-`GET /indices` lists every `equity_indexes` row with its member count. Memberships come from `shunya-timescale sync-index-memberships` (PyTickerSymbols, current constituents).
+`GET /indices` lists every `equity_indexes` row with its member count (US indexes only: DOWJONES, NASDAQ100, SP100, SP500, SP600). Memberships come from `shunya-timescale sync-index-memberships` (PyTickerSymbols, **current** constituents — not point-in-time).
 
 ## Data: `/data`
 

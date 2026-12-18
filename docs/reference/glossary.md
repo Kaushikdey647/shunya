@@ -17,7 +17,7 @@
 | **`fun.*`** | Point-in-time SEC XBRL fundamentals exposed to alphas; visible from the session after the filing date. |
 | **`has_alpaca_data`** | Symbol flag: Alpaca serves bars for it. Entities without data are skipped outside ticker info. |
 | **`include_test_period_in_results`** | Backtest flag: `false` drops data from 2025-01-01 onward from stored metrics (tune-only view). |
-| **Index backtest** | `POST /backtests` with `index_code`: members from `symbol_index_membership` (current constituents), Timescale bars. |
+| **Index backtest** | `POST /backtests` with `index_code`: members from `symbol_index_membership` (today's constituents, not point-in-time), Timescale bars. US indexes only. |
 | **`is_alpaca_tradable`** | Symbol flag: tradable at Alpaca today. Trading paths filter on it; historical reads never do. |
 | **Kill switch** | Sticky live-runner halt (`halt`, `cancel`, `flatten`) set via `shunya-live halt` or `/live/kill`. |
 | **`MarketDataProvider`** | Pluggable bar loader: `TimescaleAlpacaProvider` (stored bars) or `AlpacaHistoricalMarketDataProvider` (live REST). |

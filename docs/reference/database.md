@@ -2,7 +2,7 @@
 
 Shunya stores everything in one Postgres database with the [TimescaleDB](https://www.timescale.com/) extension.
 
-- The schema is defined once in SQLAlchemy models (`shunya/db/models.py`). Alembic revisions live in `shunya/db/alembic/versions/`; `0001_baseline` creates every table plus what the models cannot express: the `timescaledb` extension, the `alpaca_bars_daily` hypertable, the `symbol_reference` view, the `refresh_symbol_data_coverage` function and the seed rows (20 `equity_indexes`, the `api_runtime_config` singleton, the empty `SP100` universe, `live_control` / `live_heartbeat`).
+- The schema is defined once in SQLAlchemy models (`shunya/db/models.py`). Alembic revisions live in `shunya/db/alembic/versions/`; `0001_baseline` creates every table plus what the models cannot express: the `timescaledb` extension, the `alpaca_bars_daily` hypertable, the `symbol_reference` view, the `refresh_symbol_data_coverage` function and the seed rows (5 US `equity_indexes`, the `api_runtime_config` singleton, the empty `SP100` universe, `live_control` / `live_heartbeat`). `0002_drop_non_us_equity_indexes` deletes any legacy non-US catalog rows (memberships cascade).
 - `shunya-timescale migrate` and `shunya-live migrate` both run `shunya.db.migrate.upgrade()` (Alembic `upgrade head`). The live API runs it on startup when `RUN_MIGRATIONS=1`.
 - Schema changes: edit the models, then `uv run alembic revision --autogenerate -m "..."` from the repo root (uses `alembic.ini` and `DATABASE_URL`) and review the generated file.
 - There is no upgrade path from databases created by the pre-Alembic SQL migrations; create a new database.
@@ -18,8 +18,8 @@ Loaded by `shunya-timescale sync-reference` and `sync-index-memberships` (see [C
 | `symbols` | `id` bigserial; `ticker` unique | `name`, `cik` → `sec_companies`, `in_sec_tickers`, `is_alpaca_tradable`, `has_alpaca_data`, `alpaca_asset_id`, `alpaca_checked_at`, `active`. Partial indexes on `is_alpaca_tradable` and `has_alpaca_data`. |
 | `sec_companies` | `cik` (10-digit, zero-padded) | `name`, `entity_type`, `sic` → `sic_codes`, `category`, `fiscal_year_end`, `state_of_incorporation`, `ein`, `exchanges` text[], `fetched_at`. |
 | `sic_codes` | `sic` | `description` (SEC `sicDescription`), `owner_org` (SEC `ownerOrg`). |
-| `equity_indexes` | `code` | `display_name` (unique). Seeded with 20 index codes. |
-| `symbol_index_membership` | (`symbol_id`, `index_code`) | Current constituents from PyTickerSymbols. |
+| `equity_indexes` | `code` | `display_name` (unique). Seeded with 5 US indexes (DOWJONES, NASDAQ100, SP100, SP500, SP600). |
+| `symbol_index_membership` | (`symbol_id`, `index_code`) | Current constituents from PyTickerSymbols (not point-in-time). |
 
 **View `symbol_reference`:** `symbols` LEFT JOIN `sec_companies` LEFT JOIN `sic_codes`. Columns: `symbol_id`, `ticker`, `name` (SEC name, else symbol name), `cik`, `is_alpaca_tradable`, `has_alpaca_data`, `sic`, `sector` (`owner_org`), `industry` (`description`), `entity_type`, `category`, `exchanges`. Universe summaries, dashboards and classification lookups read this view.
 

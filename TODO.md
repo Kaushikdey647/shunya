@@ -53,9 +53,6 @@ Engineering backlog for **trustworthy backtests** and **broker-faithful executio
 - [ ] **Provenance everywhere** — ensure OHLCV and snapshots always carry `provenance` / upstream id for debugging mismatches (`market_router`, instrument APIs).
 - [ ] **Backtest data vs live data** — document which provider feeds FinTs for jobs vs what Alpaca paper uses for execution prices; flag “research bar ≠ execution bar” scenarios.
 - [ ] **Close-mode dataset** ([#11](https://github.com/Kaushikdey647/shunya/issues/11)) — pre-close bars aggregated from minute data (e.g. `alpaca_bars_preclose`) plus the auction close, so `close` backtests see what the live runner sees at the cutoff. Blocked on a decision: cutoff vs the SIP 15-minute delay (options in the issue comment).
-- [ ] **Index catalog** ([#30](https://github.com/Kaushikdey647/shunya/issues/30)) — `index_membership_sync.py` still seeds non-US indexes (DAX, FTSE 100, MDAX, …) with no Alpaca data; drop them or filter `/indices` + UI on `has_alpaca_data`. Memberships are current, not point-in-time: surface the survivorship caveat where index universes are picked (today only in `docs/concepts/alpha-evaluation.md`).
-- [ ] **Price-linked `fun.*` fields are always NaN** ([#29](https://github.com/Kaushikdey647/shunya/issues/29)) — `Free_Cash_Flow_Yield`, `Price_To_Earnings` (`shunya/data/fundamentals.py`, `ui/src/alphaEditor/alphaDslCatalog.ts`); compute from SEC facts × close price point-in-time, or remove from the catalog.
-
 ---
 
 ## Testing & validation

@@ -20,9 +20,12 @@ def baseline_sql() -> str:
     return cfg.output_buffer.getvalue()
 
 
-def test_single_baseline_revision() -> None:
+def test_alembic_revision_chain() -> None:
     script = ScriptDirectory.from_config(alembic_config())
-    assert [r.revision for r in script.walk_revisions()] == ["0001_baseline"]
+    assert [r.revision for r in script.walk_revisions()] == [
+        "0002_drop_non_us_equity_indexes",
+        "0001_baseline",
+    ]
 
 
 def test_baseline_creates_every_model_table(baseline_sql: str) -> None:
@@ -37,7 +40,9 @@ def test_baseline_timescale_objects_and_seeds(baseline_sql: str) -> None:
     assert "CREATE EXTENSION IF NOT EXISTS timescaledb" in baseline_sql
     assert "create_hypertable('alpaca_bars_daily', 'session_date'" in baseline_sql
     assert "CREATE FUNCTION refresh_symbol_data_coverage" in baseline_sql
-    assert baseline_sql.count("INSERT INTO equity_indexes") == 20
+    # Fresh installs seed 5 US indexes; 0002 deletes any legacy non-US rows.
+    assert baseline_sql.count("INSERT INTO equity_indexes") == 5
+    assert "DELETE FROM equity_indexes WHERE code IN" in baseline_sql
     for seed in ("INSERT INTO api_runtime_config", "INSERT INTO live_control", "INSERT INTO live_heartbeat"):
         assert seed in baseline_sql
     assert "('SP100', 'S&P 100; members copied" in baseline_sql

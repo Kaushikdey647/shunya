@@ -13,28 +13,14 @@ from shunya.db.models import ApiUniverse, ApiUniverseMember, Symbol, SymbolIndex
 
 _LOG = logging.getLogger(__name__)
 
-# ``display_name`` must match ``pytickersymbols.PyTickerSymbols.get_stocks_by_index`` exactly.
+# US indexes only (Alpaca bars). ``display_name`` must match
+# ``pytickersymbols.PyTickerSymbols.get_stocks_by_index`` exactly.
 INDEX_SOURCE_TO_CODE = (
-    ("AEX", "AEX"),
-    ("BEL 20", "BEL20"),
-    ("CAC_40", "CAC40"),
-    ("CAC Mid 60", "CACMID60"),
-    ("DAX", "DAX"),
     ("DOW JONES", "DOWJONES"),
-    ("EURO STOXX 50", "EUROSTOXX50"),
-    ("FTSE 100", "FTSE100"),
-    ("IBEX 35", "IBEX35"),
-    ("MDAX", "MDAX"),
     ("NASDAQ 100", "NASDAQ100"),
-    ("NIKKEI 225", "NIKKEI225"),
-    ("OMX Helsinki 25", "OMXHEL25"),
-    ("OMX Stockholm 30", "OMXSTO30"),
-    ("SDAX", "SDAX"),
     ("S&P 100", "SP100"),
     ("S&P 500", "SP500"),
     ("S&P 600", "SP600"),
-    ("Switzerland 20", "SWISS20"),
-    ("TecDAX", "TECDAX"),
 )
 
 

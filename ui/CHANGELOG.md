@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Removed
 
+- **`fun.Free_Cash_Flow_Yield` / `fun.Price_To_Earnings`** from the Alpha Studio DSL catalog and stubs (#29; always NaN).
 - Browser-local **Portfolios** (`/portfolios`, `/portfolios/:id`) and **Risk** (`/risk`) mock pages, the **Add to portfolio** / **Deploy to live portfolio** modal, and `tradeDeskStore` / `useTradeDesk` / `tradeDeskMockMetrics`. Books and sleeves are managed on **Live** (`/live`).
 - FinStrat config "Panel columns" field (removed from the library).
 - Backtest "Backtrader analyzers" card and the `returns_analysis` / `drawdown_analysis` / `sharpe_analysis` result fields (the engine no longer produces them).
@@ -34,6 +35,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- **Index universe picker (#30):** Select description warns that memberships are today's constituents (not point-in-time).
 - **Alpaca migration (#8):** instrument detail drops Yahoo Overview / Financials / Holders / Research / Options tabs and related API client types; title is the symbol; default tab is **Chart & news**; Live Data remains. Macro strip: **`SPY`/`QQQ`/`IWM`/`GLD`**. Health indicator and mini-card no longer show Yahoo/`yfinance`. Search treats empty `news` / `nav_links` as OK.
 
 - **Quant research workstation:** IDE dark tokens (**`#0D1117`**, **`#161B22`**, higher text contrast); Alpha Studio **7/5 split**, taller editor, **tab bar** on Monaco; **FinStrat** compact inspector grid; universe risk **lighter chart grids** + PCA tooltip + actionable **empty** states; portfolio **header** live/risk links + **small** blend control + **dense** ledger; instrument tables **right-aligned** numerics; movers/watchlist/backtest table alignment pass. See [`docs/ui/design-tokens.md`](../../docs/ui/design-tokens.md).

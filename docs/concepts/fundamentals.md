@@ -31,11 +31,10 @@ Load them with `shunya-timescale ingest-companyfacts` after `sync-reference`; se
 | `Return_On_Equity` | derived | Net income / total equity. |
 | `Debt_To_Equity` | derived | Total debt / total equity. |
 | `Shares_Outstanding` | `dei:EntityCommonStockSharesOutstanding` (instant) | Shares outstanding from the filing cover page. |
-| `Free_Cash_Flow_Yield`, `Price_To_Earnings` | price-linked | Listed for completeness; not derived from SEC data, so they are NaN. Compute them in the alpha from `fun.*` and `ctx.close`. |
 
 The list is `FUNDAMENTAL_FIELDS` in `shunya/data/fundamentals.py`; keep `ui/src/alphaEditor/alphaDslCatalog.ts` in sync when adding fields.
 
-There are no daily valuation fields (market cap, P/E, beta). Derive size from `fun.Shares_Outstanding * ctx.close`.
+There are no daily valuation fields (market cap, P/E, FCF yield, beta). Derive size from `fun.Shares_Outstanding * ctx.close`, and build ratios in the alpha from `fun.*` and price.
 
 ```python
 def alpha(ctx):

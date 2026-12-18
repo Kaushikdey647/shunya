@@ -234,6 +234,7 @@ export default function BacktestConfigPanel({
           {universeMode === 'index' ? (
             <Select
               label="Index universe"
+              description="Members are today's constituents (PyTickerSymbols), not point-in-time. Historical index backtests can have survivorship bias."
               data={indexSelectData}
               value={indexCode}
               onChange={(v) => setIndexCode(v ?? '')}

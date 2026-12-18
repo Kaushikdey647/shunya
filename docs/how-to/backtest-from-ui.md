@@ -12,7 +12,7 @@ The backtest panel (same form in the workspace and on `/backtests/new`):
 
 | Setting | Meaning |
 |---------|---------|
-| **Index universe** | members from `symbol_index_membership` (needs `sync-index-memberships`). Only indexes with members are offered |
+| **Index universe** | members from `symbol_index_membership` (needs `sync-index-memberships`). Only indexes with members are offered. Memberships are **current** constituents, not point-in-time |
 | **Saved universe** | members of a universe from **Universes** (`/universe`) |
 | **Benchmark ticker** | saved-universe runs only, optional. Empty = cap-weighted benchmark of the members |
 | **Skip members with no OHLCV** | drop members without bars in the window instead of failing the job |

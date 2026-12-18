@@ -27,7 +27,7 @@ SEC `company_tickers.json` + per-CIK submissions (SIC → `sic_codes`) and the A
 
 ### `sync-index-memberships`
 
-Populate `symbol_index_membership` (and symbol names) from PyTickerSymbols (SP100, SP500, …). No options.
+Populate `symbol_index_membership` (and symbol names) from PyTickerSymbols for the US catalog (SP100, SP500, SP600, NASDAQ100, DOWJONES). Memberships are current constituents, not point-in-time. No options.
 
 ### `ingest-bars`
 
