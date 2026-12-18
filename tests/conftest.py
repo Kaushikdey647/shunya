@@ -7,7 +7,7 @@ from typing import Sequence, Union
 import pandas as pd
 
 from shunya.data.fints import finTs
-from shunya.data.timeframes import default_bar_index_policy, default_bar_spec
+from shunya.data.timeframes import default_bar_index_policy
 
 
 def make_stub_fints(
@@ -39,7 +39,6 @@ def make_stub_fints(
     stub.df = df
     stub._aligned_calendar = None
     stub._fundamental_feature_columns = tuple()
-    stub.bar_spec = default_bar_spec()
     stub._bar_index_policy = default_bar_index_policy()
     stub._trading_axis_mode = "observed"
     return stub

@@ -1,13 +1,4 @@
 /** API DTOs mirroring api OpenAPI — regenerate from `/openapi.json` (e.g. openapi-typescript) after backend schema changes. */
-export type BarUnit =
-  | 'SECONDS'
-  | 'MINUTES'
-  | 'HOURS'
-  | 'DAYS'
-  | 'WEEKS'
-  | 'MONTHS'
-  | 'YEARS'
-
 export type FeatureMode = 'full' | 'ohlcv_only'
 export type TradingAxisMode = 'observed' | 'canonical'
 export type MarketDataProvider = 'auto' | 'timescale'
@@ -18,16 +9,10 @@ export type Neutralization = 'none' | 'market' | 'sector' | 'industry'
 export type SectorCapMode = 'rescale' | 'raise'
 export type ConstraintsMode = 'rescale' | 'raise'
 
-export interface BarSpecModel {
-  unit?: BarUnit
-  step?: number
-}
-
 export interface FinTsRequest {
   start_date: string
   end_date: string
   ticker_list: string[]
-  bar_spec?: BarSpecModel | null
   market_data_provider?: MarketDataProvider
   attach_fundamentals?: boolean
   feature_mode?: FeatureMode

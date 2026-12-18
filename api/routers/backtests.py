@@ -24,6 +24,7 @@ from api.schemas.models import (
     BacktestJobsDeleteBatchRequest,
     BacktestLogLineOut,
 )
+from shunya.enums import JobStatus
 from shunya.errors import ErrorCode, ShunyaError
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
@@ -74,7 +75,7 @@ def list_backtests(
     status_filter: Optional[str] = Query(default=None, alias="status"),
 ) -> list[BacktestJobOut]:
     """Lists jobs; invalid status filter raises INVALID_STATUS_FILTER."""
-    if status_filter is not None and status_filter not in ("queued", "running", "succeeded", "failed"):
+    if status_filter is not None and status_filter not in tuple(JobStatus):
         raise ShunyaError(
             "Invalid status filter.",
             code=ErrorCode.INVALID_STATUS_FILTER,
@@ -148,7 +149,7 @@ def get_backtest_result(job_id: str) -> dict[str, Any]:
     job = jobs_repo.get_job(job_id)
     if job is None:
         raise ShunyaError("Job not found.", code=ErrorCode.BACKTEST_JOB_NOT_FOUND, http_status=404)
-    if job.status != "succeeded":
+    if job.status is not JobStatus.SUCCEEDED:
         raise ShunyaError(
             f"Job is {job.status}; result available only when succeeded.",
             code=ErrorCode.BACKTEST_RESULT_NOT_READY,

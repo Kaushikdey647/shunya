@@ -19,6 +19,7 @@ from api.schemas.models import (
     UniverseXsVolPoint,
 )
 from shunya.data.timescale.ohlcv_window import period_to_utc_bounds
+from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
 
 _log = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def _corr_matrix_to_lists(corr: pd.DataFrame, tickers: list[str]) -> list[list[f
     return out
 
 
-def _fetch_latest_market_caps(dsn: str, tickers: Sequence[str], *, feed: str) -> tuple[dict[str, float], bool]:
+def _fetch_latest_market_caps(dsn: str, tickers: Sequence[str], *, feed: Feed) -> tuple[dict[str, float], bool]:
     """Return ticker -> SEC shares × close market cap and whether any member had no cap."""
     import psycopg
 
@@ -110,7 +111,7 @@ def compute_universe_return_analytics(
     universe_id: str,
     *,
     period: str,
-    feed: str,
+    feed: Feed,
     max_members: int,
     n_pca_components: int = _DEFAULT_PCA_COMPONENTS,
 ) -> UniverseReturnAnalyticsOut:

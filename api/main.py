@@ -105,7 +105,7 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
-        """Fast liveness probe (no DB / Yahoo). Use for Railway and load balancers."""
+        """Fast liveness probe (no DB / broker calls). Use for Railway and load balancers."""
 
         return {"status": "ok"}
 

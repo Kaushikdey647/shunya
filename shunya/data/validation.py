@@ -4,16 +4,15 @@ Strict checks on provider OHLCV frames before feature engineering.
 
 from __future__ import annotations
 
-from typing import List, Union
+from typing import List
 
 import numpy as np
 import pandas as pd
 
+from ..time.types import DateLike, DateRange, to_session_date
 from .timeframes import (
     BarIndexPolicy,
-    BarSpec,
     build_trading_calendar,
-    bar_spec_is_intraday,
     default_bar_index_policy,
     timestamp_is_on_trading_grid,
 )
@@ -22,10 +21,10 @@ _OHLCV = ("Open", "High", "Low", "Close", "Volume")
 
 
 def _midnight_in_policy_zone(
-    day: Union[str, pd.Timestamp], policy: BarIndexPolicy
+    day: DateLike, policy: BarIndexPolicy
 ) -> pd.Timestamp:
     """Start of the calendar day ``day`` in ``policy.timezone``, naive or aware per policy."""
-    d = pd.Timestamp(day).normalize()
+    d = to_session_date(day)
     t = pd.Timestamp(d.date(), tz=policy.timezone)
     if policy.naive:
         return t.tz_localize(None)
@@ -33,37 +32,17 @@ def _midnight_in_policy_zone(
 
 
 def bounds_for_validation(
-    start: Union[str, pd.Timestamp],
-    end: Union[str, pd.Timestamp],
-    spec: BarSpec,
+    window: DateRange,
     policy: BarIndexPolicy,
-) -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]:
-    """
-    Return ``(t0, t1_incl, t1_open)`` for :func:`validate_core_ohlcv_coverage` and alignment.
-
-    * Intraday: rows must satisfy ``t0 <= ts < t1_open`` (half-open window by calendar dates
-      in ``policy.timezone``).
-    * Daily-like: rows must satisfy ``t0 <= ts <= t1_incl`` at day resolution in that zone.
-    """
-    intraday = bar_spec_is_intraday(spec)
-    raw_start = pd.Timestamp(start)
-    raw_end = pd.Timestamp(end)
-    t0 = _midnight_in_policy_zone(raw_start, policy)
-    if intraday:
-        end_mid = _midnight_in_policy_zone(raw_end, policy)
-        t1_open = end_mid + pd.Timedelta(days=1)
-        return t0, t0, t1_open
-    t1_incl = _midnight_in_policy_zone(raw_end, policy)
-    return t0, t1_incl, t1_incl
+) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """Return inclusive ``(t0, t1)`` session labels in ``policy.timezone`` for alignment."""
+    return _midnight_in_policy_zone(window.start, policy), _midnight_in_policy_zone(window.end, policy)
 
 
 def validate_core_ohlcv_coverage(
     raw: pd.DataFrame,
     *,
     ticker_list: List[str],
-    start: Union[str, pd.Timestamp],
-    end: Union[str, pd.Timestamp],
-    bar_spec: BarSpec,
     strict_provider_universe: bool,
     strict_ohlcv: bool,
     strict_empty: bool,
@@ -91,20 +70,6 @@ def validate_core_ohlcv_coverage(
         if bar_index_policy is not None
         else default_bar_index_policy()
     )
-    t0, t1_incl, t1_open = bounds_for_validation(start, end, bar_spec, pol)
-    intraday = bar_spec_is_intraday(bar_spec)
-
-    def _check_bounds(idx: pd.DatetimeIndex) -> None:
-        if len(idx) == 0:
-            return
-        ts_min = pd.Timestamp(idx.min())
-        ts_max = pd.Timestamp(idx.max())
-        if intraday:
-            if ts_min < t0 or ts_max >= t1_open:
-                raise ValueError(
-                    f"provider_index_out_of_range: expected rows in [{t0}, {t1_open}), "
-                    f"got [{ts_min}, {ts_max}]. Check start_date/end_date vs provider output."
-                )
 
     def _check_grid(idx: pd.DatetimeIndex, sym: str) -> None:
         if len(idx) == 0:
@@ -116,14 +81,14 @@ def validate_core_ohlcv_coverage(
         off_grid = [
             pd.Timestamp(ts)
             for ts in idx
-            if not timestamp_is_on_trading_grid(ts, bar_spec, policy=pol)
+            if not timestamp_is_on_trading_grid(ts, policy=pol)
         ]
         if off_grid:
             raise ValueError(
                 "strict_trading_grid: off-grid timestamp(s) for ticker "
                 f"{sym!r}; first={off_grid[0]!s}"
             )
-        expected = build_trading_calendar(idx.min(), idx.max(), bar_spec, policy=pol)
+        expected = build_trading_calendar(idx.min(), idx.max(), policy=pol)
         if len(expected) == 0:
             return
         missing = expected.difference(idx)
@@ -132,12 +97,6 @@ def validate_core_ohlcv_coverage(
                 "strict_trading_grid: missing in-session bar(s) for ticker "
                 f"{sym!r}; first_missing={pd.Timestamp(missing[0])!s}"
             )
-        else:
-            if ts_min < t0 or ts_max > t1_incl:
-                raise ValueError(
-                    f"provider_index_out_of_range: expected rows in [{t0}, {t1_incl}], "
-                    f"got [{ts_min}, {ts_max}]. Check start_date/end_date vs provider output."
-                )
 
     def _check_finite_ohlcv(part: pd.DataFrame, sym: str) -> None:
         for col in _OHLCV:
@@ -174,7 +133,6 @@ def validate_core_ohlcv_coverage(
             part = raw[sym].copy()
             part = part.sort_index()
             idx = pd.DatetimeIndex(pd.to_datetime(part.index))
-            _check_bounds(idx)
             if strict_trading_grid:
                 _check_grid(idx, sym)
             if strict_ohlcv:
@@ -192,7 +150,6 @@ def validate_core_ohlcv_coverage(
     sym = ticker_list[0]
     part = raw.copy().sort_index()
     idx = pd.DatetimeIndex(pd.to_datetime(part.index))
-    _check_bounds(idx)
     if strict_trading_grid:
         _check_grid(idx, sym)
     if strict_ohlcv:

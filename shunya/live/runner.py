@@ -22,6 +22,7 @@ from shunya.algorithm.portfolio_manager import allocate_proportional_by_request,
 from shunya.algorithm.reconciliation import required_delta_shares
 from shunya.algorithm.risk_engine import PortfolioRiskEngine, RiskVetConfig
 from shunya.data.fints import finTs
+from shunya.enums import KillLevel, OrderSide, RunStatus, SleeveStatus, TickStatus
 from shunya.live import signals
 from shunya.live.broker import Broker, KillSwitchEngaged, Session
 from shunya.live.control import engage_kill, read_control
@@ -92,7 +93,7 @@ class OrderIntent:
     """Whole-share OPG order for one symbol."""
 
     symbol: str
-    side: str
+    side: OrderSide
     qty: int
     client_order_id: str
 
@@ -164,15 +165,15 @@ def plan_book(
     book_capital = equity * book.capital_fraction
     signal_day = plan.signal.day
 
-    live = [s for s in sleeves if s.status in ("active", "paused", "draining")]
+    live = [s for s in sleeves if s.status is not SleeveStatus.RETIRED]
     held = {sym for s in live for sym, q in ledger.get(s.id, {}).items() if abs(q) > 1e-9}
-    need_data = sorted({t for s in live if s.status == "active" for t in s.version.tickers} | held)
+    need_data = sorted({t for s in live if s.status is SleeveStatus.ACTIVE for t in s.version.tickers} | held)
     positions = {p.symbol: p for p in broker.positions()}
 
     closes: Dict[str, float] = {}
     fts: Optional[finTs] = None
     if need_data:
-        lookback = max([s.version.lookback_days for s in live if s.status == "active"] or [30])
+        lookback = max([s.version.lookback_days for s in live if s.status is SleeveStatus.ACTIVE] or [30])
         fts = load_fin_ts(need_data, signal_day, lookback)
         closes = signals.closes_on(fts, signal_day)
     for sym in held:  # fall back to broker mark for held names without a bar
@@ -182,13 +183,13 @@ def plan_book(
     sleeve_usd: Dict[str, Dict[str, float]] = {}
     for s in live:
         prev = ledger.get(s.id, {})
-        if s.status == "active":
+        if s.status is SleeveStatus.ACTIVE:
             assert fts is not None
             strat = signals.build_strategy(fts, s.version.alpha_source, s.version.finstrat_config)
             w = signals.sleeve_weights(strat, signal_day, universe=s.version.tickers, long_only=True)
             ramp = min(1.0, (s.runs_completed + 1) / max(1, s.ramp_days))
             sleeve_usd[s.id] = {k: v * s.weight * ramp * book_capital for k, v in w.items()}
-        elif s.status == "paused":  # hold current recorded shares
+        elif s.status is SleeveStatus.PAUSED:  # hold current recorded shares
             sleeve_usd[s.id] = {k: q * closes.get(k, 0.0) for k, q in prev.items()}
         else:  # draining → flat
             sleeve_usd[s.id] = {}
@@ -225,7 +226,7 @@ def plan_book(
         for sym in sorted(set(usd) | set(prev)):
             raw = usd.get(sym, 0.0)
             scale = vetted.get(sym, 0.0) / proposed[sym] if proposed.get(sym, 0.0) > 0 else 0.0
-            t_usd = raw * scale if s.status == "active" else raw
+            t_usd = raw * scale if s.status is SleeveStatus.ACTIVE else raw
             t_sh = t_usd / closes[sym]
             net_float[sym] = net_float.get(sym, 0.0) + t_sh
             sleeve_rows.append(
@@ -246,7 +247,8 @@ def plan_book(
     for o in broker.open_orders():
         if o.symbol in target_shares:
             rem = o.qty - o.filled_qty
-            (wb if o.side == "buy" else ws)[o.symbol] = (wb if o.side == "buy" else ws).get(o.symbol, 0.0) + rem
+            working = wb if o.side == OrderSide.BUY else ws
+            working[o.symbol] = working.get(o.symbol, 0.0) + rem
     deltas = required_delta_shares(target_shares, settled, wb, ws, universe)
 
     orders: List[OrderIntent] = []
@@ -254,8 +256,8 @@ def plan_book(
         q = int(round(deltas[sym]))
         if q == 0:
             continue
-        side = "buy" if q > 0 else "sell"
-        if side == "sell":  # long-only: never sell through zero
+        side = OrderSide.BUY if q > 0 else OrderSide.SELL
+        if side is OrderSide.SELL:  # long-only: never sell through zero
             q = -min(-q, int(settled.get(sym, 0.0) - ws.get(sym, 0.0)))
             if q >= 0:
                 continue
@@ -305,9 +307,9 @@ def submit_book(
             rejections.append(f"{o.symbol}: {exc}")
             store.upsert_order(OrderRow(run_id, o.client_order_id, o.symbol, o.side, o.qty, "rejected", error=str(exc)))
 
-    store.increment_sleeve_runs([s.id for s in sleeves if s.status == "active"])
+    store.increment_sleeve_runs([s.id for s in sleeves if s.status is SleeveStatus.ACTIVE])
     summary = {**bp.summary(), "rejections": rejections}
-    store.update_run(run_id, status="submitted", equity=acct.equity, detail=summary)
+    store.update_run(run_id, status=RunStatus.SUBMITTED, equity=acct.equity, detail=summary)
     if len(rejections) >= _risk_cfg(book, cfg)["max_rejections"]:
         raise AutoHalt(f"{len(rejections)} order rejections in run {run_id}")
     return summary
@@ -360,10 +362,10 @@ def reconcile_book(
         )
         if v.status not in TERMINAL_ORDER_STATES:
             pending.append(o.symbol)
-        signed = v.filled_qty if o.side == "buy" else -v.filled_qty
+        signed = v.filled_qty if o.side is OrderSide.BUY else -v.filled_qty
         net_fill[o.symbol] = net_fill.get(o.symbol, 0.0) + signed
     if pending:
-        store.update_run(run.id, status="submitted", detail={"pending_orders": pending})
+        store.update_run(run.id, status=RunStatus.SUBMITTED, detail={"pending_orders": pending})
         return None
 
     ledgers = allocate_fills(store.list_sleeve_targets(run.id), net_fill)
@@ -384,7 +386,7 @@ def reconcile_book(
         if abs(q - (positions[sym].qty if sym in positions else 0.0)) > cfg.position_tolerance_shares
     }
     detail = {"fills": net_fill, "mismatches": mismatches}
-    store.update_run(run.id, status="reconciled", detail=detail)
+    store.update_run(run.id, status=RunStatus.RECONCILED, detail=detail)
     if mismatches:
         raise AutoHalt(f"sleeve ledger != broker positions for {sorted(mismatches)[:10]}")
     return detail
@@ -414,7 +416,7 @@ def tick(
     try:
         ctl = read_control(store)
         if ctl.halted:
-            result["status"] = "halted"
+            result["status"] = TickStatus.HALTED
             return result
         plan = plan_sessions(broker, now)
         start, end = plan.submit_window(cfg)
@@ -430,13 +432,13 @@ def tick(
             br: Dict[str, Any] = {}
             result["books"][book.name] = br
             try:
-                for run in store.list_runs(book_id=book.id, status="submitted"):
+                for run in store.list_runs(book_id=book.id, status=RunStatus.SUBMITTED):
                     sess = sessions.get(run.session_date)
                     if sess is not None and now >= sess.open + cfg.reconcile_after_open:
                         br["reconciled"] = reconcile_book(store, broker, book, run, cfg=cfg) is not None
                 unreconciled = [
                     r.session_date.isoformat()
-                    for st in ("submitted", "reconciling")
+                    for st in (RunStatus.SUBMITTED, RunStatus.RECONCILING)
                     for r in store.list_runs(book_id=book.id, status=st)
                     if r.session_date != plan.next.day
                 ]
@@ -450,27 +452,29 @@ def tick(
                                 store, broker, book, plan, run_id, cfg=cfg, load_fin_ts=load_fin_ts
                             )["n_orders"]
                         except Exception as exc:
-                            store.update_run(run_id, status="failed", error=str(exc)[:2000])
+                            store.update_run(run_id, status=RunStatus.FAILED, error=str(exc)[:2000])
                             raise
             except KillSwitchEngaged as exc:
                 br["error"] = f"kill switch engaged mid-run: {exc}"
             except (AutoHalt, signals.StaleDataError) as exc:
                 br["error"] = f"auto-halt: {exc}"
-                engage_kill(store, broker, level="cancel", reason=f"auto: {exc}", actor="runner")
+                engage_kill(store, broker, level=KillLevel.CANCEL, reason=f"auto: {exc}", actor="runner")
             except Exception as exc:  # noqa: BLE001 — one book must not block the others
                 _log.exception("book %s failed", book.name)
                 br["error"] = str(exc)
-        result["status"] = "error" if any("error" in b for b in result["books"].values()) else "ok"
+        result["status"] = (
+            TickStatus.ERROR if any("error" in b for b in result["books"].values()) else TickStatus.OK
+        )
         return result
     except Exception as exc:  # noqa: BLE001
         _log.exception("tick failed")
-        result["status"] = "error"
+        result["status"] = TickStatus.ERROR
         result["error"] = str(exc)
         return result
     finally:
         try:
-            store.write_heartbeat(result.get("status", "error"))
-            if result.get("status") in ("ok", "halted"):
+            store.write_heartbeat(result.get("status", TickStatus.ERROR))
+            if result.get("status") in (TickStatus.OK, TickStatus.HALTED):
                 _ping_heartbeat()
         except Exception as exc:  # noqa: BLE001
             _log.error("heartbeat write failed: %s", exc)

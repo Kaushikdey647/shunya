@@ -3,13 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from api.risk_metrics import per_bar_return_stats_with_ppy, periods_per_year_from_bar_spec
-from shunya.data.timeframes import BarSpec, BarUnit
-
-
-def test_periods_per_year_daily() -> None:
-    ppy = periods_per_year_from_bar_spec(BarSpec(BarUnit.DAYS, 1))
-    assert ppy == 252.0
+from api.risk_metrics import per_bar_return_stats_with_ppy
 
 
 def test_per_bar_stats_flat_up() -> None:

@@ -20,4 +20,4 @@ SEC companyfacts (`sec_facts`, `ingest-companyfacts`) is the only fundamentals p
 
 ## Realtime / streaming
 
-Intraday WebSocket and OMS/EMS paths are tracked under the Alpaca-only agenda (separate from #7).
+Removed. Shunya is daily-only: no WebSocket streaming, OMS/EMS slicing or intraday `BarSpec` (CLAUDE.md agenda #3).

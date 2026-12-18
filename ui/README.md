@@ -14,7 +14,7 @@
 
 ## Local development
 
-Start the API first (for example **`docker compose up --build`** from the repo root for the full stack UI at **http://localhost:8080**, **`./scripts/local-dev-all.sh`**, optionally **`./scripts/local-dev-all.sh --seed-alphas`**, or follow the [Quickstart](https://kaushikdey647.github.io/shunya/get-started/quickstart/) and [Local development](https://kaushikdey647.github.io/shunya/how-to/local-dev/) guide). Then:
+Start the API first (for example **`docker compose up --build`** from the repo root for the full stack UI at **http://localhost:8080**, **`./scripts/local-dev-all.sh`**, or follow the [Quickstart](https://kaushikdey647.github.io/shunya/get-started/quickstart/) and [Local development](https://kaushikdey647.github.io/shunya/how-to/local-dev/) guide). Then:
 
 ```bash
 cd ui

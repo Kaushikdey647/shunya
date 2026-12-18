@@ -7,6 +7,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, TypeVar
 
+from shunya.enums import BookStatus
 from shunya.live.broker import Broker
 from shunya.live.control import read_control
 from shunya.live.store import PostgresLiveStore
@@ -46,7 +47,7 @@ def build_status(store: PostgresLiveStore, broker: Broker) -> Dict[str, Any]:
         for s in sleeves:
             shares = ledger.get(s.id, {})
             for sym, q in shares.items():
-                if b.status == "active":
+                if b.status is BookStatus.ACTIVE:
                     tracked[sym] = tracked.get(sym, 0.0) + q
             mv = sum(q * pos_by_sym[sym].current_price for sym, q in shares.items() if sym in pos_by_sym)
             sl_out.append(

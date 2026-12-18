@@ -11,8 +11,8 @@ from shunya.utils import indicators
 
 
 class _StubMarketData:
-    def download(self, ticker_list, start, end, *, bar_spec=None, bar_index_policy=None):
-        del bar_spec, bar_index_policy
+    def download(self, ticker_list, start, end, *, bar_index_policy=None):
+        del bar_index_policy
         idx = pd.DatetimeIndex([pd.Timestamp("2024-01-02"), pd.Timestamp("2024-01-03")], name="Date")
         frames = {}
         for t in ticker_list:
@@ -65,8 +65,8 @@ def test_fints_uses_unknown_fallbacks_when_missing():
 
 def test_fints_rejects_provider_missing_required_ohlcv_columns():
     class _BadMarketData:
-        def download(self, ticker_list, start, end, *, bar_spec=None, bar_index_policy=None):
-            del ticker_list, start, end, bar_spec, bar_index_policy
+        def download(self, ticker_list, start, end, *, bar_index_policy=None):
+            del ticker_list, start, end, bar_index_policy
             return pd.DataFrame(
                 {
                     "Open": [100.0],

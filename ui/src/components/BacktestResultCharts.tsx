@@ -41,7 +41,7 @@ import {
   formatChartAxisCompact,
   formatMetricNumber,
   padEpochMsDomain,
-  periodsPerYearFromMetrics,
+  TRADING_DAYS_PER_YEAR,
   returnHistogramBins,
   rollingSharpeFromEquity,
   targetHistoryConcentration,
@@ -252,10 +252,7 @@ export default function BacktestResultCharts({
 
   const concPts = useMemo(() => targetHistoryConcentration(targetHist), [targetHist])
 
-  const periodsPerYear = useMemo(
-    () => periodsPerYearFromMetrics(data.metrics),
-    [data.metrics],
-  )
+  const periodsPerYear = TRADING_DAYS_PER_YEAR
 
   const barReturns = useMemo(() => equityBarReturns(equityPts), [equityPts])
   const histBins = useMemo(() => returnHistogramBins(barReturns, 20), [barReturns])
@@ -526,9 +523,8 @@ export default function BacktestResultCharts({
                     Turnover (% of equity per bar)
                   </Title>
                   <Text size="xs" c="dimmed" mb="sm">
-                    One-way turnover as sum of absolute target changes divided by equity at that bar.
-                    Bar unit: {String(m.bar_unit ?? 'DAYS')}
-                    {Number(m.bar_step) > 1 ? ` ×${String(m.bar_step)}` : ''}.
+                    One-way turnover as sum of absolute target changes divided by equity at that
+                    (daily) bar.
                   </Text>
                   <RechartsPanel heightPx={220} dataLength={turnoverPctPts.length}>
                     <LineChart data={turnoverPctPts} margin={{ top: 8, right: 12, bottom: 8, left: 8 }}>
@@ -702,7 +698,7 @@ export default function BacktestResultCharts({
               Target weights (top 10 + Other)
             </Title>
             <Text size="xs" c="dimmed" mb="sm">
-              Stacked notionals from strategy output per rebalance (Yahoo / FinStrat convention).
+              Stacked notionals from strategy output per rebalance (FinStrat convention).
             </Text>
             <RechartsPanel heightPx={320} dataLength={targetStack.series.length}>
               <AreaChart data={targetStack.series} margin={{ top: 8, right: 12, bottom: 8, left: 8 }}>

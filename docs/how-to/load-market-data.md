@@ -103,14 +103,6 @@ uv run shunya-timescale update-daily            # after the close; --sessions 5 
 
 Re-fetches the last N closed sessions for tradable symbols (healing late corrections), pulls corporate actions for that window and refreshes factors and coverage. New tickers need an explicit `ingest-bars` backfill first. Scheduling this as a cron service is tracked in [issue #14](https://github.com/Kaushikdey647/shunya/issues/14); today you run it yourself or from your own scheduler.
 
-## Example alphas
-
-```bash
-uv run python scripts/bootstrap_example_alphas.py    # --dry-run, --database-url URL
-```
-
-Inserts `examples.alphas.ALL_ALPHAS` into `api_alphas` (skips existing names) so they appear in Studio. `./scripts/local-dev-all.sh --seed-alphas` does the same after migrate.
-
 ## Check what is loaded
 
 - UI: **Data summary** (`/data`) shows per-ticker coverage of `alpaca_bars_daily`.

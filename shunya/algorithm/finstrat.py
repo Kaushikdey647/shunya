@@ -12,9 +12,9 @@ import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
-from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode
+from ..time.types import to_session_date
+from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode, TradingAxisMode
 from ..data.fints import ContextOhlcvTensorBundle, finTs
-from ..data.timeframes import normalize_bar_timestamp
 from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 
@@ -283,7 +283,7 @@ class FinStrat:
     def _signal_rows(self, t_len: int) -> Tuple[np.ndarray, np.ndarray]:
         """Signal-bar row for each execution row (``t - signal_delay``) and whether it exists."""
         d = self._signal_delay
-        if d > 0 and self._ts.trading_axis_mode != "observed":
+        if d > 0 and self._ts.trading_axis_mode != TradingAxisMode.OBSERVED:
             raise ValueError("signal_delay requires the observed trading axis")
         rows = np.arange(t_len) - d
         has_src = rows >= 0
@@ -392,9 +392,9 @@ class FinStrat:
             return gaps
         last: Optional[pd.Timestamp] = None
         for t in np.flatnonzero(rebalance):
-            ts = normalize_bar_timestamp(cal[t], self._ts.bar_spec)
+            ts = to_session_date(cal[t])
             if last is not None:
-                bars, _ = self._ts.trading_distance(last, ts, mode="canonical")
+                bars, _ = self._ts.trading_distance(last, ts, mode=TradingAxisMode.CANONICAL)
                 gaps[t] = max(1, int(abs(bars)))
             last = ts
         return gaps

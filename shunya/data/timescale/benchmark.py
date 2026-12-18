@@ -14,6 +14,9 @@ from typing import Any, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from ...enums import Feed
+from ...time.types import DateLike
+
 BENCHMARK_BASE = 100.0
 
 
@@ -72,11 +75,11 @@ def _close_panel(panel: pd.DataFrame, tickers: Sequence[str]) -> pd.DataFrame:
 
 def cap_weighted_benchmark(
     tickers: Sequence[str],
-    start: str | pd.Timestamp,
-    end: str | pd.Timestamp,
+    start: DateLike,
+    end: DateLike,
     *,
     dsn: Optional[str] = None,
-    feed: Optional[str] = None,
+    feed: Optional[Feed] = None,
 ) -> tuple[pd.Series, dict[str, Any]]:
     """Load closes (raw / split / all) and SEC shares from the DB and build :func:`cap_weighted_index`.
 

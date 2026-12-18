@@ -4,17 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from shunya.data.timeframes import BarSpec, BarUnit, default_bar_spec
-
-from .fints_models import BarSpecModel, FinStratConfig
-
-
-def bar_spec_model_to_bar_spec(m: Optional[BarSpecModel]) -> BarSpec:
-    """Convert a :class:`BarSpecModel` to a runtime :class:`BarSpec`."""
-    if m is None:
-        return default_bar_spec()
-    unit = BarUnit(m.unit)
-    return BarSpec(unit=unit, step=m.step)
+from .fints_models import FinStratConfig
 
 
 def merge_finstrat_runtime_dict(

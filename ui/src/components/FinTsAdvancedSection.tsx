@@ -1,38 +1,25 @@
 import {
   Accordion,
   Checkbox,
-  NumberInput,
   Select,
   Stack,
   Text,
   TextInput,
 } from '@mantine/core'
 import type { Dispatch, SetStateAction } from 'react'
-import type { BarUnit, FeatureMode, MarketDataProvider, TradingAxisMode } from '../api/types'
+import type { FeatureMode, MarketDataProvider, TradingAxisMode } from '../api/types'
 import type { FinTsAdvancedState } from '../finTs/advancedState'
-
-const BAR_UNITS: BarUnit[] = [
-  'SECONDS',
-  'MINUTES',
-  'HOURS',
-  'DAYS',
-  'WEEKS',
-  'MONTHS',
-  'YEARS',
-]
 
 type Props = {
   state: FinTsAdvancedState
   setState: Dispatch<SetStateAction<FinTsAdvancedState>>
   timescaleOnly?: boolean
-  hideBarSpec?: boolean
 }
 
 export default function FinTsAdvancedSection({
   state,
   setState,
   timescaleOnly = false,
-  hideBarSpec = false,
 }: Props) {
   const a = state
   const set = setState
@@ -43,47 +30,6 @@ export default function FinTsAdvancedSection({
         <Accordion.Control>Advanced (fin_ts)</Accordion.Control>
         <Accordion.Panel>
           <Stack gap="md" mt="xs">
-            {!hideBarSpec && (
-              <>
-                <Checkbox
-                  label="Set bar_spec"
-                  checked={a.useBarSpec}
-                  onChange={(e) => set((s) => ({ ...s, useBarSpec: e.currentTarget.checked }))}
-                />
-                {a.useBarSpec && (
-                  <Stack gap="md">
-                    <Select
-                      label="Bar unit"
-                      data={BAR_UNITS.map((u) => ({ value: u, label: u }))}
-                      value={a.barUnit}
-                      onChange={(v) =>
-                        v && set((s) => ({ ...s, barUnit: v as BarUnit }))
-                      }
-                    />
-                    <NumberInput
-                      label="Bar step"
-                      min={1}
-                      value={a.barStep}
-                      onChange={(v) =>
-                        set((s) => ({
-                          ...s,
-                          barStep: typeof v === 'number' ? v : 1,
-                        }))
-                      }
-                    />
-                  </Stack>
-                )}
-              </>
-            )}
-            {hideBarSpec && (
-              <Text size="sm" c="dimmed">
-                Bar cadence is fixed to <Text span ff="monospace">DAYS</Text> step{' '}
-                <Text span ff="monospace">
-                  1
-                </Text>{' '}
-                for backtests.
-              </Text>
-            )}
             {timescaleOnly ? (
               <Text size="sm" c="dimmed">
                 Market data: Timescale only (index universe). Classifications load from DB when

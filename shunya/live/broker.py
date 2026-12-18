@@ -8,6 +8,8 @@ from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Callable, List, Optional, Protocol
 from zoneinfo import ZoneInfo
 
+from shunya.enums import OrderSide
+
 if TYPE_CHECKING:
     from alpaca.trading.client import TradingClient
 
@@ -96,7 +98,7 @@ class Broker(Protocol):
         """Order by our id, or ``None``."""
         ...
 
-    def submit_opg(self, *, symbol: str, side: str, qty: int, client_order_id: str) -> OrderView:
+    def submit_opg(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
         """Submit a market-on-open order (must honour the kill switch)."""
         ...
 
@@ -216,10 +218,10 @@ class AlpacaBroker:
                 return None
             raise
 
-    def submit_opg(self, *, symbol: str, side: str, qty: int, client_order_id: str) -> OrderView:
+    def submit_opg(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
         """Market-on-open order (whole shares). Duplicate ``client_order_id`` returns the existing order."""
         from alpaca.common.exceptions import APIError
-        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.enums import OrderSide as AlpacaOrderSide, TimeInForce
         from alpaca.trading.requests import MarketOrderRequest
 
         ctl = self._control_fn()
@@ -230,7 +232,7 @@ class AlpacaBroker:
         req = MarketOrderRequest(
             symbol=symbol,
             qty=int(qty),
-            side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
+            side=AlpacaOrderSide(OrderSide(side).value),
             time_in_force=TimeInForce.OPG,
             client_order_id=client_order_id,
         )

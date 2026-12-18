@@ -10,7 +10,7 @@ from shunya.data.market_data.errors import (
 from shunya.data.market_data.resolve import env_alpaca_bar_upstream_id, resolve_market_route
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider, MarketDataProvider
 from shunya.errors import ErrorCode, FinTsConfigurationError
-from shunya.schemas import FinTsRequest, bar_spec_model_to_bar_spec
+from shunya.schemas import FinTsRequest
 
 
 def _fints_route_context(req: FinTsRequest) -> MarketDataRouteContext:
@@ -18,7 +18,6 @@ def _fints_route_context(req: FinTsRequest) -> MarketDataRouteContext:
     syms = tuple(str(t).strip() for t in req.ticker_list if str(t).strip())
     return MarketDataRouteContext(
         symbols=syms,
-        bar_spec=bar_spec_model_to_bar_spec(req.bar_spec),
         demo_relaxed=False,
     )
 

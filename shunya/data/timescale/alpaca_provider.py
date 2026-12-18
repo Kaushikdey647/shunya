@@ -10,19 +10,17 @@ where Alpaca served bars.
 from __future__ import annotations
 
 from datetime import date
-from typing import Dict, List, Mapping, Optional, Sequence, Union
+from typing import Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
+from ...enums import Feed
+from ...time.types import DateLike
 from ..adjustments import AdjustmentEvent, AdjustmentMode, adjust_bars
 from ..timeframes import (
     BarIndexPolicy,
-    BarSpec,
-    BarUnit,
-    bar_spec_is_intraday,
     default_bar_index_policy,
-    default_bar_spec,
     normalize_history_index,
 )
 from ..market_data.constants import stored_bar_feed
@@ -114,23 +112,22 @@ class TimescaleAlpacaProvider:
         self,
         *,
         dsn: Optional[str] = None,
-        feed: Optional[str] = None,
+        feed: Optional[Feed | str] = None,
         adjustment: AdjustmentMode = "all",
     ) -> None:
-        feed = feed or stored_bar_feed()
-        if feed not in ("sip", "iex"):
-            raise ValueError(f"feed must be 'sip' or 'iex', got {feed!r}")
+        try:
+            self._feed = Feed(feed) if feed else stored_bar_feed()
+        except ValueError:
+            raise ValueError(f"feed must be one of {[f.value for f in Feed]}, got {feed!r}") from None
         self._dsn = dsn or get_database_url()
-        self._feed = feed
         self._adjustment: AdjustmentMode = adjustment
 
     def download(
         self,
         ticker_list: List[str],
-        start: Union[str, pd.Timestamp],
-        end: Union[str, pd.Timestamp],
+        start: DateLike,
+        end: DateLike,
         *,
-        bar_spec: Optional[BarSpec] = None,
         bar_index_policy: Optional[BarIndexPolicy] = None,
     ) -> pd.DataFrame:
         """Adjusted daily panel on the Alpaca calendar; NaN rows mark symbol-sessions without a bar."""
@@ -139,9 +136,6 @@ class TimescaleAlpacaProvider:
         except ModuleNotFoundError as exc:
             raise ImportError("Install the timescale extra: pip install 'shunya-py[timescale]'") from exc
 
-        spec = bar_spec if bar_spec is not None else default_bar_spec()
-        if bar_spec_is_intraday(spec) or spec != BarSpec(BarUnit.DAYS, 1):
-            raise ValueError("TimescaleAlpacaProvider serves daily bars only (BarSpec(DAYS, 1)).")
         policy = bar_index_policy if bar_index_policy is not None else default_bar_index_policy()
         if not ticker_list:
             return pd.DataFrame()
@@ -166,4 +160,4 @@ class TimescaleAlpacaProvider:
         if out.empty:
             return out
         out.index.name = "Date"
-        return normalize_history_index(out, spec, policy=policy)
+        return normalize_history_index(out, policy=policy)

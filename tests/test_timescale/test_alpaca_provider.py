@@ -11,7 +11,6 @@ import pytest
 from shunya.data.adjustments import AdjustmentEvent
 from shunya.data.fints import finTs
 from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider, assemble_panel
-from shunya.data.timeframes import BarSpec, BarUnit
 
 CAL = pd.DatetimeIndex(pd.bdate_range("2024-01-02", "2024-01-09"))  # 6 sessions
 
@@ -78,10 +77,7 @@ def test_dates_outside_calendar_are_kept() -> None:
     assert pd.Timestamp("2024-01-13") in out.index and len(out) == len(CAL) + 1
 
 
-def test_provider_is_daily_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    prov = TimescaleAlpacaProvider(dsn="postgresql://x/y")
-    with pytest.raises(ValueError, match="daily"):
-        prov.download(["AAA"], "2024-01-01", "2024-02-01", bar_spec=BarSpec(BarUnit.MINUTES, 5))
+def test_provider_rejects_unknown_feed() -> None:
     with pytest.raises(ValueError, match="feed"):
         TimescaleAlpacaProvider(dsn="postgresql://x/y", feed="bogus")
 
@@ -94,7 +90,7 @@ def test_fints_over_gappy_panel_keeps_every_calendar_date_and_nan_semantics() ->
     panel = assemble_panel(bars, {}, {}, CAL, ["AAA", "BBB"])
 
     class _Prov:
-        def download(self, tickers, start, end, *, bar_spec=None, bar_index_policy=None):
+        def download(self, tickers, start, end, *, bar_index_policy=None):
             return panel
 
     fts = finTs("2024-01-02", "2024-01-09", ["AAA", "BBB"], market_data=_Prov(), feature_mode="ohlcv_only")

@@ -7,6 +7,8 @@ from typing import Optional, Sequence
 
 import pandas as pd
 
+from ...enums import Feed
+from ...time.types import DateLike, to_session_date
 from ..companyfacts_derive import (
     INSTANT_FIELDS,
     SEC_FIELD_CONCEPTS,
@@ -16,7 +18,6 @@ from ..companyfacts_derive import (
     derive_ratio_columns,
 )
 from ..fundamentals import validate_fundamental_fields
-from ..timeframes import BarSpec, default_bar_spec
 from .dbutil import get_database_url
 
 # Intermediate columns needed to derive ratios / FCF but not always in FUNDAMENTAL_FIELDS.
@@ -83,16 +84,14 @@ class SecCompanyfactsFundamentalProvider:
     def fetch(
         self,
         ticker_list: Sequence[str],
-        start: str | pd.Timestamp,
-        end: str | pd.Timestamp,
+        start: DateLike,
+        end: DateLike,
         *,
         fields: Optional[Sequence[str]] = None,
         quarterly: bool = True,
-        bar_spec: Optional[BarSpec] = None,
     ) -> pd.DataFrame:
         """Load, derive quarters, and return a visibility-dated fundamental panel."""
         _ = quarterly  # annual attach uses same filed visibility; FY rows feed Q4 derivation
-        _ = bar_spec if bar_spec is not None else default_bar_spec()
         specs = validate_fundamental_fields(fields)
         want = [s.column for s in specs]
         if not ticker_list:
@@ -132,8 +131,8 @@ class SecCompanyfactsFundamentalProvider:
         panel = panel.loc[:, want]
 
         # Optional window trim on visibility date (keep history before start for ffill)
-        start_ts = pd.Timestamp(start).normalize()
-        end_ts = pd.Timestamp(end).normalize()
+        start_ts = to_session_date(start)
+        end_ts = to_session_date(end)
         if len(panel.index):
             dates = pd.DatetimeIndex(panel.index.get_level_values("Date"))
             # Keep rows at or before end; keep pre-start for ffill continuity
@@ -163,7 +162,7 @@ WHERE s.ticker = ANY(%s) AND sh.val > 0 AND b.close > 0
 """
 
 
-def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: str) -> dict[str, float]:
+def latest_market_caps(cur: object, tickers: Sequence[str], *, feed: Feed) -> dict[str, float]:
     """``ticker -> latest SEC shares outstanding × latest raw close``; tickers without either are omitted.
 
     Raw (unadjusted) close matches the reported share count, except across a split between the

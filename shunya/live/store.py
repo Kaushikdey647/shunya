@@ -9,6 +9,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
+from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
+
 LIVE_MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 
@@ -31,16 +33,21 @@ def apply_live_migrations(dsn: str | None = None) -> None:
 class Control:
     """Kill-switch state (singleton row)."""
 
-    state: str
-    level: Optional[str] = None
+    state: ControlState
+    level: Optional[KillLevel] = None
     reason: Optional[str] = None
     actor: Optional[str] = None
     updated_at: Optional[datetime] = None
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "state", ControlState(self.state))
+        if self.level is not None:
+            object.__setattr__(self, "level", KillLevel(self.level))
+
     @property
     def halted(self) -> bool:
         """True unless the switch is explicitly armed."""
-        return self.state != "armed"
+        return self.state is not ControlState.ARMED
 
 
 @dataclass(frozen=True)
@@ -63,9 +70,12 @@ class Sleeve:
     book_id: str
     version: StrategyVersion
     weight: float
-    status: str
+    status: SleeveStatus
     ramp_days: int
     runs_completed: int
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "status", SleeveStatus(self.status))
 
 
 @dataclass(frozen=True)
@@ -74,11 +84,14 @@ class Book:
 
     id: str
     name: str
-    status: str
+    status: BookStatus
     capital_fraction: float
     risk_config: Dict[str, Any] = field(default_factory=dict)
     hwm_equity: Optional[float] = None
     last_equity: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "status", BookStatus(self.status))
 
 
 @dataclass(frozen=True)
@@ -89,11 +102,14 @@ class Run:
     book_id: str
     session_date: date
     signal_date: date
-    status: str
+    status: RunStatus
     error: Optional[str] = None
     equity: Optional[float] = None
     detail: Dict[str, Any] = field(default_factory=dict)
     created_at: Optional[datetime] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "status", RunStatus(self.status))
 
 
 @dataclass(frozen=True)
@@ -103,13 +119,16 @@ class OrderRow:
     run_id: str
     client_order_id: str
     symbol: str
-    side: str
+    side: OrderSide
     qty: int
-    status: str
+    status: str  # Alpaca order status, stored verbatim
     alpaca_id: Optional[str] = None
     filled_qty: float = 0.0
     filled_avg_price: Optional[float] = None
     error: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "side", OrderSide(self.side))
 
 
 def _version(r: Mapping[str, Any]) -> StrategyVersion:
@@ -200,10 +219,10 @@ class PostgresLiveStore:
             cur.execute("SELECT state, level, reason, actor, updated_at FROM live_control WHERE id = 1")
             r = cur.fetchone()
         if r is None:
-            return Control(state="halted", reason="live_control row missing")
+            return Control(state=ControlState.HALTED, reason="live_control row missing")
         return Control(**r)
 
-    def set_control(self, *, state: str, level: Optional[str], reason: Optional[str], actor: str) -> None:
+    def set_control(self, *, state: ControlState, level: Optional[KillLevel], reason: Optional[str], actor: str) -> None:
         """Upsert the kill-switch row."""
         with self._cur() as cur:
             cur.execute(
@@ -277,7 +296,7 @@ class PostgresLiveStore:
             return [dict(r, id=str(r["id"])) for r in cur.fetchall()]
 
     def create_book(
-        self, *, name: str, capital_fraction: float, risk_config: Mapping[str, Any], status: str = "active"
+        self, *, name: str, capital_fraction: float, risk_config: Mapping[str, Any], status: BookStatus = BookStatus.ACTIVE
     ) -> str:
         """Insert a book; return its id."""
         with self._cur() as cur:
@@ -425,7 +444,7 @@ class PostgresLiveStore:
         self,
         run_id: str,
         *,
-        status: str,
+        status: RunStatus,
         error: Optional[str] = None,
         equity: Optional[float] = None,
         detail: Optional[Mapping[str, Any]] = None,
@@ -448,7 +467,7 @@ class PostgresLiveStore:
             r = cur.fetchone()
         return _run(r) if r else None
 
-    def list_runs(self, *, book_id: Optional[str] = None, status: Optional[str] = None, limit: int = 30) -> List[Run]:
+    def list_runs(self, *, book_id: Optional[str] = None, status: Optional[RunStatus] = None, limit: int = 30) -> List[Run]:
         """Newest first, optional filters."""
         where, vals = [], []
         if book_id:

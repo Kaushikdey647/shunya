@@ -9,13 +9,12 @@ from api.backtest_windows import (
     BACKTEST_SIM_START,
     BACKTEST_TEST_START,
     normalize_backtest_create,
-    standard_backtest_bar_spec,
 )
 from api.result_tune_filter import apply_tune_only_to_finbt_results
 from api.schemas.models import BacktestCreate, FinTsRequest
 
 
-def test_normalize_backtest_create_overwrites_window_and_bar_spec() -> None:
+def test_normalize_backtest_create_overwrites_window() -> None:
     b = BacktestCreate(
         alpha_id="00000000-0000-0000-0000-000000000000",
         index_code="SP500",
@@ -23,20 +22,27 @@ def test_normalize_backtest_create_overwrites_window_and_bar_spec() -> None:
             start_date="2010-01-01",
             end_date="2011-01-01",
             ticker_list=[],
-            bar_spec=None,
         ),
     )
     n = normalize_backtest_create(b)
     assert n.fin_ts.start_date == BACKTEST_SIM_START
     assert n.fin_ts.end_date == BACKTEST_SIM_END_EXCLUSIVE
-    assert n.fin_ts.bar_spec is not None
-    assert n.fin_ts.bar_spec.unit == "DAYS"
-    assert n.fin_ts.bar_spec.step == 1
 
 
-def test_standard_backtest_bar_spec_is_daily() -> None:
-    s = standard_backtest_bar_spec()
-    assert s.unit == "DAYS" and s.step == 1
+def test_stored_payload_with_legacy_bar_spec_still_validates() -> None:
+    """Jobs persisted before bar_spec was removed re-validate in the runner."""
+    stored = {
+        "alpha_id": "00000000-0000-0000-0000-000000000000",
+        "index_code": "SP500",
+        "fin_ts": {
+            "start_date": "2020-01-01",
+            "end_date": "2026-01-01",
+            "ticker_list": [],
+            "bar_spec": {"unit": "DAYS", "step": 1},
+        },
+    }
+    b = BacktestCreate.model_validate(stored)
+    assert "bar_spec" not in b.fin_ts.model_dump()
 
 
 def test_apply_tune_only_trims_rows_before_test_start() -> None:

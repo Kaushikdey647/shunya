@@ -1,35 +1,10 @@
-"""Map instrument API ``period`` / ``interval`` to :class:`~.timeframes.BarSpec` and UTC bounds."""
+"""Map instrument API ``period`` to UTC download bounds."""
 
 from __future__ import annotations
 
 from datetime import timezone
 
 import pandas as pd
-
-from ..timeframes import BarSpec, BarUnit
-
-
-def interval_key_to_bar_spec(interval: str) -> BarSpec:
-    """Inverse of :func:`~.timeframes.bar_spec_to_storage_interval` for supported API strings."""
-    m: dict[str, BarSpec] = {
-        "1m": BarSpec(BarUnit.MINUTES, 1),
-        "2m": BarSpec(BarUnit.MINUTES, 2),
-        "5m": BarSpec(BarUnit.MINUTES, 5),
-        "15m": BarSpec(BarUnit.MINUTES, 15),
-        "30m": BarSpec(BarUnit.MINUTES, 30),
-        "60m": BarSpec(BarUnit.MINUTES, 60),
-        "90m": BarSpec(BarUnit.MINUTES, 90),
-        "1h": BarSpec(BarUnit.HOURS, 1),
-        "1d": BarSpec(BarUnit.DAYS, 1),
-        "5d": BarSpec(BarUnit.DAYS, 5),
-        "1wk": BarSpec(BarUnit.WEEKS, 1),
-        "1mo": BarSpec(BarUnit.MONTHS, 1),
-        "3mo": BarSpec(BarUnit.MONTHS, 3),
-    }
-    if interval not in m:
-        raise ValueError(f"unsupported interval key for BarSpec: {interval!r}")
-    return m[interval]
-
 
 def period_to_utc_bounds(
     period: str,

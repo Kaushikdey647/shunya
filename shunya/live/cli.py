@@ -10,6 +10,8 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from shunya.enums import TickStatus
+
 
 def _broker_and_store() -> tuple[Any, Any]:
     from shunya.integration.alpaca_settings import build_trading_client, load_alpaca_settings_from_env
@@ -63,7 +65,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             now = now.replace(tzinfo=timezone.utc)
         out = tick(store, broker, now=now)
         _dump(out)
-        return 0 if out.get("status") in ("ok", "halted") else 1
+        return 0 if out.get("status") in (TickStatus.OK, TickStatus.HALTED) else 1
     if args.cmd == "plan":
         from shunya.live.runner import RunnerConfig, plan_book, plan_sessions
 

@@ -14,15 +14,10 @@ from shunya.data.market_data.errors import (
 )
 from shunya.data.market_data.resolve import resolve_market_route
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider
-from shunya.data.timeframes import BarSpec, BarUnit
 
 
 def _ctx_daily() -> MarketDataRouteContext:
-    return MarketDataRouteContext(symbols=("SPY",), bar_spec=BarSpec(BarUnit.DAYS, 1), demo_relaxed=False)
-
-
-def _ctx_1m() -> MarketDataRouteContext:
-    return MarketDataRouteContext(symbols=("SPY",), bar_spec=BarSpec(BarUnit.MINUTES, 1), demo_relaxed=False)
+    return MarketDataRouteContext(symbols=("SPY",), demo_relaxed=False)
 
 
 def test_resolve_auto_daily_prefers_alpaca_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,19 +35,8 @@ def test_resolve_auto_daily_prefers_alpaca_upstream(monkeypatch: pytest.MonkeyPa
 def test_resolve_unknown_upstream_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SHUNYA_MARKET_DATA_DEMO_RELAXED", raising=False)
     with pytest.raises(MarketRouteError) as ei:
-        resolve_market_route(_ctx_1m(), "legacy_vendor")
+        resolve_market_route(_ctx_daily(), "legacy_vendor")
     assert ei.value.code == MARKET_ROUTE_UNKNOWN_UPSTREAM
-
-
-def test_resolve_auto_intraday_requires_alpaca_without_demo(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SHUNYA_MARKET_DATA_DEMO_RELAXED", raising=False)
-    monkeypatch.delenv("APCA_API_KEY_ID", raising=False)
-    monkeypatch.delenv("APCA_API_SECRET_KEY", raising=False)
-    monkeypatch.delenv("SHUNYA_ALPACA_API_KEY_ID", raising=False)
-    monkeypatch.delenv("SHUNYA_ALPACA_API_SECRET_KEY", raising=False)
-    with pytest.raises(MarketRouteError) as ei:
-        resolve_market_route(_ctx_1m(), "auto")
-    assert ei.value.code == MARKET_ROUTE_NO_CREDENTIALS
 
 
 def test_resolve_explicit_alpaca_requires_keys(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -61,7 +45,7 @@ def test_resolve_explicit_alpaca_requires_keys(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.delenv("SHUNYA_ALPACA_API_KEY_ID", raising=False)
     monkeypatch.delenv("SHUNYA_ALPACA_API_SECRET_KEY", raising=False)
     with pytest.raises(MarketRouteError) as ei:
-        resolve_market_route(_ctx_1m(), "alpaca_sip")
+        resolve_market_route(_ctx_daily(), "alpaca_sip")
     assert ei.value.code == MARKET_ROUTE_NO_CREDENTIALS
 
 
