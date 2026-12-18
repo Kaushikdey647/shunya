@@ -132,7 +132,7 @@ def _tsrank(x: jnp.ndarray, window: int) -> jnp.ndarray:
 
 
 @partial(jax.jit, static_argnums=(2, 3, 4))
-def _tsregression(
+def _tsregression(  # noqa: PLR0913 — jax kernel mirrors public tsregression
     y: jnp.ndarray, x: jnp.ndarray, window: int, lag: int, retval: str, eps: float
 ) -> jnp.ndarray:
     xl = _shift(x, lag)
@@ -235,7 +235,7 @@ def tsrank(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
     return _restore(_tsrank(arr, int(window)), squeeze)
 
 
-def tsregression(
+def tsregression(  # noqa: PLR0913 — window/lag/retval/eps match WorldQuant-style API
     y: jnp.ndarray | np.ndarray,
     x: jnp.ndarray | np.ndarray,
     window: int,

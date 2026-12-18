@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Any
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -117,7 +118,7 @@ def _single_factor_ols(
 def compute_ff_single_factor(
     equity: pd.DataFrame,
     *,
-    fetch_factors: Optional[FactorFrameFn] = None,
+    fetch_factors: FactorFrameFn | None = None,
 ) -> dict[str, Any]:
     """
     Univariate CAPM-style regressions: (R - RF) ~ alpha + beta * F for F in Mkt-RF, SMB, HML.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Sequence, Tuple, Union
+from collections.abc import Mapping, Sequence
 
 import jax.numpy as jnp
 import numpy as np
@@ -12,9 +12,9 @@ from ..enums import BreachMode
 
 def target_usd_universe(
     tickers_in_panel: Sequence[str],
-    pass_notionals: Union[jnp.ndarray, np.ndarray, Sequence[float]],
+    pass_notionals: jnp.ndarray | np.ndarray | Sequence[float],
     universe: Sequence[str],
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Map per-name notionals (aligned with ``tickers_in_panel``, e.g. one row of
     :meth:`FinStrat.weights` times capital) to a full universe dict; missing names get ``0.0``.
@@ -22,7 +22,7 @@ def target_usd_universe(
     vec = np.asarray(jnp.asarray(pass_notionals), dtype=float).reshape(-1)
     if len(tickers_in_panel) != vec.shape[0]:
         raise ValueError("pass_notionals length must match tickers_in_panel")
-    out: Dict[str, float] = {t: 0.0 for t in universe}
+    out: dict[str, float] = {t: 0.0 for t in universe}
     for i, t in enumerate(tickers_in_panel):
         if t in out:
             out[t] = float(vec[i])
@@ -32,7 +32,7 @@ def target_usd_universe(
 def scale_signed_targets_to_gross_cap(
     targets: Mapping[str, float],
     gross_cap: float,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Scale all signed targets by a constant so ``sum(abs(v)) <= gross_cap``.
 
@@ -51,7 +51,7 @@ def broker_deltas(
     targets: Mapping[str, float],
     current_usd: Mapping[str, float],
     universe: Sequence[str],
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Per-symbol dollar delta: ``target_usd - current_market_value_usd`` (signed).
     """
@@ -82,7 +82,7 @@ def apply_group_gross_cap(
     *,
     max_group_gross_fraction: float,
     on_breach: BreachMode = BreachMode.RESCALE,
-) -> Tuple[Dict[str, float], List[str]]:
+) -> tuple[dict[str, float], list[str]]:
     """
     Enforce per-group gross cap as a fraction of total portfolio gross.
 
@@ -98,8 +98,8 @@ def apply_group_gross_cap(
         return adjusted, []
 
     cap_abs = total_gross * max_group_gross_fraction
-    group_gross: Dict[str, float] = {}
-    group_names: Dict[str, List[str]] = {}
+    group_gross: dict[str, float] = {}
+    group_names: dict[str, list[str]] = {}
     for sym, val in adjusted.items():
         g = str(groups.get(sym, "UnknownSector"))
         group_gross[g] = group_gross.get(g, 0.0) + abs(val)
@@ -131,7 +131,7 @@ def apply_group_net_cap(
     *,
     max_group_net_fraction: float,
     on_breach: BreachMode = BreachMode.RESCALE,
-) -> Tuple[Dict[str, float], List[str]]:
+) -> tuple[dict[str, float], list[str]]:
     """
     Enforce per-group absolute net cap as fraction of total gross.
     """
@@ -145,9 +145,9 @@ def apply_group_net_cap(
         return adjusted, []
     cap_abs = total_gross * max_group_net_fraction
 
-    net_by_group: Dict[str, float] = {}
-    group_names: Dict[str, List[str]] = {}
-    gross_by_group: Dict[str, float] = {}
+    net_by_group: dict[str, float] = {}
+    group_names: dict[str, list[str]] = {}
+    gross_by_group: dict[str, float] = {}
     for sym, val in adjusted.items():
         g = str(groups.get(sym, "UnknownSector"))
         net_by_group[g] = net_by_group.get(g, 0.0) + val
@@ -185,7 +185,7 @@ def enforce_turnover_budget(
     *,
     max_turnover_fraction: float,
     on_breach: BreachMode = BreachMode.RESCALE,
-) -> Tuple[Dict[str, float], float, float]:
+) -> tuple[dict[str, float], float, float]:
     """
     Enforce turnover budget where turnover = sum(abs(target-current)).
     """
@@ -215,7 +215,7 @@ def cap_deltas_by_adv(
     *,
     max_adv_fraction: float,
     on_breach: BreachMode = BreachMode.RESCALE,
-) -> Tuple[Dict[str, float], List[str]]:
+) -> tuple[dict[str, float], list[str]]:
     """
     Cap order deltas by ADV participation fraction.
     """
@@ -223,7 +223,7 @@ def cap_deltas_by_adv(
         raise ValueError("max_adv_fraction must be in (0, 1]")
     on_breach = BreachMode(on_breach)
     out = {k: float(v) for k, v in deltas.items()}
-    breached: List[str] = []
+    breached: list[str] = []
     for sym, d in out.items():
         adv = float(adv_usd.get(sym, 0.0))
         cap_abs = adv * max_adv_fraction

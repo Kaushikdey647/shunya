@@ -115,7 +115,7 @@ Replaces raw `psycopg` (~20 modules) with SQLAlchemy models + Alembic. Do this b
 
 ## Code quality & refactor backlog
 
-Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026-12-18) for design patterns, naming, and readability. Order = suggested priority (cheap + high payoff first). Phases A–B done; Phase 4 (exceptions) is next per `.cursor/plans/code-quality-backlog.md`.
+Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026-12-18) for design patterns, naming, and readability. Order = suggested priority (cheap + high payoff first). GitHub milestone [Code Quality and Refactor Backlog](https://github.com/Kaushikdey647/shunya/milestone/8): A [#35](https://github.com/Kaushikdey647/shunya/issues/35) / B [#36](https://github.com/Kaushikdey647/shunya/issues/36) closed; open C–G as [#37](https://github.com/Kaushikdey647/shunya/issues/37)–[#41](https://github.com/Kaushikdey647/shunya/issues/41).
 
 ### A. Typed value objects & enums
 - [x] **`DateLike` → one parser.** 34 signatures take `str | pd.Timestamp` (`fints.py`, `providers.py`, `validation.py`, `timeframes.py`, `fundamentals.py`, `sec_facts_provider.py`, `decision.py`). Add `shunya/time/types.py`: `DateLike` alias + `to_session_date(x) -> pd.Timestamp` (normalized, tz-naive) and a frozen `DateRange(start, end)` that validates `start <= end` once. Public APIs accept `DateLike`, convert at the boundary, and internals take `DateRange`. Removes scattered `pd.Timestamp(x).normalize()` (`decision.py`, `companyfacts_derive.py`).
@@ -184,9 +184,9 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Re-export enums from the owning module** — `data/__init__.py` re-exports `FeatureMode` from `fints` though the enum lives in `enums.py`.
 - [ ] **No inline imports on hot paths** (team rule) — `live/signals.py`, fundamentals factory, universe market-cap helpers still import inside functions without a documented circular-dep reason.
 
-### G. Tooling to keep it clean
-- [ ] `ruff` (rules: `UP`, `B`, `SIM`, `BLE` for blind except, `PLR0913` max-args, `C901` complexity) + `mypy --strict` on `shunya/algorithm` and `shunya/time` first (`py.typed` already shipped).
-- [ ] Golden/property tests (see Testing above) before the finTs split so the refactor is behaviour-pinned.
+### G. Tooling to keep it clean ([#41](https://github.com/Kaushikdey647/shunya/issues/41))
+- [x] `ruff` (rules: `UP`, `B`, `SIM`, `BLE` for blind except, `PLR0913` max-args, `C901` complexity) + `mypy --strict` on `shunya/algorithm` and `shunya/time` first (`py.typed` already shipped). Scoped clean on those packages (`tests/test_lint_tooling.py`); `shunya.algorithm.*` still disables a JAX/stub friction set in `[tool.mypy.overrides]` — tighten per module in follow-ups on #41.
+- [x] Golden/property tests — `tests/test_golden_backtest.py` pins FinStrat+FinBT metrics; `tests/test_constraints.py` / `tests/test_finstrat.py` cover weight sum / gross-net / vector↔dict helper parity (landed before the `finTs` facade split).
 - [x] Import-linter contracts: `api ↛ shunya` reverse banned; `live ↛ data.timescale` (after DI); ports/adapters only depend downward.
 
 ### Suggested sequencing

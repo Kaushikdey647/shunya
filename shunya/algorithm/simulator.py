@@ -19,7 +19,7 @@ The constraint kernels mirror the dict helpers in :mod:`shunya.algorithm.targets
 from __future__ import annotations
 
 from functools import partial
-from typing import NamedTuple, Tuple, Union
+from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -102,7 +102,7 @@ class _Params(NamedTuple):
     fracs: jnp.ndarray
 
 
-_Arr = Union[jax.Array, np.ndarray]
+_Arr = jax.Array | np.ndarray
 
 
 class SimOutput(NamedTuple):
@@ -128,7 +128,7 @@ class _Carry(NamedTuple):
 
 @partial(jax.jit, static_argnames=("num_groups", "on"))
 def _scan(
-    bars: _Bar, params: _Params, cash: jnp.ndarray, *, num_groups: int, on: Tuple[bool, bool, bool, bool]
+    bars: _Bar, params: _Params, cash: jnp.ndarray, *, num_groups: int, on: tuple[bool, bool, bool, bool]
 ) -> SimOutput:
     """``on`` enables (group gross, group net, turnover, ADV); it and ``num_groups`` are compile-time keys."""
     n = bars.close.shape[1]
@@ -171,7 +171,7 @@ def _scan(
     return out
 
 
-def simulate(
+def simulate(  # noqa: PLR0913 — OHLCV + weights/active/codes arrays at sim boundary
     *,
     open_: np.ndarray,
     high: np.ndarray,

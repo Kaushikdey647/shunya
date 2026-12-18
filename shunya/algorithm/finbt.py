@@ -2,18 +2,53 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from ..enums import BreachMode, Neutralization, OrderSide
-from .backtest_config import ConstraintsConfig, CostModel
+from .backtest_config import (
+    DEFAULT_CONSTRAINTS,
+    DEFAULT_COST_MODEL,
+    ConstraintsConfig,
+    CostModel,
+)
 from .finbt_results import FinBTResults, TradeEvent
 from .finstrat import FinStrat
 from .simulator import SimOutput, simulate
 
 _BREACH_NAMES = ("Group gross cap", "Group net cap", "Turnover budget", "ADV cap")
+
+
+def _resolve_group_column(
+    neutralization: Neutralization,
+    df: pd.DataFrame,
+    group_column: str | None,
+    constraints: ConstraintsConfig,
+) -> str | None:
+    """Validate neutralization / constraint group columns; return the resolved group column."""
+    resolved = group_column
+    if neutralization is Neutralization.GROUP:
+        resolved = resolved or "Sector"
+        if resolved not in df.columns:
+            raise KeyError(
+                f"group_column {resolved!r} not found in fin_ts.df. "
+                "Expected one of {'Sector', 'Industry'} "
+                "or a custom column added per (Ticker, Date)."
+            )
+    elif neutralization is Neutralization.SECTOR and "Sector" not in df.columns:
+        raise KeyError(
+            "neutralization='sector' requires a 'Sector' column on fin_ts.df "
+            "(e.g. attach classifications or equivalent)."
+        )
+    elif neutralization is Neutralization.INDUSTRY and "Industry" not in df.columns:
+        raise KeyError(
+            "neutralization='industry' requires an 'Industry' column on fin_ts.df "
+            "(e.g. attach classifications or equivalent)."
+        )
+    if constraints.sector_gross_cap_fraction is not None and constraints.sector_group_column not in df.columns:
+        raise KeyError(f"sector_group_column {constraints.sector_group_column!r} not found in fin_ts.df")
+    return resolved
 
 
 class FinBT:
@@ -38,14 +73,14 @@ class FinBT:
     ``constraints`` (:class:`ConstraintsConfig`) sets the post-signal portfolio caps.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — cash + two configs + optional group/validate knobs
         self,
         fin_strat: FinStrat,
         *,
         cash: float = 100_000.0,
-        costs: CostModel = CostModel(),
-        constraints: ConstraintsConfig = ConstraintsConfig(),
-        group_column: Optional[str] = None,
+        costs: CostModel = DEFAULT_COST_MODEL,
+        constraints: ConstraintsConfig = DEFAULT_CONSTRAINTS,
+        group_column: str | None = None,
         validate_finite_targets: bool = True,
     ) -> None:
         fin_ts = fin_strat.fin_ts
@@ -62,37 +97,15 @@ class FinBT:
         self._cash = float(cash)
         self._costs = costs
         self._constraints = constraints
-        self._group_column = group_column
-        n = fin_strat.params.neutralization
-        if n is Neutralization.GROUP:
-            if not self._group_column:
-                self._group_column = "Sector"
-            if self._group_column not in df.columns:
-                raise KeyError(
-                    f"group_column {self._group_column!r} not found in fin_ts.df. "
-                    "Expected one of {'Sector', 'Industry'} "
-                    "or a custom column added per (Ticker, Date)."
-                )
-        elif n is Neutralization.SECTOR:
-            if "Sector" not in df.columns:
-                raise KeyError(
-                    "neutralization='sector' requires a 'Sector' column on fin_ts.df "
-                    "(e.g. attach classifications or equivalent)."
-                )
-        elif n is Neutralization.INDUSTRY:
-            if "Industry" not in df.columns:
-                raise KeyError(
-                    "neutralization='industry' requires an 'Industry' column on fin_ts.df "
-                    "(e.g. attach classifications or equivalent)."
-                )
-        if constraints.sector_gross_cap_fraction is not None and constraints.sector_group_column not in df.columns:
-            raise KeyError(f"sector_group_column {constraints.sector_group_column!r} not found in fin_ts.df")
+        self._group_column = _resolve_group_column(
+            fin_strat.params.neutralization, df, group_column, constraints
+        )
         self._validate_finite_targets = bool(validate_finite_targets)
-        self._results: Optional[FinBTResults] = None
+        self._results: FinBTResults | None = None
 
     _OHLCV = ("Open", "High", "Low", "Close", "Volume")
 
-    def _sim_grid(self) -> Tuple[pd.DatetimeIndex, np.ndarray, List[int], List[str]]:
+    def _sim_grid(self) -> tuple[pd.DatetimeIndex, np.ndarray, list[int], list[str]]:
         """
         Simulation calendar and tickers as rows / columns of the panel tensor bundle.
 
@@ -198,8 +211,8 @@ class FinBT:
         return self._results
 
     def _labels(
-        self, column: str, rows: np.ndarray, cols: List[int]
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Tuple[str, ...]]:
+        self, column: str, rows: np.ndarray, cols: list[int]
+    ) -> tuple[np.ndarray | None, np.ndarray | None, tuple[str, ...]]:
         if not column or column not in self._ts.df.columns:
             return None, None, ("",)
         codes, known, labels = self._strat.group_codes(column)
@@ -212,29 +225,29 @@ class FinBT:
             if mode is BreachMode.RAISE and len(hit):
                 raise ValueError(f"{_BREACH_NAMES[k]} breached at {dates[hit[0]]}")
 
-    def _build_results(
+    def _build_results(  # noqa: PLR0913 — simulator outputs unpacked into result histories
         self,
         dates: pd.DatetimeIndex,
-        tickers: List[str],
+        tickers: list[str],
         out: SimOutput,
         reb: np.ndarray,
         targets: np.ndarray,
         active: np.ndarray,
-        codes: Optional[np.ndarray],
-        known: Optional[np.ndarray],
-        labels: Tuple[str, ...],
+        codes: np.ndarray | None,
+        known: np.ndarray | None,
+        labels: tuple[str, ...],
     ) -> FinBTResults:
         equity = out.equity.astype(float)
         stamps = [pd.Timestamp(d) for d in dates]
-        target_history: List[Tuple[pd.Timestamp, Dict[str, float]]] = []
-        turnover_history: List[Tuple[pd.Timestamp, float]] = []
-        exposure_history: List[Tuple[pd.Timestamp, float, float, float]] = []
-        group_history: List[Tuple[pd.Timestamp, Dict[str, Dict[str, float]]]] = []
-        prev: Optional[np.ndarray] = None
+        target_history: list[tuple[pd.Timestamp, dict[str, float]]] = []
+        turnover_history: list[tuple[pd.Timestamp, float]] = []
+        exposure_history: list[tuple[pd.Timestamp, float, float, float]] = []
+        group_history: list[tuple[pd.Timestamp, dict[str, dict[str, float]]]] = []
+        prev: np.ndarray | None = None
         for t in np.flatnonzero(reb):
             row = targets[t]
             cap = equity[t]
-            target_history.append((stamps[t], dict(zip(tickers, row.tolist()))))
+            target_history.append((stamps[t], dict(zip(tickers, row.tolist(), strict=True))))
             exposure_history.append(
                 (
                     stamps[t],
@@ -249,8 +262,8 @@ class FinBT:
             if codes is not None and known is not None:
                 act = active[t]
                 if act.any() and known[t][act].all():
-                    gross: Dict[str, float] = {}
-                    net: Dict[str, float] = {}
+                    gross: dict[str, float] = {}
+                    net: dict[str, float] = {}
                     for j in np.flatnonzero(act):
                         g = labels[codes[t, j]]
                         gross[g] = gross.get(g, 0.0) + abs(float(row[j]))
@@ -267,10 +280,10 @@ class FinBT:
                 price=float(price[t, j]),
                 value=float(abs(size[t, j]) * price[t, j]),
             )
-            for t, j in zip(*np.nonzero(size))
+            for t, j in zip(*np.nonzero(size), strict=True)
         ]
         return FinBTResults(
-            equity_curve=list(zip(stamps, equity.tolist())),
+            equity_curve=list(zip(stamps, equity.tolist(), strict=True)),
             target_history=target_history,
             turnover_history=turnover_history,
             group_exposure_history=group_history,

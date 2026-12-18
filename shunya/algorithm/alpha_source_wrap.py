@@ -24,10 +24,7 @@ def alpha(ctx) -> jnp.ndarray:
 def wrap_alpha_body(body: str) -> str:
     """Return a full module string from editor-visible function body text."""
     raw = body.replace("\r\n", "\n").strip("\n")
-    if not raw.strip():
-        inner = "    pass\n"
-    else:
-        inner = textwrap.indent(raw, "    ") + "\n"
+    inner = "    pass\n" if not raw.strip() else textwrap.indent(raw, "    ") + "\n"
     return _CANONICAL_PREFIX + inner
 
 

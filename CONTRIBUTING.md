@@ -189,6 +189,10 @@ Run (same as [`README.md`](README.md); add `-q` for quieter output):
 uv sync --extra dev
 # optional: `--extra notebook` for `ipykernel`, or `uv sync --all-extras`
 uv run pytest -q --ignore=tests/test_timescale_integration.py
+# Tooling (#41): ruff + mypy --strict on shunya/algorithm and shunya/time
+uv run ruff check shunya/algorithm shunya/time
+uv run mypy shunya/algorithm shunya/time
+uv run --extra dev lint-imports
 ```
 
 Tests that need Postgres are marked `timescale`; they run against `DATABASE_URL` or a testcontainer (`SHUNYA_RUN_TIMESCALE_CONTAINER=1`). There is no live Alpaca access in tests: use fakes that mirror alpaca-py response shapes.

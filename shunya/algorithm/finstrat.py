@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -18,7 +18,7 @@ from ..data.fints import ContextOhlcvTensorBundle, finTs
 from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 
-STANDARD_GROUP_COLUMNS: Tuple[str, ...] = ("Sector", "Industry")
+STANDARD_GROUP_COLUMNS: tuple[str, ...] = ("Sector", "Industry")
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,7 @@ class SignalPanel:
     """
 
     dates: pd.DatetimeIndex
-    tickers: Tuple[str, ...]
+    tickers: tuple[str, ...]
     weights: np.ndarray
     tradable: np.ndarray
     rebalance: np.ndarray
@@ -43,7 +43,7 @@ class SignalPanel:
     jax.jit,
     static_argnames=("decay_mode", "decay_window", "truncation", "neutralization", "num_groups"),
 )
-def _post_alpha_pipeline(
+def _post_alpha_pipeline(  # noqa: PLR0913 — jitted panel pipeline; decay/max_weight traced
     raw: jnp.ndarray,
     active: jnp.ndarray,
     gaps: jnp.ndarray,
@@ -142,7 +142,7 @@ class FinStratParams:
     temporal_mode: TemporalMode = TemporalMode.BAR_STEP
     neutralization: Neutralization = Neutralization.MARKET
     truncation: float = 0.0
-    max_single_weight: Optional[float] = None
+    max_single_weight: float | None = None
 
     def __post_init__(self) -> None:
         set_ = partial(object.__setattr__, self)
@@ -181,7 +181,7 @@ class FinStrat:
     def __init__(
         self,
         fin_ts: finTs,
-        algorithm: Callable[[AlphaContext], Union[AlphaSeries, jnp.ndarray]],
+        algorithm: Callable[[AlphaContext], AlphaSeries | jnp.ndarray],
         params: FinStratParams = FinStratParams(),
     ) -> None:
         """
@@ -209,7 +209,7 @@ class FinStrat:
             raise ValueError("finTs panel must be a non-empty (Ticker, Date) MultiIndex frame")
         return bundle
 
-    def _columns(self, tickers: Optional[Sequence[str]]) -> List[int]:
+    def _columns(self, tickers: Sequence[str] | None) -> list[int]:
         """Bundle columns for ``tickers`` in panel order (all columns when ``None``)."""
         order = self._bundle().ticker_order
         if tickers is None:
@@ -217,7 +217,7 @@ class FinStrat:
         wanted = set(tickers)
         return [j for j, t in enumerate(order) if t in wanted]
 
-    def panel_context(self, tickers: Optional[Sequence[str]] = None) -> AlphaContext:
+    def panel_context(self, tickers: Sequence[str] | None = None) -> AlphaContext:
         """:class:`AlphaContext` over the whole panel calendar (one row per bar), optionally for a ticker subset."""
         bundle = self._bundle()
         cols = self._columns(tickers)
@@ -234,7 +234,7 @@ class FinStrat:
             features={k: v[:, cols] for k, v in bundle.extras.items()},
         )
 
-    def group_codes(self, column: str) -> Tuple[np.ndarray, np.ndarray, Tuple[str, ...]]:
+    def group_codes(self, column: str) -> tuple[np.ndarray, np.ndarray, tuple[str, ...]]:
         """
         Labels of ``column`` per execution bar, as read on each bar's signal bar (``signal_delay``
         rows earlier), shaped like :meth:`weights`: ``(codes, known, labels)`` where ``codes``
@@ -254,7 +254,7 @@ class FinStrat:
         src, has_src = self._signal_rows(len(bundle.calendar))
         return codes[src], known[src] & has_src[:, None], tuple(str(u) for u in uniq)
 
-    def _signal_rows(self, t_len: int) -> Tuple[np.ndarray, np.ndarray]:
+    def _signal_rows(self, t_len: int) -> tuple[np.ndarray, np.ndarray]:
         """Signal-bar row for each execution row (``t - signal_delay``) and whether it exists."""
         d = self.params.signal_delay
         if d > 0 and self._ts.trading_axis_mode != TradingAxisMode.OBSERVED:
@@ -266,8 +266,8 @@ class FinStrat:
     def weights(
         self,
         *,
-        group_column: Optional[str] = None,
-        tickers: Optional[Sequence[str]] = None,
+        group_column: str | None = None,
+        tickers: Sequence[str] | None = None,
     ) -> SignalPanel:
         """
         Run the alpha **once** over the whole panel and the post-alpha pipeline over
@@ -364,7 +364,7 @@ class FinStrat:
         gaps = np.ones(len(cal), dtype=np.int32)
         if self.params.temporal_mode is not TemporalMode.ELAPSED_TRADING_TIME:
             return gaps
-        last: Optional[pd.Timestamp] = None
+        last: pd.Timestamp | None = None
         for t in np.flatnonzero(rebalance):
             ts = to_session_date(cal[t])
             if last is not None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 
 def required_delta_shares(
@@ -11,7 +11,7 @@ def required_delta_shares(
     working_buy_shares: Mapping[str, float],
     working_sell_shares: Mapping[str, float],
     universe: Sequence[str],
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Institutional delta per symbol:
 
@@ -19,7 +19,7 @@ def required_delta_shares(
 
     Positive ``D_k`` implies net buy need; negative implies net sell need.
     """
-    out: Dict[str, float] = {}
+    out: dict[str, float] = {}
     for k in universe:
         sym = str(k)
         t_k = float(target_shares.get(sym, 0.0))
@@ -34,13 +34,13 @@ def usd_targets_to_share_targets(
     targets_usd: Mapping[str, float],
     prices: Mapping[str, float],
     universe: Sequence[str],
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Convert vetted USD notionals to *floating* share targets using last prices.
 
     Callers that require whole-share targets floor/round before submission.
     """
-    out: Dict[str, float] = {}
+    out: dict[str, float] = {}
     for sym in universe:
         s = str(sym)
         px = float(prices.get(s, 0.0))

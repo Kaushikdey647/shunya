@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 from .targets import broker_deltas, scale_signed_targets_to_gross_cap
 
@@ -12,10 +12,10 @@ from .targets import broker_deltas, scale_signed_targets_to_gross_cap
 class RiskVetConfig:
     """Limits for :meth:`PortfolioRiskEngine.vet` (``None`` skips that check)."""
 
-    max_gross_fraction_of_equity: Optional[float] = None
+    max_gross_fraction_of_equity: float | None = None
     """Gross book ``sum|target|`` capped at this times ``equity_usd``."""
 
-    max_single_name_fraction: Optional[float] = None
+    max_single_name_fraction: float | None = None
     """Cap ``max_i |target_i|`` at this times ``equity_usd`` via a global scalar on targets."""
 
     buying_power_buffer: float = 0.98
@@ -30,12 +30,12 @@ class RiskVetConfig:
 class RiskVetResult:
     """Output of :meth:`PortfolioRiskEngine.vet`."""
 
-    targets_vetted: Dict[str, float]
-    targets_raw: Dict[str, float]
-    flags: List[str] = field(default_factory=list)
-    messages: List[str] = field(default_factory=list)
-    gross_before: Optional[float] = None
-    gross_after: Optional[float] = None
+    targets_vetted: dict[str, float]
+    targets_raw: dict[str, float]
+    flags: list[str] = field(default_factory=list)
+    messages: list[str] = field(default_factory=list)
+    gross_before: float | None = None
+    gross_after: float | None = None
 
 
 def _gross(m: Mapping[str, float]) -> float:
@@ -61,13 +61,13 @@ class PortfolioRiskEngine:
         *,
         current_usd: Mapping[str, float],
         equity_usd: float,
-        universe: Optional[Sequence[str]] = None,
-        buying_power_usd: Optional[float] = None,
+        universe: Sequence[str] | None = None,
+        buying_power_usd: float | None = None,
     ) -> RiskVetResult:
         """Vet ``proposed_targets`` (USD notionals) into ``targets_vetted``."""
         cfg = self._config
-        flags: List[str] = []
-        messages: List[str] = []
+        flags: list[str] = []
+        messages: list[str] = []
 
         raw = {str(k): float(v) for k, v in proposed_targets.items()}
         uni = [str(s) for s in universe] if universe is not None else sorted({*raw, *map(str, current_usd)})

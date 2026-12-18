@@ -5,13 +5,13 @@ Each sleeve sizes its own USD targets; the book trades their sum and splits fill
 
 from __future__ import annotations
 
-from typing import Dict, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 
 def allocate_proportional_by_request(
     filled_usd: float,
     requests_by_strategy: Mapping[str, float],
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Split a signed fill across sub-strategies in proportion to their signed requests.
 
@@ -26,9 +26,9 @@ def allocate_proportional_by_request(
     return {k: float(filled_usd * float(v) / s) for k, v in requests_by_strategy.items()}
 
 
-def sum_target_maps(maps: Sequence[Mapping[str, float]]) -> Dict[str, float]:
+def sum_target_maps(maps: Sequence[Mapping[str, float]]) -> dict[str, float]:
     """Elementwise sum of USD target maps (e.g. strategies each sized to a slice of capital)."""
-    out: Dict[str, float] = {}
+    out: dict[str, float] = {}
     for m in maps:
         for sym, v in m.items():
             k = str(sym)

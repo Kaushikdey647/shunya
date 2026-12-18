@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 import jax.numpy as jnp
 
@@ -260,7 +261,7 @@ class AlphaContext:
     attributes on ``ctx.fun`` (e.g. ``ctx.fun.Revenue``) for editor-friendly access.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — OHLCV + optional feature tensors
         self,
         *,
         open: jnp.ndarray,

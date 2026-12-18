@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 from ..enums import BreachMode
 
@@ -26,7 +25,10 @@ class CostModel:
             raise ValueError("slippage_frac must be non-negative")
 
 
-def _check_frac(name: str, value: Optional[float], hi: float) -> None:
+DEFAULT_COST_MODEL = CostModel()
+
+
+def _check_frac(name: str, value: float | None, hi: float) -> None:
     if value is not None and not (0.0 < float(value) <= hi):
         raise ValueError(f"{name} must be in (0, {hi:g}]")
 
@@ -40,12 +42,12 @@ class ConstraintsConfig:
     cap; ``constraints_mode`` governs the group net cap, turnover budget and ADV cap.
     """
 
-    sector_gross_cap_fraction: Optional[float] = None
+    sector_gross_cap_fraction: float | None = None
     sector_cap_mode: BreachMode = BreachMode.RESCALE
     sector_group_column: str = "Sector"
-    group_net_cap_fraction: Optional[float] = None
-    turnover_budget_fraction: Optional[float] = None
-    adv_participation_fraction: Optional[float] = None
+    group_net_cap_fraction: float | None = None
+    turnover_budget_fraction: float | None = None
+    adv_participation_fraction: float | None = None
     constraints_mode: BreachMode = BreachMode.RESCALE
 
     def __post_init__(self) -> None:
@@ -66,3 +68,6 @@ class ConstraintsConfig:
         """Modes in simulator breach-column order: group gross, group net, turnover, ADV."""
         m = self.constraints_mode
         return (self.sector_cap_mode, m, m, m)
+
+
+DEFAULT_CONSTRAINTS = ConstraintsConfig()

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **Lint/type tooling (code-quality G):** `ruff` (`UP`, `B`, `SIM`, `BLE`, `PLR0913`, `C901`) and `mypy --strict` on `shunya/algorithm` + `shunya/time` via `[tool.ruff]` / `[tool.mypy]` in `pyproject.toml` (`ruff`, `mypy`, `pandas-stubs`, `scipy-stubs` in the `dev` extra). Enforced by `tests/test_lint_tooling.py`. `DEFAULT_COST_MODEL` / `DEFAULT_CONSTRAINTS` avoid mutable default calls in `FinBT`.
 - **Architecture diagrams:** curated YAML models under `docs/diagrams/model/`, generator `scripts/diagrams/generate.py` (Graphviz `dot` or pure-Python layout), committed SVGs, multi-page `docs/diagram.drawio`, and the [Architecture diagrams](docs/concepts/architecture-diagrams.md) MkDocs page. `uv run python scripts/diagrams/generate.py --check` validates listed symbols.
 - **Python reference:** [Live runner](docs/reference/python/live.md) mkdocstrings page for `shunya.live`.
 

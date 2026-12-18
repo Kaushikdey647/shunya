@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Union
-
 import pandas as pd
 
-DateLike = Union[str, date, datetime, pd.Timestamp]
+DateLike = str | date | datetime | pd.Timestamp
 """Anything :class:`pandas.Timestamp` accepts as a calendar date or instant."""
 
 

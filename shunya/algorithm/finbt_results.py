@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -45,10 +45,10 @@ class BacktestMetrics:
     avg_daily_return_pct: float
     max_drawdown_pct: float
     max_drawdown_len: int
-    sharpe_ratio: Optional[float]
-    cagr_pct: Optional[float]
+    sharpe_ratio: float | None
+    cagr_pct: float | None
     win_rate_pct: float
-    execution_start: Optional[str]
+    execution_start: str | None
     trimmed_pre_execution: bool
     avg_turnover_pct: float
     max_turnover_pct: float
@@ -69,14 +69,14 @@ def _longest_run(mask: np.ndarray) -> int:
     return best
 
 
-def _sharpe(eq_ret: pd.Series) -> Optional[float]:
+def _sharpe(eq_ret: pd.Series) -> float | None:
     """Annualized Sharpe of per-bar returns, ``None`` when undefined."""
     if len(eq_ret) > 1 and float(eq_ret.std(ddof=1)) > 0:
         return float(np.sqrt(TRADING_DAYS_PER_YEAR) * (eq_ret.mean() / eq_ret.std(ddof=1)))
     return None
 
 
-def _turnover_stats(turnover: pd.DataFrame, equity: pd.DataFrame) -> Tuple[float, float, int]:
+def _turnover_stats(turnover: pd.DataFrame, equity: pd.DataFrame) -> tuple[float, float, int]:
     """(avg %, max %, rebalance count) of turnover relative to equity."""
     if turnover.empty or equity.empty:
         return 0.0, 0.0, 0
@@ -89,12 +89,12 @@ def _share_pct(part: float, whole: float) -> float:
     return float(part / whole * 100.0) if whole > 0 else 0.0
 
 
-def _top_name_share_pct(targets: Dict[str, float]) -> float:
+def _top_name_share_pct(targets: dict[str, float]) -> float:
     """Largest single-name share of gross in ``targets``."""
     return _share_pct(max(map(abs, targets.values()), default=0.0), sum(map(abs, targets.values())))
 
 
-def _group_shares_pct(ge: Dict[str, Dict[str, float]]) -> Tuple[float, float]:
+def _group_shares_pct(ge: dict[str, dict[str, float]]) -> tuple[float, float]:
     """(largest group gross share, largest group |net| share) of total gross."""
     gross = [float(v) for v in ge.get("gross_by_group", {}).values()]
     net = [abs(float(v)) for v in ge.get("net_by_group", {}).values()]
@@ -114,15 +114,15 @@ class FinBTResults:
     Sharpe annualizes daily bars with :data:`~.equity_metrics.TRADING_DAYS_PER_YEAR`.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — history bags for FinBTResults
         self,
         *,
-        equity_curve: List[Tuple[pd.Timestamp, float]],
-        target_history: List[Tuple[pd.Timestamp, Dict[str, float]]],
-        turnover_history: List[Tuple[pd.Timestamp, float]],
-        group_exposure_history: List[Tuple[pd.Timestamp, Dict[str, Dict[str, float]]]],
-        exposure_history: List[Tuple[pd.Timestamp, float, float, float]],
-        trade_events: List[TradeEvent],
+        equity_curve: list[tuple[pd.Timestamp, float]],
+        target_history: list[tuple[pd.Timestamp, dict[str, float]]],
+        turnover_history: list[tuple[pd.Timestamp, float]],
+        group_exposure_history: list[tuple[pd.Timestamp, dict[str, dict[str, float]]]],
+        exposure_history: list[tuple[pd.Timestamp, float, float, float]],
+        trade_events: list[TradeEvent],
         cash: float,
     ) -> None:
         self.raw_equity_curve = list(equity_curve)
@@ -133,10 +133,10 @@ class FinBTResults:
         self.raw_trade_events = list(trade_events)
         self.cash = float(cash)
         # FF factor fetch is not free; the views are immutable once built.
-        self._cache: Dict[bool, Tuple[BacktestMetrics, Dict[str, Any]]] = {}
+        self._cache: dict[bool, tuple[BacktestMetrics, dict[str, Any]]] = {}
 
     @property
-    def execution_start(self) -> Optional[pd.Timestamp]:
+    def execution_start(self) -> pd.Timestamp | None:
         """Timestamp of the first rebalance, or ``None`` if the strategy never traded."""
         return pd.Timestamp(self.raw_target_history[0][0]) if self.raw_target_history else None
 
@@ -150,7 +150,7 @@ class FinBTResults:
         """``Equity`` / ``Peak`` / ``DrawdownPct`` frame, trimmed to :attr:`execution_start`."""
         return self.to_dict()["equity_curve"]
 
-    def to_dict(self, *, include_pre_execution: bool = False) -> Dict[str, Any]:
+    def to_dict(self, *, include_pre_execution: bool = False) -> dict[str, Any]:
         """
         All derived views as a dict: ``metrics``, ``equity_curve``, ``equity_curve_full``,
         ``turnover_history``, ``turnover_pct_history``, ``target_history``,
@@ -163,12 +163,12 @@ class FinBTResults:
         metrics, views = self._views(bool(include_pre_execution))
         return {"metrics": asdict(metrics), **views}
 
-    def _views(self, include_pre_execution: bool) -> Tuple[BacktestMetrics, Dict[str, Any]]:
+    def _views(self, include_pre_execution: bool) -> tuple[BacktestMetrics, dict[str, Any]]:
         if include_pre_execution not in self._cache:
             self._cache[include_pre_execution] = self._build(include_pre_execution=include_pre_execution)
         return self._cache[include_pre_execution]
 
-    def _build(self, *, include_pre_execution: bool) -> Tuple[BacktestMetrics, Dict[str, Any]]:
+    def _build(self, *, include_pre_execution: bool) -> tuple[BacktestMetrics, dict[str, Any]]:
         equity_full = pd.DataFrame(self.raw_equity_curve, columns=["Date", "Equity"]).set_index("Date")
         execution_start = self.execution_start
         if not include_pre_execution and execution_start is not None:

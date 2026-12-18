@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -11,7 +10,7 @@ import pandas as pd
 TRADING_DAYS_PER_YEAR = 252.0
 
 
-def cagr_pct_from_equity_df(equity: pd.DataFrame) -> Optional[float]:
+def cagr_pct_from_equity_df(equity: pd.DataFrame) -> float | None:
     """
     Compound annual growth rate from first to last equity using calendar span (365.25-day years).
 

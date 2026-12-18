@@ -70,6 +70,10 @@ dev = [
     "httpx>=0.28.0",
     "pyright>=1.1.350",
     "import-linter>=2.1",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "pandas-stubs>=3.1.2.261202",
+    "scipy-stubs>=1.18.1.1",
 ]
 
 [project.scripts]
@@ -97,12 +101,55 @@ markers = [
 dev = [
     "alembic>=1.18.4",
     "ipykernel>=7.2.0",
+    "mypy>=2.5.0",
+    "pandas-stubs>=3.1.2.261202",
     "psycopg[binary]>=3.2",
+    "ruff>=0.17.8",
+    "scipy-stubs>=1.18.1.1",
 ]
 docs = [
     "mkdocs-material>=9.5.0",
     "mkdocs-mermaid2-plugin>=1.2.0",
     "mkdocstrings[python]>=0.26.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+src = ["shunya", "api", "tests"]
+
+[tool.ruff.lint]
+# Backlog G (#41): start with algorithm + time; expand the check path as packages clear.
+select = ["UP", "B", "SIM", "BLE", "PLR0913", "C901"]
+
+[tool.ruff.lint.pylint]
+max-args = 5
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["shunya/algorithm", "shunya/time"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["jax.*", "jaxlib.*"]
+ignore_missing_imports = true
+
+# JAX Array typing returns Any; nested fori_loop/scan bodies stay untyped until annotated.
+# Tighten per module — tracked under #41.
+[[tool.mypy.overrides]]
+module = "shunya.algorithm.*"
+disable_error_code = [
+    "no-any-return",
+    "no-untyped-def",
+    "no-untyped-call",
+    "arg-type",
+    "attr-defined",
+    "call-overload",
+    "operator",
+    "unused-ignore",
 ]
 
 [tool.importlinter]
