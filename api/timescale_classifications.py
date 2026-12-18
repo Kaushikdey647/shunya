@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from shunya.db.engine import database_url
+from sqlalchemy import func, select
+
+from shunya.db.engine import connect
+from shunya.db.models import symbol_reference as R
 
 
 def load_classifications_for_tickers(ticker_list: list[str]) -> Mapping[str, Mapping[str, str]]:
@@ -15,23 +18,12 @@ def load_classifications_for_tickers(ticker_list: list[str]) -> Mapping[str, Map
     """
     if not ticker_list:
         return {}
-    import psycopg
-
-    out: dict[str, dict[str, str]] = {}
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT ticker, COALESCE(sector, '') AS sector, COALESCE(industry, '') AS industry
-                FROM symbol_reference
-                WHERE ticker = ANY(%s) AND sic IS NOT NULL
-                """,
-                (list(str(t) for t in ticker_list),),
-            )
-            for row in cur.fetchall():
-                t, sec, ind = str(row[0]), str(row[1]), str(row[2])
-                out[t] = {
-                    "Sector": sec or "UnknownSector",
-                    "Industry": ind or "UnknownIndustry",
-                }
-    return out
+    stmt = select(R.c.ticker, func.coalesce(R.c.sector, ""), func.coalesce(R.c.industry, "")).where(
+        R.c.ticker.in_([str(t) for t in ticker_list]), R.c.sic.is_not(None)
+    )
+    with connect() as conn:
+        rows = conn.execute(stmt).all()
+    return {
+        str(t): {"Sector": str(sec) or "UnknownSector", "Industry": str(ind) or "UnknownIndustry"}
+        for t, sec, ind in rows
+    }

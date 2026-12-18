@@ -5,12 +5,12 @@ import logging
 import time
 from typing import Literal
 
-import psycopg
-
 from alpaca.common.exceptions import APIError
+from sqlalchemy import text
 
 from api.schemas import HealthComponentModel, HealthResponseModel
 from api.settings import get_settings
+from shunya.db.engine import connect
 from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
 
 _log = logging.getLogger(__name__)
@@ -35,12 +35,8 @@ def check_database() -> HealthComponentModel:
     """Run ``SELECT 1`` against the API Postgres URL."""
     t0 = time.perf_counter()
     try:
-        from shunya.db.engine import database_url
-
-        with psycopg.connect(database_url()) as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-                cur.fetchone()
+        with connect() as conn:
+            conn.execute(text("SELECT 1"))
         return HealthComponentModel(status="ok", latency_ms=_elapsed_ms(t0))
     except Exception as exc:  # noqa: BLE001
         _log.warning("database health check failed: %s", exc)

@@ -2,23 +2,19 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Optional
+from typing import Optional
 from uuid import UUID
 
-import psycopg
-from psycopg.rows import dict_row
+from sqlalchemy import RowMapping, func, insert, select, update
 
-from shunya.db.engine import database_url
+from api.repositories.ids import parse_uuid
 from api.schemas import IngestJobOut
-from shunya.enums import Feed
-
-_COLUMNS = """
-    id, status, tickers, start_date, end_date, feed, phase, total_symbols, done_symbols, bars_written,
-    error_message, created_at, started_at, finished_at
-"""
+from shunya.db.engine import connect
+from shunya.db.models import ApiIngestJob as J
+from shunya.enums import Feed, JobStatus
 
 
-def _row_to_out(row: dict[str, Any]) -> IngestJobOut:
+def _row_to_out(row: RowMapping) -> IngestJobOut:
     return IngestJobOut(
         id=str(row["id"]),
         status=row["status"],
@@ -30,89 +26,83 @@ def _row_to_out(row: dict[str, Any]) -> IngestJobOut:
         total_symbols=int(row["total_symbols"]),
         done_symbols=int(row["done_symbols"]),
         bars_written=int(row["bars_written"]),
-        error_message=row.get("error_message"),
+        error_message=row["error_message"],
         created_at=row["created_at"],
-        started_at=row.get("started_at"),
-        finished_at=row.get("finished_at"),
+        started_at=row["started_at"],
+        finished_at=row["finished_at"],
     )
+
+
+def _one(stmt) -> Optional[IngestJobOut]:
+    with connect() as conn:
+        row = conn.execute(stmt).mappings().first()
+    return _row_to_out(row) if row else None
 
 
 def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> Optional[IngestJobOut]:
     """A queued / running job whose tickers and range contain the request, if any."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"""
-                SELECT {_COLUMNS} FROM api_ingest_jobs
-                WHERE status IN ('queued', 'running') AND feed = %s
-                  AND tickers @> %s AND start_date <= %s AND end_date >= %s
-                ORDER BY created_at ASC LIMIT 1
-                """,
-                (feed, tickers, start, end),
-            )
-            row = cur.fetchone()
-    return _row_to_out(row) if row else None
+    return _one(
+        select(J)
+        .where(
+            J.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+            J.feed == feed,
+            J.tickers.contains(tickers),
+            J.start_date <= start,
+            J.end_date >= end,
+        )
+        .order_by(J.created_at.asc())
+        .limit(1)
+    )
 
 
 def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> IngestJobOut:
     """Enqueue a download with status ``queued``."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"""
-                INSERT INTO api_ingest_jobs (status, tickers, start_date, end_date, feed, total_symbols)
-                VALUES ('queued', %s, %s, %s, %s, %s)
-                RETURNING {_COLUMNS}
-                """,
-                (tickers, start, end, feed, len(tickers)),
-            )
-            row = cur.fetchone()
-        conn.commit()
-    if row is None:
+    out = _one(
+        insert(J)
+        .values(
+            status=JobStatus.QUEUED.value,
+            tickers=tickers,
+            start_date=start,
+            end_date=end,
+            feed=feed,
+            total_symbols=len(tickers),
+        )
+        .returning(*J.__table__.c)
+    )
+    if out is None:
         raise RuntimeError("insert_job: INSERT did not return a row")
-    return _row_to_out(row)
+    return out
 
 
 def list_jobs(*, limit: int = 50) -> list[IngestJobOut]:
     """Most recent jobs first."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(f"SELECT {_COLUMNS} FROM api_ingest_jobs ORDER BY created_at DESC LIMIT %s", (limit,))
-            rows = cur.fetchall()
-    return [_row_to_out(r) for r in rows]
+    with connect() as conn:
+        rows = conn.execute(select(J).order_by(J.created_at.desc()).limit(limit)).mappings()
+        return [_row_to_out(r) for r in rows]
 
 
 def get_job(job_id: str) -> Optional[IngestJobOut]:
     """One job, or ``None`` for an unknown / malformed id."""
-    try:
-        UUID(job_id)
-    except ValueError:
-        return None
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(f"SELECT {_COLUMNS} FROM api_ingest_jobs WHERE id = %s", (job_id,))
-            row = cur.fetchone()
-    return _row_to_out(row) if row else None
+    uid = parse_uuid(job_id)
+    return _one(select(J).where(J.id == uid)) if uid else None
 
 
 def claim_next_queued_job() -> Optional[IngestJobOut]:
     """Atomically set the oldest queued job to running."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"""
-                WITH c AS (
-                    SELECT id FROM api_ingest_jobs WHERE status = 'queued'
-                    ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED
-                )
-                UPDATE api_ingest_jobs j SET status = 'running', started_at = now()
-                FROM c WHERE j.id = c.id
-                RETURNING {", ".join("j." + c.strip() for c in _COLUMNS.split(","))}
-                """
-            )
-            row = cur.fetchone()
-        conn.commit()
-    return _row_to_out(row) if row else None
+    oldest_queued = (
+        select(J.id)
+        .where(J.status == JobStatus.QUEUED.value)
+        .order_by(J.created_at.asc())
+        .limit(1)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    return _one(
+        update(J)
+        .where(J.id == oldest_queued)
+        .values(status=JobStatus.RUNNING.value, started_at=func.now())
+        .returning(*J.__table__.c)
+    )
 
 
 def update_progress(
@@ -124,58 +114,43 @@ def update_progress(
     bars_written: Optional[int] = None,
 ) -> None:
     """Set the given progress fields; ``None`` keeps the stored value."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE api_ingest_jobs SET
-                    phase = COALESCE(%s, phase),
-                    done_symbols = COALESCE(%s, done_symbols),
-                    total_symbols = COALESCE(%s, total_symbols),
-                    bars_written = COALESCE(%s, bars_written)
-                WHERE id = %s
-                """,
-                (phase, done_symbols, total_symbols, bars_written, job_id),
-            )
-        conn.commit()
+    given = {"phase": phase, "done_symbols": done_symbols, "total_symbols": total_symbols, "bars_written": bars_written}
+    values = {k: v for k, v in given.items() if v is not None}
+    if not values:
+        return
+    with connect() as conn:
+        conn.execute(update(J).where(J.id == UUID(job_id)).values(**values))
 
 
 def mark_job_succeeded(job_id: str) -> None:
     """Status ``succeeded``, phase ``done``."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE api_ingest_jobs
-                SET status = 'succeeded', phase = 'done', error_message = NULL, finished_at = now()
-                WHERE id = %s
-                """,
-                (job_id,),
-            )
-        conn.commit()
+    with connect() as conn:
+        conn.execute(
+            update(J)
+            .where(J.id == UUID(job_id))
+            .values(status=JobStatus.SUCCEEDED.value, phase="done", error_message=None, finished_at=func.now())
+        )
 
 
 def mark_job_failed(job_id: str, message: str) -> None:
     """Status ``failed`` with a truncated message; the phase shows where it stopped."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE api_ingest_jobs SET status = 'failed', error_message = %s, finished_at = now() WHERE id = %s",
-                (message[:8000], job_id),
-            )
-        conn.commit()
+    with connect() as conn:
+        conn.execute(
+            update(J)
+            .where(J.id == UUID(job_id))
+            .values(status=JobStatus.FAILED.value, error_message=message[:8000], finished_at=func.now())
+        )
 
 
 def reconcile_stale_running_jobs() -> None:
     """Fail every ``running`` job after an API restart (the worker is in-process)."""
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                UPDATE api_ingest_jobs
-                SET status = 'failed', error_message = 'Server restarted while the download was running.',
-                    finished_at = now()
-                WHERE status = 'running'
-                """
+    with connect() as conn:
+        conn.execute(
+            update(J)
+            .where(J.status == JobStatus.RUNNING.value)
+            .values(
+                status=JobStatus.FAILED.value,
+                error_message="Server restarted while the download was running.",
+                finished_at=func.now(),
             )
-        conn.commit()
+        )

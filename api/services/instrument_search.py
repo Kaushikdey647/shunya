@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+
+from sqlalchemy import case, or_, select
 
 from api.schemas import InstrumentSearchQuote, InstrumentSearchResponse
 from api.services.market_symbols import SYMBOL_RE
+from shunya.db.engine import connect
+from shunya.db.models import Symbol
 
 _log = logging.getLogger(__name__)
 
@@ -23,35 +26,23 @@ def search_instruments_from_db(q: str, *, dsn: str | None = None) -> InstrumentS
     if not query:
         return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
 
-    if dsn is None:
-        from shunya.db.engine import database_url
-
-        try:
-            dsn = database_url()
-        except RuntimeError:
-            _log.warning("instrument search: database not configured")
-            return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
-
-    pattern = f"%{query}%"
-    sql = """
-        SELECT ticker, name, exchange
-        FROM symbols
-        WHERE ticker ILIKE %s OR name ILIKE %s
-        ORDER BY
-            CASE WHEN has_alpaca_data THEN 0 ELSE 1 END,
-            CASE WHEN ticker ILIKE %s THEN 0 ELSE 1 END,
-            ticker
-        LIMIT %s
-    """
-    prefix = f"{query}%"
-    rows: list[tuple[Any, ...]] = []
+    pattern, prefix = f"%{query}%", f"{query}%"
+    stmt = (
+        select(Symbol.ticker, Symbol.name, Symbol.mic)
+        .where(or_(Symbol.ticker.ilike(pattern), Symbol.name.ilike(pattern)))
+        .order_by(
+            case((Symbol.has_alpaca_data, 0), else_=1),
+            case((Symbol.ticker.ilike(prefix), 0), else_=1),
+            Symbol.ticker,
+        )
+        .limit(_SEARCH_LIMIT)
+    )
     try:
-        import psycopg
-
-        with psycopg.connect(dsn) as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, (pattern, pattern, prefix, _SEARCH_LIMIT))
-                rows = list(cur.fetchall())
+        with connect(dsn) as conn:
+            rows = conn.execute(stmt).all()
+    except RuntimeError:
+        _log.warning("instrument search: database not configured")
+        return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
     except Exception as exc:  # noqa: BLE001
         _log.warning("instrument search query failed: %s", exc)
         return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])

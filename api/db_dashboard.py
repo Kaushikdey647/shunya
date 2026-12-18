@@ -18,8 +18,12 @@ from api.schemas import (
     TickerDashboardRow,
     TickerRiskRow,
 )
+from sqlalchemy import BigInteger, func, select
+
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
-from shunya.db.engine import database_url
+from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
+from shunya.db.engine import connect, database_url
+from shunya.db.models import AlpacaBarDaily as B, Symbol, symbol_reference as R
 from shunya.enums import Feed
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
@@ -64,10 +68,6 @@ def completeness_histogram(completeness_values: list[float], bins: int = 10) -> 
             i = bins - 1
         hist[i] += 1
     return hist
-
-
-def _trunc_unit_sql(gran: Literal["day", "week", "month"]) -> str:
-    return {"day": "day", "week": "week", "month": "month"}[gran]
 
 
 def _norm_utc(ts: pd.Timestamp | object) -> pd.Timestamp:
@@ -198,48 +198,27 @@ def compute_data_dashboard(
     except RuntimeError as exc:
         raise RuntimeError("database not configured") from exc
 
-    try:
-        import psycopg
-    except ModuleNotFoundError as exc:
-        raise RuntimeError("timescale extra required for dashboard") from exc
-
     ppy = TRADING_DAYS_PER_YEAR
 
     max_tickers = _env_max_tickers()
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT MIN(b.session_date), MAX(b.session_date), COUNT(*)::bigint
-                FROM alpaca_bars_daily b
-                WHERE b.feed = %s
-                """,
-                (feed,),
-            )
-            row_bounds = cur.fetchone()
-            if row_bounds is None or row_bounds[0] is None:
-                raise ValueError("no daily bars for this feed")
+    with connect(dsn) as conn:
+        ref_start, ref_end = conn.execute(
+            select(func.min(B.session_date), func.max(B.session_date)).where(B.feed == feed)
+        ).one()
+        if ref_start is None:
+            raise ValueError("no daily bars for this feed")
+        t0 = pd.Timestamp(ref_start)
+        t1 = pd.Timestamp(ref_end)
+        gran = resolve_bucket_granularity(t0, t1, bucket, max_buckets=max_buckets)
 
-            ref_start, ref_end, _total_rows = row_bounds[0], row_bounds[1], row_bounds[2]
-            t0 = pd.Timestamp(ref_start)
-            t1 = pd.Timestamp(ref_end)
-
-            gran = resolve_bucket_granularity(t0, t1, bucket, max_buckets=max_buckets)
-            trunc = _trunc_unit_sql(gran)
-
-            cur.execute(
-                """
-                SELECT s.ticker, MIN(b.session_date), MAX(b.session_date), COUNT(*)::bigint
-                FROM alpaca_bars_daily b
-                JOIN symbols s ON s.id = b.symbol_id
-                WHERE b.feed = %s
-                GROUP BY s.id, s.ticker
-                ORDER BY s.ticker ASC
-                """,
-                (feed,),
-            )
-            sym_rows = cur.fetchall()
+        sym_rows = conn.execute(
+            select(Symbol.ticker, func.min(B.session_date), func.max(B.session_date), func.count().cast(BigInteger))
+            .join(Symbol, Symbol.id == B.symbol_id)
+            .where(B.feed == feed)
+            .group_by(Symbol.id, Symbol.ticker)
+            .order_by(Symbol.ticker.asc())
+        ).all()
 
     truncated = False
     if max_tickers is not None and len(sym_rows) > max_tickers:
@@ -278,27 +257,21 @@ def compute_data_dashboard(
 
     presence_bits: dict[str, list[int]] = {t: [0] * n_full for t in tickers_ordered}
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT DISTINCT s.ticker, date_trunc(%s, b.session_date) AS bk
-                FROM alpaca_bars_daily b
-                JOIN symbols s ON s.id = b.symbol_id
-                WHERE b.feed = %s
-                  AND s.ticker = ANY(%s)
-                """,
-                (trunc, feed, tickers_ordered),
-            )
-            for tk, bk in cur.fetchall():
-                tk_s = str(tk)
-                if tk_s not in presence_bits:
-                    continue
-                nk = _bucket_key(bk, gran)
-                nk = _norm_utc(nk)
-                idx = _column_for_bucket(nk)
-                if idx is not None:
-                    presence_bits[tk_s][idx] = 1
+    presence_stmt = (
+        select(Symbol.ticker, func.date_trunc(gran, B.session_date))
+        .distinct()
+        .join(Symbol, Symbol.id == B.symbol_id)
+        .where(B.feed == feed, Symbol.ticker.in_(tickers_ordered))
+    )
+    with connect(dsn) as conn:
+        presence_rows = conn.execute(presence_stmt).all()
+    for tk, bk in presence_rows:
+        tk_s = str(tk)
+        if tk_s not in presence_bits:
+            continue
+        idx = _column_for_bucket(_norm_utc(_bucket_key(bk, gran)))
+        if idx is not None:
+            presence_bits[tk_s][idx] = 1
 
     merged: list[TickerDashboardRow] = []
     completeness_vals: list[float] = []
@@ -309,8 +282,6 @@ def compute_data_dashboard(
         )
         for t in tickers_ordered
     }
-
-    from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
 
     provider = TimescaleAlpacaProvider(dsn=dsn, feed=feed)
     end_exclusive = t1 + pd.Timedelta(days=1)
@@ -379,17 +350,12 @@ def compute_data_dashboard(
 
     sector_counts: list[ClassificationLabelCount] = []
     industry_counts: list[ClassificationLabelCount] = []
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT COALESCE(sector, 'Unknown'), COALESCE(industry, 'Unknown')
-                FROM symbol_reference
-                WHERE ticker = ANY(%s)
-                """,
-                (tickers_ordered,),
+    with connect(dsn) as conn:
+        cls_rows = conn.execute(
+            select(func.coalesce(R.c.sector, "Unknown"), func.coalesce(R.c.industry, "Unknown")).where(
+                R.c.ticker.in_(tickers_ordered)
             )
-            cls_rows = cur.fetchall()
+        ).all()
     sec_c: Counter[str] = Counter()
     ind_c: Counter[str] = Counter()
     for sec, ind in cls_rows:

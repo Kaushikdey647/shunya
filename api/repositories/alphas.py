@@ -1,30 +1,44 @@
 """Postgres CRUD for ``api_alphas`` rows."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
 
-from psycopg.rows import dict_row
+from sqlalchemy import RowMapping, delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
 
-from shunya.db.engine import database_url
+from api.repositories.ids import is_unique_violation, parse_uuid
 from api.schemas import AlphaCreate, AlphaOut, AlphaPatch
+from shunya.db.engine import connect
+from shunya.db.models import ApiAlpha, ApiBacktestJob
 from shunya.schemas import finstrat_params_json
 
+_COLUMNS = (
+    ApiAlpha.id,
+    ApiAlpha.name,
+    ApiAlpha.description,
+    ApiAlpha.source_code,
+    ApiAlpha.finstrat_config,
+    ApiAlpha.default_universe_id,
+    ApiAlpha.created_at,
+    ApiAlpha.updated_at,
+)
 
-def _row_to_out(row: dict[str, Any]) -> AlphaOut:
-    """Parse JSON ``finstrat_config`` and build an ``AlphaOut`` model."""
-    fc = row["finstrat_config"]
-    if isinstance(fc, str):
-        fc = json.loads(fc)
-    du = row.get("default_universe_id")
+def _opt_uuid(value: Optional[str]) -> Optional[UUID]:
+    """``UUID`` for a non-empty id string, else ``None``."""
+    return UUID(value) if value else None
+
+
+def _row_to_out(row: RowMapping) -> AlphaOut:
+    """Build an ``AlphaOut`` model from an ``api_alphas`` row."""
+    du = row["default_universe_id"]
     return AlphaOut(
         id=str(row["id"]),
         name=row["name"],
-        description=row.get("description"),
-        source_code=row.get("source_code"),
-        finstrat_config=dict(fc) if fc is not None else {},
+        description=row["description"],
+        source_code=row["source_code"],
+        finstrat_config=dict(row["finstrat_config"] or {}),
         default_universe_id=str(du) if du is not None else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -33,158 +47,83 @@ def _row_to_out(row: dict[str, Any]) -> AlphaOut:
 
 def insert_alpha(body: AlphaCreate) -> AlphaOut:
     """Insert a row into ``api_alphas`` and map duplicate names to ``RuntimeError``."""
-    import psycopg
-    from psycopg import errors as pg_errors
-
-    cfg = finstrat_params_json(body.finstrat_config)
+    stmt = (
+        insert(ApiAlpha)
+        .values(
+            name=body.name,
+            description=body.description,
+            source_code=body.source_code,
+            finstrat_config=finstrat_params_json(body.finstrat_config),
+            default_universe_id=_opt_uuid(body.default_universe_id),
+        )
+        .returning(*_COLUMNS)
+    )
     try:
-        with psycopg.connect(database_url()) as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(
-                    """
-                    INSERT INTO api_alphas (name, description, source_code, finstrat_config, default_universe_id)
-                    VALUES (%s, %s, %s, %s::jsonb, %s)
-                    RETURNING id, name, description, source_code, finstrat_config, default_universe_id, created_at, updated_at
-                    """,
-                    (
-                        body.name,
-                        body.description,
-                        body.source_code,
-                        json.dumps(cfg),
-                        body.default_universe_id,
-                    ),
-                )
-                row = cur.fetchone()
-            conn.commit()
-    except pg_errors.UniqueViolation as exc:
-        raise RuntimeError("duplicate_alpha_name") from exc
-    if row is None:
-        raise RuntimeError("insert_alpha: INSERT did not return row")
+        with connect() as conn:
+            row = conn.execute(stmt).mappings().one()
+    except IntegrityError as exc:
+        if is_unique_violation(exc):
+            raise RuntimeError("duplicate_alpha_name") from exc
+        raise
     return _row_to_out(row)
 
 
 def list_alphas(limit: int = 100, offset: int = 0) -> list[AlphaOut]:
     """List alphas newest-first with limit and offset."""
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT id, name, description, source_code, finstrat_config, default_universe_id, created_at, updated_at
-                FROM api_alphas
-                ORDER BY created_at DESC
-                LIMIT %s OFFSET %s
-                """,
-                (limit, offset),
-            )
-            rows = cur.fetchall()
-    return [_row_to_out(r) for r in rows]
+    stmt = select(*_COLUMNS).order_by(ApiAlpha.created_at.desc()).limit(limit).offset(offset)
+    with connect() as conn:
+        return [_row_to_out(r) for r in conn.execute(stmt).mappings()]
 
 
 def get_alpha(alpha_id: str) -> Optional[AlphaOut]:
     """Return ``None`` when ``alpha_id`` is not a valid UUID or row is missing."""
-    import psycopg
-
-    try:
-        UUID(alpha_id)
-    except ValueError:
+    uid = parse_uuid(alpha_id)
+    if uid is None:
         return None
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT id, name, description, source_code, finstrat_config, default_universe_id, created_at, updated_at
-                FROM api_alphas WHERE id = %s
-                """,
-                (alpha_id,),
-            )
-            row = cur.fetchone()
+    with connect() as conn:
+        row = conn.execute(select(*_COLUMNS).where(ApiAlpha.id == uid)).mappings().first()
     return _row_to_out(row) if row else None
 
 
 def update_alpha(alpha_id: str, patch: AlphaPatch) -> Optional[AlphaOut]:
     """Patch only set fields on ``api_alphas``, or return the current row when empty."""
-    import psycopg
-
-    try:
-        UUID(alpha_id)
-    except ValueError:
+    uid = parse_uuid(alpha_id)
+    if uid is None:
         return None
     data = patch.model_dump(exclude_unset=True)
-    fields: list[str] = []
-    params: list[Any] = []
-    if "name" in data:
-        fields.append("name = %s")
-        params.append(data["name"])
-    if "description" in data:
-        fields.append("description = %s")
-        params.append(data["description"])
-    if "source_code" in data:
-        fields.append("source_code = %s")
-        params.append(data["source_code"])
+    values: dict[str, Any] = {k: data[k] for k in ("name", "description", "source_code") if k in data}
     if patch.finstrat_config is not None:
-        fields.append("finstrat_config = %s::jsonb")
-        params.append(json.dumps(finstrat_params_json(patch.finstrat_config)))
+        values["finstrat_config"] = finstrat_params_json(patch.finstrat_config)
     if "default_universe_id" in data:
-        fields.append("default_universe_id = %s")
-        params.append(data["default_universe_id"])
-    if not fields:
+        values["default_universe_id"] = _opt_uuid(data["default_universe_id"])
+    if not values:
         return get_alpha(alpha_id)
-    fields.append("updated_at = %s")
-    params.append(datetime.now(timezone.utc))
-    params.append(alpha_id)
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"""
-                UPDATE api_alphas SET {", ".join(fields)}
-                WHERE id = %s
-                RETURNING id, name, description, source_code, finstrat_config, default_universe_id, created_at, updated_at
-                """,
-                tuple(params),
-            )
-            row = cur.fetchone()
-        conn.commit()
+    values["updated_at"] = datetime.now(timezone.utc)
+    stmt = update(ApiAlpha).where(ApiAlpha.id == uid).values(**values).returning(*_COLUMNS)
+    with connect() as conn:
+        row = conn.execute(stmt).mappings().first()
     return _row_to_out(row) if row else None
 
 
 def get_alpha_raw(alpha_id: str) -> Optional[dict[str, Any]]:
-    """Row dict for worker: id, source_code, finstrat_config (parsed)."""
-    import psycopg
-
-    try:
-        UUID(alpha_id)
-    except ValueError:
+    """Row dict for worker: id, source_code, finstrat_config."""
+    uid = parse_uuid(alpha_id)
+    if uid is None:
         return None
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                "SELECT id, source_code, finstrat_config FROM api_alphas WHERE id = %s",
-                (alpha_id,),
-            )
-            row = cur.fetchone()
+    stmt = select(ApiAlpha.id, ApiAlpha.source_code, ApiAlpha.finstrat_config).where(ApiAlpha.id == uid)
+    with connect() as conn:
+        row = conn.execute(stmt).mappings().first()
     if not row:
         return None
-    fc = row["finstrat_config"]
-    if isinstance(fc, str):
-        fc = json.loads(fc)
-    row["finstrat_config"] = dict(fc) if fc else {}
-    return row
+    return {**row, "finstrat_config": dict(row["finstrat_config"] or {})}
 
 
 def delete_alpha(alpha_id: str) -> bool:
     """Remove the alpha and all ``api_backtest_jobs`` referencing it (single transaction)."""
-    import psycopg
-
-    try:
-        UUID(alpha_id)
-    except ValueError:
+    uid = parse_uuid(alpha_id)
+    if uid is None:
         return False
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM api_backtest_jobs WHERE alpha_id = %s", (alpha_id,))
-            cur.execute("DELETE FROM api_alphas WHERE id = %s", (alpha_id,))
-            n = cur.rowcount
-        conn.commit()
+    with connect() as conn:
+        conn.execute(delete(ApiBacktestJob).where(ApiBacktestJob.alpha_id == uid))
+        n = conn.execute(delete(ApiAlpha).where(ApiAlpha.id == uid)).rowcount
     return n > 0

@@ -5,64 +5,39 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
-from psycopg.rows import dict_row
+from sqlalchemy import BigInteger, and_, func, select
 
-from shunya.db.engine import database_url
 from shunya.data.market_data.settings import market_data_settings
+from shunya.db.engine import connect
+from shunya.db.models import AlpacaBarDaily as B, EquityIndex, Symbol, SymbolIndexMembership as IM
 from shunya.enums import Feed
 
 
 def index_exists(index_code: str) -> bool:
     """Return whether ``equity_indexes`` contains the normalized index code."""
-    import psycopg
-
     code = index_code.strip().upper()
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT 1 FROM equity_indexes WHERE code = %s LIMIT 1",
-                (code,),
-            )
-            return cur.fetchone() is not None
+    with connect() as conn:
+        return conn.scalar(select(EquityIndex.code).where(EquityIndex.code == code)) is not None
 
 
 def constituent_tickers(index_code: str) -> list[str]:
     """List member tickers from ``symbol_index_membership`` ordered by ticker."""
     code = index_code.strip().upper()
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.ticker
-                FROM symbol_index_membership m
-                JOIN symbols s ON s.id = m.symbol_id
-                WHERE m.index_code = %s
-                ORDER BY s.ticker
-                """,
-                (code,),
-            )
-            rows = cur.fetchall()
-    return [str(r[0]) for r in rows]
+    stmt = select(Symbol.ticker).join(IM, IM.symbol_id == Symbol.id).where(IM.index_code == code).order_by(Symbol.ticker)
+    with connect() as conn:
+        return [str(t) for t in conn.scalars(stmt)]
 
 
 def list_indices_for_api() -> list[dict[str, Any]]:
     """Rows for GET /indices: every ``equity_indexes`` code with its member count."""
-    import psycopg
-
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT e.code, e.display_name,
-                       (SELECT COUNT(*)::int FROM symbol_index_membership m
-                        WHERE m.index_code = e.code) AS member_count
-                FROM equity_indexes e
-                ORDER BY e.display_name
-                """
-            )
-            return [dict(r) for r in cur.fetchall()]
+    member_count = (
+        select(func.count()).select_from(IM).where(IM.index_code == EquityIndex.code).scalar_subquery()
+    )
+    stmt = select(EquityIndex.code, EquityIndex.display_name, member_count.label("member_count")).order_by(
+        EquityIndex.display_name
+    )
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(stmt).mappings()]
 
 
 def ohlcv_bar_counts_in_window(
@@ -80,39 +55,29 @@ def ohlcv_bar_counts_in_window(
     feed = feed or market_data_settings().stored_feed
     if not tickers:
         return {}
-    import psycopg
-
     d0 = pd.Timestamp(start_date).date()
     d1 = pd.Timestamp(end_date).date()
     if d1 <= d0:
         raise ValueError("end_date must be after start_date")
 
+    valid_bar = and_(
+        B.open.is_not(None),
+        B.high.is_not(None),
+        B.low.is_not(None),
+        B.close.is_not(None),
+        B.volume.is_not(None),
+        B.volume >= 0,
+    )
+    stmt = (
+        select(Symbol.ticker, func.count(B.session_date).filter(valid_bar).cast(BigInteger))
+        .outerjoin(B, and_(B.symbol_id == Symbol.id, B.feed == feed, B.session_date >= d0, B.session_date < d1))
+        .where(Symbol.ticker.in_(list(tickers)))
+        .group_by(Symbol.ticker)
+    )
     out: dict[str, int] = {str(t): 0 for t in tickers}
-    with psycopg.connect(database_url()) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.ticker,
-                       COUNT(b.session_date) FILTER (
-                         WHERE b.open IS NOT NULL
-                           AND b.high IS NOT NULL
-                           AND b.low IS NOT NULL
-                           AND b.close IS NOT NULL
-                           AND b.volume IS NOT NULL
-                           AND b.volume >= 0
-                       )::bigint AS n
-                FROM symbols s
-                LEFT JOIN alpaca_bars_daily b ON b.symbol_id = s.id
-                  AND b.feed = %s
-                  AND b.session_date >= %s
-                  AND b.session_date < %s
-                WHERE s.ticker = ANY(%s)
-                GROUP BY s.ticker
-                """,
-                (feed, d0, d1, list(tickers)),
-            )
-            for r in cur.fetchall():
-                out[str(r[0])] = int(r[1])
+    with connect() as conn:
+        for ticker, n in conn.execute(stmt):
+            out[str(ticker)] = int(n)
     return out
 
 
