@@ -9,7 +9,7 @@ from .decision import DataSource, DecisionContext, resolve_panel_timestamp, vali
 from .backtest_config import ConstraintsConfig, CostModel
 from .finbt import FinBT
 from .finbt_results import FinBTResults
-from .finstrat import FinStrat
+from .finstrat import FinStrat, FinStratParams
 from ..enums import OrderSide
 from .risk_engine import (
     PortfolioRiskEngine,
@@ -40,6 +40,7 @@ __all__ = [
     "FinBT",
     "FinBTResults",
     "FinStrat",
+    "FinStratParams",
     "FunNamespace",
     "OrderSide",
     "PortfolioRiskEngine",

@@ -121,31 +121,31 @@
         <mxCell id="FinStrat-r1" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ algorithm: Callable[[AlphaContext], AlphaSeries | jnp.ndarray]" vertex="1">
           <mxGeometry height="26" width="480" y="52" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r2" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ decay_mode: DecayMode" vertex="1">
+        <mxCell id="FinStrat-r2" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ params: FinStratParams (decay_mode, ...)" vertex="1">
           <mxGeometry height="26" width="480" y="78" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r3" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ decay: float" vertex="1">
+        <mxCell id="FinStrat-r3" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.decay: float" vertex="1">
           <mxGeometry height="26" width="480" y="104" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r4" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ decay_window: int" vertex="1">
+        <mxCell id="FinStrat-r4" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.decay_window: int" vertex="1">
           <mxGeometry height="26" width="480" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r5" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ signal_delay: int" vertex="1">
+        <mxCell id="FinStrat-r5" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.signal_delay: int" vertex="1">
           <mxGeometry height="26" width="480" y="156" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r6" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ nan_policy: NanPolicy" vertex="1">
+        <mxCell id="FinStrat-r6" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.nan_policy: NanPolicy" vertex="1">
           <mxGeometry height="26" width="480" y="182" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r7" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ temporal_mode: TemporalMode" vertex="1">
+        <mxCell id="FinStrat-r7" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.temporal_mode: TemporalMode" vertex="1">
           <mxGeometry height="26" width="480" y="208" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r8" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ neutralization: Neutralization" vertex="1">
+        <mxCell id="FinStrat-r8" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.neutralization: Neutralization" vertex="1">
           <mxGeometry height="26" width="480" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r9" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ truncation: float" vertex="1">
+        <mxCell id="FinStrat-r9" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.truncation: float" vertex="1">
           <mxGeometry height="26" width="480" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="FinStrat-r10" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ max_single_weight: Optional[float]" vertex="1">
+        <mxCell id="FinStrat-r10" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="&amp;nbsp;&amp;nbsp;params.max_single_weight: Optional[float]" vertex="1">
           <mxGeometry height="26" width="480" y="286" as="geometry" />
         </mxCell>
         <mxCell id="FinStrat-r11" parent="FinStrat" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;" value="+ weights(group_column: Optional[str], tickers: Optional[Sequence[str]]): SignalPanel" vertex="1">

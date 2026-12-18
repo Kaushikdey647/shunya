@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 import pytest
 
-from shunya.algorithm.finstrat import FinStrat
+from shunya.algorithm.finstrat import FinStrat, FinStratParams
+from shunya.enums import Neutralization
 
 from tests.conftest import make_stub_fints
 
@@ -194,3 +197,13 @@ def test_weights_panel_matches_per_bar_reference(kw) -> None:
     algo = lambda ctx: ctx.cs.zscore(ctx.close - ctx.ts.delay(ctx.close, 1))  # noqa: E731
     panel = FinStrat(fts, algo, nan_policy="zero_fill", **kw).weights()
     np.testing.assert_allclose(panel.weights, _reference_weights(fts, algo, **kw), rtol=1e-4, atol=1e-5)
+
+
+def test_finstrat_params_are_frozen_hashable_and_parsed() -> None:
+    p = FinStratParams(neutralization="sector", decay=0.5, truncation=0.1)
+    assert p.neutralization is Neutralization.SECTOR
+    assert hash(p) == hash(FinStratParams(neutralization=Neutralization.SECTOR, decay=0.5, truncation=0.1))
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        p.decay = 0.2  # type: ignore[misc]
+    with pytest.raises(ValueError, match="truncation"):
+        FinStratParams(truncation=0.5)

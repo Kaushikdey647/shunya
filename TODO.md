@@ -114,7 +114,7 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 - [x] **`CostModel(commission, slippage_frac)`** — also the natural home for the Alpaca cost parity item above.
 - [x] **`finTs.__init__` (17 params)** → `finTs(config: FinTsConfig, market_data, ...)`; `FinTsRequest` subclasses `FinTsConfig`.
 - [x] **`risk_engine.vet` (236 lines, 14 params)** — resolved by deletion: `vet` keeps the three checks the live runner uses (gross, single-name, buying power); `orders.py` / `order_manager.py` / `execution.py` had no production caller and are removed.
-- [ ] **`simulator._scan` (18 params)** → pytree/NamedTuple carry + params (also cleaner for JAX jit static args).
+- [x] **`simulator._scan` (18 params)** → pytree/NamedTuple carry + params (also cleaner for JAX jit static args).
 
 ### C. Structure & dependency direction
 - [ ] **Split `finTs` (1194 lines, god class).** Pieces: loading/validation (`_validate_provider_output`, `_ingest_raw_ohlcv`), feature engineering (`_add_features_*`), enrichment (`_attach_classifications`, `_attach_fundamentals`), calendar/alignment (`get_trading_calendar`, `align_universe`, `trading_distance`, `execution_lag_*`), tensor cache, QA, plotting. Make features/alignment pure functions on frames; keep `finTs` as thin facade.
@@ -132,10 +132,10 @@ Evidence is from a survey of `shunya/` and `api/` (≈21k LOC). Order = suggeste
 - [ ] **`Dict[str, Any]` ×158 / `Any` hotspots** (`alpaca_ingest.py` 31, `live/store.py` 22, `live_bridge.py` 22, `serializer.py` 18). Replace boundary dicts with `TypedDict`/dataclasses: `PanelAlignReport.as_dict`, `PanelQADiagnostics.as_dict` → `dataclasses.asdict`; DB rows → row dataclasses (`live/store.py` already has some; `status: str` fields should be the enums above); `Any` cursor params (`cur: Any`/`cur: object`) → a `Cursor` Protocol.
 - [x] **Money/qty types** — done as the `slippage_frac` rename; no `NewType`s. `NewType` (`Qty`, `Notional`, `Bps`) or at least named units: `slippage_pct` is a *fraction* despite the name (docstring: `0.0002` = 2 bps); rename to `slippage_frac` or accept bps.
 - [ ] **Validated Pydantic/`attrs` at trust boundaries only**; plain frozen dataclasses internally. Avoid double validation (API model + constructor) by making constructors accept the already-validated config objects (see B).
-- [ ] **Private-attr passthrough properties** (`FinStrat`: `_decay_mode` + `decay_mode` property ×N) → frozen dataclass `FinStratParams` held as one attribute; also fixes immutability and makes `jit` static args hashable in one place.
+- [x] **Private-attr passthrough properties** (`FinStrat`: `_decay_mode` + `decay_mode` property ×N) → frozen dataclass `FinStratParams` held as one attribute; also fixes immutability and makes `jit` static args hashable in one place.
 
 ### E. Performance
-- [ ] **Jit cache hygiene:** `finstrat` jit has `static_argnames=(decay_mode, …, neutralization, …)` as strings — with enums, ensure they are hashable ints/`str`-enums so cache keys are stable; avoid recompiles from varying `num_groups`/`decay_window` (bucket or document).
+- [x] **Jit cache hygiene:** (documented on `_post_alpha_pipeline`; `decay`/`max_weight` are traced) `finstrat` jit has `static_argnames=(decay_mode, …, neutralization, …)` as strings — with enums, ensure they are hashable ints/`str`-enums so cache keys are stable; avoid recompiles from varying `num_groups`/`decay_window` (bucket or document).
 - [ ] **Avoid repeated `pd.Timestamp(...).normalize()` and `DataFrame` copies in hot loops** (`align_universe` 142 lines, `finbt_results._build` 142 lines, `api/result_tune_filter.py` recomputes metrics — profile; convert once to NumPy at the boundary).
 - [ ] **Cache the `ContextOhlcvTensorBundle`** keyed by an explicit panel version hash rather than invalidation calls scattered across methods (`_invalidate_context_ohlcv_tensor_cache`).
 - [ ] **Batch SQL** in `alpaca_ingest.py` / `reference_sync.py` / `companyfacts_sync.py` (`execute_values`/`COPY`) — check for per-row inserts.

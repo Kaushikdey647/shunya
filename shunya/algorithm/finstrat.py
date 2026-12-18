@@ -62,6 +62,10 @@ def _post_alpha_pipeline(
 
     ``active[t]`` marks the names traded at bar ``t``; decay state only advances there,
     as it did when the pipeline ran bar by bar. ``max_weight <= 0`` disables the cap.
+
+    Compile-time keys (one XLA compile per distinct combination): ``decay_mode``, ``decay_window``,
+    ``truncation``, ``neutralization`` (``StrEnum``, hashable) and ``num_groups``. ``decay`` and
+    ``max_weight`` are traced, so sweeping them does not recompile.
     """
     n = raw.shape[1]
 
@@ -114,6 +118,42 @@ def _post_alpha_pipeline(
     return jnp.where(active, w, 0.0)
 
 
+@dataclass(frozen=True)
+class FinStratParams:
+    """Validated, immutable post-alpha settings of a :class:`FinStrat` (see its ``__init__``)."""
+
+    decay_mode: DecayMode = DecayMode.EMA
+    decay: float = 0.0
+    decay_window: int = 1
+    signal_delay: int = 0
+    nan_policy: NanPolicy = NanPolicy.STRICT
+    temporal_mode: TemporalMode = TemporalMode.BAR_STEP
+    neutralization: Neutralization = Neutralization.MARKET
+    truncation: float = 0.0
+    max_single_weight: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        set_ = partial(object.__setattr__, self)
+        set_("decay_mode", DecayMode(self.decay_mode))
+        set_("nan_policy", NanPolicy(self.nan_policy))
+        set_("temporal_mode", TemporalMode(self.temporal_mode))
+        set_("neutralization", Neutralization(self.neutralization))
+        set_("decay", float(self.decay))
+        set_("decay_window", int(self.decay_window))
+        set_("signal_delay", int(self.signal_delay))
+        set_("truncation", float(self.truncation))
+        if self.decay_mode is DecayMode.EMA and not (0.0 <= self.decay < 1.0):
+            raise ValueError(f"decay must be in [0, 1) for ema mode, got {self.decay}")
+        if self.decay_mode is not DecayMode.EMA and self.decay_window < 1:
+            raise ValueError(f"decay_window must be >= 1 for linear mode, got {self.decay_window}")
+        if self.signal_delay < 0:
+            raise ValueError(f"signal_delay must be non-negative, got {self.signal_delay}")
+        if not (0.0 <= self.truncation < 0.5):
+            raise ValueError(f"truncation must be in [0, 0.5), got {self.truncation}")
+        if self.max_single_weight is not None and not (0.0 < self.max_single_weight <= 1.0):
+            raise ValueError(f"max_single_weight must be in (0, 1], got {self.max_single_weight}")
+
+
 class FinStrat:
     """
     WorldQuant BRAIN-style pipeline: raw alpha from a context-based ``algorithm``,
@@ -158,76 +198,26 @@ class FinStrat:
             truncation: Symmetric winsor fraction in ``[0, 0.5)``.
             max_single_weight: Optional per-name gross cap as fraction of gross.
         """
-        decay_mode = DecayMode(decay_mode)
-        nan_policy = NanPolicy(nan_policy)
-        temporal_mode = TemporalMode(temporal_mode)
-        neutralization = Neutralization(neutralization)
-        if decay_mode is DecayMode.EMA:
-            if not (0.0 <= decay < 1.0):
-                raise ValueError(f"decay must be in [0, 1) for ema mode, got {decay}")
-        else:
-            if decay_window < 1:
-                raise ValueError(f"decay_window must be >= 1 for linear mode, got {decay_window}")
-        if signal_delay < 0:
-            raise ValueError(f"signal_delay must be non-negative, got {signal_delay}")
-        if truncation < 0 or truncation >= 0.5:
-            raise ValueError(f"truncation must be in [0, 0.5), got {truncation}")
-        if max_single_weight is not None and not (0.0 < max_single_weight <= 1.0):
-            raise ValueError(f"max_single_weight must be in (0, 1], got {max_single_weight}")
         if not callable(algorithm):
             raise TypeError("algorithm must be callable and accept AlphaContext")
-
         self._ts = fin_ts
         self._algorithm = algorithm
-        self._decay_mode: DecayMode = decay_mode
-        self._decay = float(decay)
-        self._decay_window = int(decay_window)
-        self._signal_delay = int(signal_delay)
-        self._nan_policy: NanPolicy = nan_policy
-        self._temporal_mode: TemporalMode = temporal_mode
-        self._neutralization = neutralization
-        self._truncation = float(truncation)
-        self._max_single_weight = max_single_weight
+        self.params = FinStratParams(
+            decay_mode=decay_mode,
+            decay=decay,
+            decay_window=decay_window,
+            signal_delay=signal_delay,
+            nan_policy=nan_policy,
+            temporal_mode=temporal_mode,
+            neutralization=neutralization,
+            truncation=truncation,
+            max_single_weight=max_single_weight,
+        )
 
     @property
     def fin_ts(self) -> finTs:
         """Panel the strategy reads (and :class:`~shunya.algorithm.finbt.FinBT` simulates on)."""
         return self._ts
-
-    @property
-    def decay(self) -> float:
-        """EMA or linear decay strength (0 disables temporal smoothing)."""
-        return self._decay
-
-    @property
-    def decay_mode(self) -> DecayMode:
-        """``ema`` or ``linear`` temporal decay mode."""
-        return self._decay_mode
-
-    @property
-    def decay_window(self) -> int:
-        """Lookback length when ``decay_mode`` is ``linear``."""
-        return self._decay_window
-
-    @property
-    def signal_delay(self) -> int:
-        """Panel bars to lag before reading features at execution time."""
-        return self._signal_delay
-
-    @property
-    def neutralization(self) -> Neutralization:
-        """Cross-section neutralization applied after truncation."""
-        return self._neutralization
-
-    @property
-    def temporal_mode(self) -> TemporalMode:
-        """Whether decay advances per bar step or elapsed trading time."""
-        return self._temporal_mode
-
-    @property
-    def truncation(self) -> float:
-        """Winsor tail fraction (0 skips truncation)."""
-        return self._truncation
 
     def _bundle(self) -> ContextOhlcvTensorBundle:
         bundle = self._ts.get_or_build_context_ohlcv_tensor_bundle()
@@ -282,7 +272,7 @@ class FinStrat:
 
     def _signal_rows(self, t_len: int) -> Tuple[np.ndarray, np.ndarray]:
         """Signal-bar row for each execution row (``t - signal_delay``) and whether it exists."""
-        d = self._signal_delay
+        d = self.params.signal_delay
         if d > 0 and self._ts.trading_axis_mode != TradingAxisMode.OBSERVED:
             raise ValueError("signal_delay requires the observed trading axis")
         rows = np.arange(t_len) - d
@@ -321,9 +311,9 @@ class FinStrat:
 
         codes = np.zeros((t_len, n), dtype=np.int32)
         num_groups = 1
-        if self._neutralization.is_grouped:
+        if self.params.neutralization.is_grouped:
             col = {Neutralization.SECTOR: "Sector", Neutralization.INDUSTRY: "Industry"}.get(
-                self._neutralization, group_column
+                self.params.neutralization, group_column
             )
             if not col:
                 raise ValueError("group_column is required when neutralization='group'")
@@ -335,7 +325,7 @@ class FinStrat:
                 t, j = map(int, np.argwhere(missing)[0])
                 raise ValueError(f"Missing group label for {tickers[j]!r} at {cal[src[t]]}")
 
-        if self._nan_policy is NanPolicy.STRICT:
+        if self.params.nan_policy is NanPolicy.STRICT:
             bad = tradable & ~np.isfinite(raw_exec)
             if bad.any():
                 t = int(np.argwhere(bad)[0][0])
@@ -347,18 +337,18 @@ class FinStrat:
 
         rebalance = tradable.any(axis=1)
         gaps = self._decay_gaps(cal, rebalance)
-        mw = float(self._max_single_weight) if self._max_single_weight is not None else 0.0
+        mw = float(self.params.max_single_weight) if self.params.max_single_weight is not None else 0.0
         w = _post_alpha_pipeline(
             jnp.asarray(raw_exec),
             jnp.asarray(tradable),
             jnp.asarray(gaps),
             jnp.asarray(codes),
-            jnp.float32(self._decay),
+            jnp.float32(self.params.decay),
             jnp.float32(mw),
-            decay_mode=self._decay_mode,
-            decay_window=self._decay_window,
-            truncation=self._truncation,
-            neutralization=self._neutralization,
+            decay_mode=self.params.decay_mode,
+            decay_window=self.params.decay_window,
+            truncation=self.params.truncation,
+            neutralization=self.params.neutralization,
             num_groups=num_groups,
         )
         return SignalPanel(
@@ -388,7 +378,7 @@ class FinStrat:
     def _decay_gaps(self, cal: pd.DatetimeIndex, rebalance: np.ndarray) -> np.ndarray:
         """Bars since the previous rebalance, for decay (1 unless ``elapsed_trading_time``)."""
         gaps = np.ones(len(cal), dtype=np.int32)
-        if self._temporal_mode is not TemporalMode.ELAPSED_TRADING_TIME:
+        if self.params.temporal_mode is not TemporalMode.ELAPSED_TRADING_TIME:
             return gaps
         last: Optional[pd.Timestamp] = None
         for t in np.flatnonzero(rebalance):

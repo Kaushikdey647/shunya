@@ -28,7 +28,7 @@ class FinBT:
     :class:`~shunya.algorithm.finbt_results.FinBTResults`; the last one is also kept on
     :attr:`results`.
 
-    If ``fin_strat.neutralization == 'group'``, pass ``group_column`` naming a column present
+    If ``fin_strat.params.neutralization == 'group'``, pass ``group_column`` naming a column present
     on ``fin_ts.df`` for each ``(Ticker, Date)`` row (default ``Sector``). For ``'sector'`` /
     ``'industry'``, the panel must include ``Sector`` / ``Industry`` respectively.
 
@@ -63,7 +63,7 @@ class FinBT:
         self._costs = costs
         self._constraints = constraints
         self._group_column = group_column
-        n = fin_strat.neutralization
+        n = fin_strat.params.neutralization
         if n is Neutralization.GROUP:
             if not self._group_column:
                 self._group_column = "Sector"
