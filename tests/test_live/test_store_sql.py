@@ -32,7 +32,8 @@ def conn(monkeypatch: pytest.MonkeyPatch) -> FakeConnection:
     def _connect(url: str | None = None):
         yield fake
 
-    monkeypatch.setattr(store_mod, "connect", _connect)
+    monkeypatch.setattr(store_mod.base, "connect", _connect)
+    monkeypatch.setattr(store_mod.ledger, "connect", _connect)
     return fake
 
 

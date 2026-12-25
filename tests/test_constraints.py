@@ -11,9 +11,12 @@ from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finstrat import FinStrat, FinStratParams
 from shunya.algorithm.targets import (
+    apply_constraints_config,
     apply_group_gross_cap,
     apply_group_net_cap,
     cap_deltas_by_adv,
+    constraints_from_mapping,
+    constraints_to_mapping,
     enforce_turnover_budget,
     target_usd_universe,
 )
@@ -156,3 +159,19 @@ def test_constraints_config_validates_and_parses_modes():
     c = cfg.constraints
     assert c.breach_modes == (BreachMode.RESCALE, BreachMode.RAISE, BreachMode.RAISE, BreachMode.RAISE)
     assert c.group_caps_on
+
+
+def test_constraints_mapping_roundtrip_and_apply():
+    raw = {"turnover_budget_fraction": 0.1, "constraints_mode": "rescale"}
+    c = constraints_from_mapping(raw)
+    assert constraints_from_mapping(constraints_to_mapping(c)).turnover_budget_fraction == 0.1
+    out, msgs = apply_constraints_config(
+        {"AAA": 1000.0, "BBB": 0.0},
+        constraints=c,
+        groups={},
+        current_usd={"AAA": 0.0, "BBB": 0.0},
+        adv_usd={},
+    )
+    # limit = gross_target * 0.1 → rescaled notional ≈ 100
+    assert sum(abs(v) for v in out.values()) == pytest.approx(100.0)
+    assert msgs

@@ -14,6 +14,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from '@mantine/core'
@@ -31,7 +32,7 @@ import {
   liveResume,
   patchLiveSleeve,
 } from '../api/endpoints'
-import type { LiveBook, LiveKillLevel, LiveKillResult, LiveSleeve } from '../api/types'
+import type { ConstraintsConfig, LiveBook, LiveKillLevel, LiveKillResult, LiveSleeve } from '../api/types'
 import ApiErrorAlert from '../components/ApiErrorAlert'
 import PageScaffold from '../components/PageScaffold'
 import { useAdminToken } from '../hooks/useAdminToken'
@@ -197,17 +198,25 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
   const [universeId, setUniverseId] = useState<string | null>(null)
   const [weight, setWeight] = useState<number>(0.5)
   const [lookback, setLookback] = useState<number>(400)
+  const [constraintsJson, setConstraintsJson] = useState('')
   const alphasQ = useQuery({ queryKey: ['alphas', 'all'], queryFn: () => listAlphas({ limit: 200 }) })
   const universesQ = useQuery({ queryKey: ['universes', 'all'], queryFn: () => listUniverses({ limit: 200 }) })
   const deploy = useMutation({
-    mutationFn: () =>
-      liveDeploy(token, {
+    mutationFn: () => {
+      let constraints: ConstraintsConfig | undefined
+      const raw = constraintsJson.trim()
+      if (raw) {
+        constraints = JSON.parse(raw) as ConstraintsConfig
+      }
+      return liveDeploy(token, {
         alpha_id: alphaId!,
         universe_id: universeId!,
         lookback_days: lookback,
+        constraints,
         book_id: book?.id,
         weight,
-      }),
+      })
+    },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['liveStatus'] }),
   })
   return (
@@ -215,8 +224,9 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
       <Stack gap="sm">
         <Title order={4}>Deploy alpha as sleeve</Title>
         <Text size="xs" c="dimmed">
-          Freezes the alpha source, FinStrat config and universe tickers and pushes them to the hosted runner. Live v1
-          supports neutralization none/market and no fundamentals. Live bars come from the Alpaca SIP feed (split/dividend adjusted), the same feed backtests read.
+          Freezes the alpha source, FinStrat config, optional FinBT constraints and universe tickers and pushes them to
+          the hosted runner. Live v1 supports neutralization none/market. Group caps need Sector/Industry on the runner
+          DB. Live bars come from the Alpaca SIP feed (split/dividend adjusted), the same feed backtests read.
         </Text>
         <SimpleGrid cols={{ base: 1, md: 4 }}>
           <Select
@@ -236,6 +246,15 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
           <NumberInput label="Sleeve weight" min={0} max={1} step={0.05} value={weight} onChange={(v) => setWeight(Number(v))} />
           <NumberInput label="Lookback (days)" min={30} max={3650} value={lookback} onChange={(v) => setLookback(Number(v))} />
         </SimpleGrid>
+        <Textarea
+          label="Constraints JSON (optional)"
+          description='FinBT ConstraintsConfig, e.g. {"turnover_budget_fraction":0.5,"constraints_mode":"rescale"}'
+          minRows={2}
+          autosize
+          value={constraintsJson}
+          onChange={(e) => setConstraintsJson(e.currentTarget.value)}
+          styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
+        />
         <Group>
           <Button disabled={!alphaId || !universeId || !book} loading={deploy.isPending} onClick={() => deploy.mutate()}>
             Deploy to {book?.name ?? '(create a book first)'}

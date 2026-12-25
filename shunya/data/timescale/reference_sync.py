@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 
 from shunya.db.models import SecCompany as Company, SicCode, Symbol
 
+from .alpaca_fetch import raw_us_equity_assets
 from .alpaca_ingest import add_inactive_assets, alpaca_inactive_assets
 
 COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -141,11 +142,8 @@ class SecClient:
 
 def alpaca_tradable_assets(trading_client: Any) -> dict[str, str]:
     """``symbol -> asset id`` for active, tradable US equities."""
-    from alpaca.trading.enums import AssetClass, AssetStatus
-    from alpaca.trading.requests import GetAssetsRequest
-
-    assets = trading_client.get_all_assets(GetAssetsRequest(status=AssetStatus.ACTIVE, asset_class=AssetClass.US_EQUITY))
-    return {str(a.symbol).upper(): str(a.id) for a in assets if getattr(a, "tradable", False)}
+    assets = raw_us_equity_assets(trading_client, "active")
+    return {str(a["symbol"]).upper(): str(a["id"]) for a in assets if a.get("tradable")}
 
 
 # --- DB writes -------------------------------------------------------------------------------

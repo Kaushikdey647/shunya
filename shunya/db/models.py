@@ -434,6 +434,7 @@ class LiveStrategyVersion(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     alpha_source: Mapped[str] = mapped_column(Text, nullable=False)
     finstrat_config: Mapped[Any] = _jsonb("{}")
+    constraints: Mapped[Any] = _jsonb("{}")
     tickers: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     lookback_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("400"))
     created_at: Mapped[datetime] = _now_col()

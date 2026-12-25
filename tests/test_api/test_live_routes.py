@@ -51,9 +51,29 @@ def test_books_sleeves_and_versions(hosted) -> None:
     bad = c.post("/live/strategy-versions", headers=H,
                  json={"name": "x", "alpha_source": ALPHA, "finstrat_config": {"neutralization": "sector"}, "tickers": ["A"]})
     assert bad.status_code == 422
-    vid = c.post("/live/strategy-versions", headers=H,
-                 json={"name": "close", "alpha_source": ALPHA, "tickers": ["aapl", " msft "]}).json()["id"]
+    bad_c = c.post(
+        "/live/strategy-versions",
+        headers=H,
+        json={
+            "name": "x",
+            "alpha_source": ALPHA,
+            "tickers": ["A"],
+            "constraints": {"turnover_budget_fraction": 9},
+        },
+    )
+    assert bad_c.status_code == 422
+    vid = c.post(
+        "/live/strategy-versions",
+        headers=H,
+        json={
+            "name": "close",
+            "alpha_source": ALPHA,
+            "tickers": ["aapl", " msft "],
+            "constraints": {"turnover_budget_fraction": 0.4, "constraints_mode": "rescale"},
+        },
+    ).json()["id"]
     assert store.versions[vid].tickers == ["AAPL", "MSFT"]
+    assert store.versions[vid].constraints["turnover_budget_fraction"] == 0.4
 
     bid = c.post("/live/books", headers=H, json={"name": "main", "capital_fraction": 0.5}).json()["id"]
     assert c.post("/live/books", headers=H, json={"name": "second"}).status_code == 409

@@ -13,6 +13,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from shunya.algorithm.targets import constraints_from_mapping, constraints_to_mapping
 from shunya.enums import BookStatus, KillLevel, SleeveStatus
 from shunya.live.control import engage_kill, resume
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
@@ -66,6 +67,7 @@ class StrategyVersionIn(BaseModel):
     finstrat_config: Dict[str, Any] = Field(default_factory=dict)
     tickers: List[str] = Field(min_length=1, max_length=3000)
     lookback_days: int = Field(default=400, ge=30, le=3650)
+    constraints: Dict[str, Any] = Field(default_factory=dict)
 
 
 class BookIn(BaseModel):
@@ -144,6 +146,7 @@ def create_version(body: StrategyVersionIn, request: Request) -> Dict[str, Any]:
     """Validate (compiles alpha, live-supported config) and store a snapshot."""
     try:
         cfg = validate_live_strategy(body.alpha_source, body.finstrat_config)
+        constraints = constraints_to_mapping(constraints_from_mapping(body.constraints))
     except (UnsupportedForLive, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     vid = _store(request).create_version(
@@ -152,6 +155,7 @@ def create_version(body: StrategyVersionIn, request: Request) -> Dict[str, Any]:
         finstrat_config=cfg,
         tickers=sorted({t.strip().upper() for t in body.tickers if t.strip()}),
         lookback_days=body.lookback_days,
+        constraints=constraints if body.constraints else {},
     )
     return {"id": vid}
 

@@ -23,6 +23,7 @@ def baseline_sql() -> str:
 def test_alembic_revision_chain() -> None:
     script = ScriptDirectory.from_config(alembic_config())
     assert [r.revision for r in script.walk_revisions()] == [
+        "0003_live_strategy_constraints",
         "0002_drop_non_us_equity_indexes",
         "0001_baseline",
     ]

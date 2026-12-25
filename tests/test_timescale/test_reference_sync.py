@@ -97,11 +97,11 @@ def test_sec_client_sends_user_agent_and_pads_cik(monkeypatch: pytest.MonkeyPatc
 
 def test_alpaca_tradable_assets_filters_non_tradable() -> None:
     assets = [
-        SimpleNamespace(symbol="NVDA", id="a1", tradable=True),
-        SimpleNamespace(symbol="BRK.B", id="a2", tradable=True),
-        SimpleNamespace(symbol="XYZ", id="a3", tradable=False),
+        {"symbol": "NVDA", "id": "a1", "tradable": True, "exchange": "NASDAQ"},
+        {"symbol": "BRK.B", "id": "a2", "tradable": True, "exchange": "TXSE"},  # venue unknown to alpaca-py's enum
+        {"symbol": "XYZ", "id": "a3", "tradable": False},
     ]
-    client = SimpleNamespace(get_all_assets=lambda req: assets)
+    client = SimpleNamespace(get=lambda path, params: assets)
     assert rs.alpaca_tradable_assets(client) == {"NVDA": "a1", "BRK.B": "a2"}
 
 
@@ -123,10 +123,8 @@ class _Sec:
 def test_sync_reference_order_and_failure_isolation() -> None:
     conn = FakeEngine({"FROM sec_companies": [("0001045810",), ("0000000002",)], "count(": [(1,)]})
     sec = _Sec(fail={"0000000002"})
-    from alpaca.trading.enums import AssetStatus
-
-    active = [SimpleNamespace(symbol="NVDA", id="a1", tradable=True)]
-    client = SimpleNamespace(get_all_assets=lambda req: active if req.status == AssetStatus.ACTIVE else [])
+    active = [{"symbol": "NVDA", "id": "a1", "tradable": True}]
+    client = SimpleNamespace(get=lambda path, params: active if params["status"] == "active" else [])
     stats = rs.sync_reference(conn, sec=sec, trading_client=client, log=lambda m: None)
     assert stats == {
         "sec_tickers": 1,

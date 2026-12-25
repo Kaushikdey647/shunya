@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import fields
+from typing import Any
 
 import jax.numpy as jnp
 import numpy as np
 
 from ..enums import BreachMode
+from .backtest_config import DEFAULT_CONSTRAINTS, ConstraintsConfig
 
 
 def target_usd_universe(
@@ -237,3 +240,91 @@ def cap_deltas_by_adv(
                 )
             out[sym] = cap_abs if d > 0 else -cap_abs
     return out, breached
+
+
+def constraints_from_mapping(raw: Mapping[str, Any] | None) -> ConstraintsConfig:
+    """Parse a JSON-ish mapping into :class:`ConstraintsConfig` (empty → defaults / all off)."""
+    if not raw:
+        return DEFAULT_CONSTRAINTS
+    allowed = {f.name for f in fields(ConstraintsConfig)}
+    return ConstraintsConfig(**{k: v for k, v in raw.items() if k in allowed})
+
+
+def constraints_to_mapping(c: ConstraintsConfig) -> dict[str, Any]:
+    """JSON-serializable form of :class:`ConstraintsConfig` (enums as strings)."""
+    return {
+        "sector_gross_cap_fraction": c.sector_gross_cap_fraction,
+        "sector_cap_mode": str(c.sector_cap_mode),
+        "sector_group_column": c.sector_group_column,
+        "group_net_cap_fraction": c.group_net_cap_fraction,
+        "turnover_budget_fraction": c.turnover_budget_fraction,
+        "adv_participation_fraction": c.adv_participation_fraction,
+        "constraints_mode": str(c.constraints_mode),
+    }
+
+
+def apply_constraints_config(
+    targets: Mapping[str, float],
+    *,
+    constraints: ConstraintsConfig,
+    groups: Mapping[str, str],
+    current_usd: Mapping[str, float],
+    adv_usd: Mapping[str, float],
+) -> tuple[dict[str, float], list[str]]:
+    """
+    Apply FinBT-style constraints to dollar targets (dict helpers shared with the JAX kernels).
+
+    Order matches the simulator: group gross → group net → turnover → ADV (on deltas).
+    Returns ``(adjusted_targets, messages)``; empty ``messages`` when nothing fired.
+    """
+    out = {k: float(v) for k, v in targets.items()}
+    for k, v in current_usd.items():
+        out.setdefault(k, 0.0)
+        _ = v
+    messages: list[str] = []
+    mode = constraints.constraints_mode
+
+    if constraints.sector_gross_cap_fraction is not None:
+        out, breached = apply_group_gross_cap(
+            out,
+            groups,
+            max_group_gross_fraction=float(constraints.sector_gross_cap_fraction),
+            on_breach=constraints.sector_cap_mode,
+        )
+        if breached:
+            messages.append(f"group_gross_cap:{','.join(breached)}")
+
+    if constraints.group_net_cap_fraction is not None:
+        out, breached = apply_group_net_cap(
+            out,
+            groups,
+            max_group_net_fraction=float(constraints.group_net_cap_fraction),
+            on_breach=mode,
+        )
+        if breached:
+            messages.append(f"group_net_cap:{','.join(breached)}")
+
+    if constraints.turnover_budget_fraction is not None:
+        out, turnover, limit = enforce_turnover_budget(
+            out,
+            current_usd,
+            max_turnover_fraction=float(constraints.turnover_budget_fraction),
+            on_breach=mode,
+        )
+        if turnover > limit + 1e-9:
+            messages.append(f"turnover_budget:{turnover:.4g}>{limit:.4g}")
+
+    if constraints.adv_participation_fraction is not None:
+        universe = sorted(out)
+        deltas = broker_deltas(out, current_usd, universe)
+        capped, breached = cap_deltas_by_adv(
+            deltas,
+            adv_usd,
+            max_adv_fraction=float(constraints.adv_participation_fraction),
+            on_breach=mode,
+        )
+        out = {k: float(current_usd.get(k, 0.0)) + float(capped.get(k, 0.0)) for k in universe}
+        if breached:
+            messages.append(f"adv_cap:{','.join(sorted(breached)[:20])}")
+
+    return out, messages

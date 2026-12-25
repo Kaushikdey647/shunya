@@ -1,19 +1,14 @@
-"""Instrument search over the local ``symbols`` table (Alpaca/SEC reference)."""
+"""Instrument search: shape DB rows into API DTOs."""
 
 from __future__ import annotations
 
 import logging
 
-from sqlalchemy import case, or_, select
-
+from api.repositories.instruments import search_symbol_rows
 from api.schemas import InstrumentSearchQuote, InstrumentSearchResponse
 from api.services.market_symbols import SYMBOL_RE
-from shunya.db.engine import connect
-from shunya.db.models import Symbol
 
 _log = logging.getLogger(__name__)
-
-_SEARCH_LIMIT = 25
 
 
 def search_instruments_from_db(q: str, *, dsn: str | None = None) -> InstrumentSearchResponse:
@@ -22,46 +17,28 @@ def search_instruments_from_db(q: str, *, dsn: str | None = None) -> InstrumentS
 
     Prefers rows with ``has_alpaca_data``. Returns quotes only (empty news/nav).
     """
-    query = q.strip()
-    if not query:
-        return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
-
-    pattern, prefix = f"%{query}%", f"{query}%"
-    stmt = (
-        select(Symbol.ticker, Symbol.name, Symbol.mic)
-        .where(or_(Symbol.ticker.ilike(pattern), Symbol.name.ilike(pattern)))
-        .order_by(
-            case((Symbol.has_alpaca_data, 0), else_=1),
-            case((Symbol.ticker.ilike(prefix), 0), else_=1),
-            Symbol.ticker,
-        )
-        .limit(_SEARCH_LIMIT)
-    )
     try:
-        with connect(dsn) as conn:
-            rows = conn.execute(stmt).all()
+        rows = search_symbol_rows(q, dsn=dsn)
     except RuntimeError:
         _log.warning("instrument search: database not configured")
         return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — per-request isolation; empty quotes to the client
         _log.warning("instrument search query failed: %s", exc)
         return InstrumentSearchResponse(quotes=[], news=[], nav_links=[])
 
     quotes: list[InstrumentSearchQuote] = []
     seen: set[str] = set()
-    for ticker, name, exchange in rows:
-        if not isinstance(ticker, str):
-            continue
-        sym = ticker.strip().upper()
+    for row in rows:
+        sym = row.ticker.strip().upper()
         if not SYMBOL_RE.match(sym) or sym in seen:
             continue
         seen.add(sym)
         quotes.append(
             InstrumentSearchQuote(
                 symbol=sym,
-                shortname=name if isinstance(name, str) else None,
-                longname=name if isinstance(name, str) else None,
-                exchange=exchange if isinstance(exchange, str) else None,
+                shortname=row.name,
+                longname=row.name,
+                exchange=row.mic,
                 quote_type=None,
             )
         )

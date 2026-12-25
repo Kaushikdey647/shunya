@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from shunya.algorithm.portfolio_manager import allocate_proportional_by_request, sum_target_maps
 from shunya.algorithm.reconciliation import required_delta_shares
 from shunya.algorithm.risk_engine import PortfolioRiskEngine, RiskVetConfig
+from shunya.algorithm.targets import apply_constraints_config, constraints_from_mapping
 from shunya.data.fints import finTs
 from shunya.enums import KillLevel, OrderSide, RunStatus, SleeveStatus, TickStatus
 from shunya.live import signals
@@ -143,6 +144,38 @@ def check_equity_guards(book: Book, equity: float, cfg: RunnerConfig) -> float:
     return hwm
 
 
+def _apply_sleeve_constraints(
+    usd: Dict[str, float],
+    sleeve: Sleeve,
+    fts: finTs,
+    signal_day: date,
+    closes: Mapping[str, float],
+    prev_shares: Mapping[str, float],
+) -> Tuple[Dict[str, float], List[str]]:
+    """Apply stored FinBT :class:`~shunya.algorithm.backtest_config.ConstraintsConfig` to sleeve dollar targets."""
+    cons = constraints_from_mapping(sleeve.version.constraints)
+    active = (
+        cons.sector_gross_cap_fraction is not None
+        or cons.group_net_cap_fraction is not None
+        or cons.turnover_budget_fraction is not None
+        or cons.adv_participation_fraction is not None
+    )
+    if not active:
+        return usd, []
+    groups: Dict[str, str] = {}
+    if cons.group_caps_on:
+        groups = signals.groups_on(fts, signal_day, cons.sector_group_column)
+    adv = signals.adv_usd_on(fts, signal_day) if cons.adv_participation_fraction is not None else {}
+    current = {k: float(q) * float(closes.get(k, 0.0)) for k, q in prev_shares.items()}
+    try:
+        adjusted, msgs = apply_constraints_config(
+            usd, constraints=cons, groups=groups, current_usd=current, adv_usd=adv
+        )
+    except ValueError as exc:
+        raise AutoHalt(f"sleeve {sleeve.id} constraint breach: {exc}") from exc
+    return adjusted, [f"sleeve {sleeve.id}: {m}" for m in msgs]
+
+
 def plan_book(
     book: Book,
     sleeves: Sequence[Sleeve],
@@ -153,7 +186,7 @@ def plan_book(
     cfg: RunnerConfig,
     load_fin_ts: FinTsLoader,
 ) -> BookPlan:
-    """Compute sleeve targets → net → risk vet → whole-share deltas vs Alpaca positions."""
+    """Compute sleeve targets → constraints → net → risk vet → whole-share deltas vs Alpaca positions."""
     acct = broker.account()
     if acct.trading_blocked:
         raise AutoHalt(f"Alpaca account trading_blocked (status={acct.status})")
@@ -177,6 +210,7 @@ def plan_book(
             closes[sym] = positions[sym].current_price
 
     sleeve_usd: Dict[str, Dict[str, float]] = {}
+    constraint_msgs: List[str] = []
     for s in live:
         prev = ledger.get(s.id, {})
         if s.status is SleeveStatus.ACTIVE:
@@ -184,7 +218,10 @@ def plan_book(
             strat = signals.build_strategy(fts, s.version.alpha_source, s.version.finstrat_config)
             w = signals.sleeve_weights(strat, signal_day, universe=s.version.tickers, long_only=True)
             ramp = min(1.0, (s.runs_completed + 1) / max(1, s.ramp_days))
-            sleeve_usd[s.id] = {k: v * s.weight * ramp * book_capital for k, v in w.items()}
+            usd = {k: v * s.weight * ramp * book_capital for k, v in w.items()}
+            usd, msgs = _apply_sleeve_constraints(usd, s, fts, signal_day, closes, prev)
+            sleeve_usd[s.id] = usd
+            constraint_msgs.extend(msgs)
         elif s.status is SleeveStatus.PAUSED:  # hold current recorded shares
             sleeve_usd[s.id] = {k: q * closes.get(k, 0.0) for k, q in prev.items()}
         else:  # draining → flat
@@ -265,7 +302,7 @@ def plan_book(
         target_shares=target_shares,
         orders=orders,
         flags=list(vet.flags),
-        messages=list(vet.messages),
+        messages=[*constraint_msgs, *vet.messages],
     )
 
 

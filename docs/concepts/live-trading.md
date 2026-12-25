@@ -19,7 +19,7 @@ UI ─► local API ─(SHUNYA_LIVE_URL + token)────► api.live_main (s
 | `shunya/live/signals.py` | Loads bars and takes the signal-date row of `FinStrat.weights()` over the lookback, so decay matches the backtest |
 | `shunya/live/broker.py` | Alpaca REST access; every submit re-checks the kill switch |
 | `shunya/live/control.py` | Sticky kill switch: `halt` / `cancel` / `flatten` |
-| `shunya/live/store.py` | `live_*` tables |
+| `shunya/live/store/` | `live_*` tables (`PostgresLiveStore`) |
 | `api/live_main.py`, `api/routers/live.py` | Hosted API, authenticated with `X-Shunya-Live-Token` |
 | `api/routers/live_bridge.py` | Local proxy: deploy, status, kill fallback |
 | `ui/src/pages/LivePage.tsx` | Live dashboard (polls every 15 s) |
@@ -44,15 +44,16 @@ The runner fetches daily bars from Alpaca REST (`AlpacaHistoricalMarketDataProvi
 
 ## Books and sleeves
 
-- **Strategy version:** a frozen snapshot of alpha source, FinStrat config, ticker list and lookback. The hosted runner never reads research tables.
+- **Strategy version:** a frozen snapshot of alpha source, FinStrat config, optional FinBT `constraints` JSON, ticker list and lookback. The hosted runner never reads research tables.
 - **Book:** a fraction of account equity plus a `risk_config` (`max_drawdown`, `max_single_name_fraction` default 0.10, `max_rejections` default 3, `max_equity_jump` default 0.25). v1 allows one active book per account.
 - **Sleeve:** a strategy version with a weight in its book.
   - `active`: trades its signal. `ramp_days` phases in a new sleeve's weight.
   - `paused`: holds its recorded shares.
   - `draining`: target 0.
   - `retired`: ignored.
+- **Constraints:** when a version stores `ConstraintsConfig` (group gross/net, turnover budget, ADV participation), `plan_book` applies the shared dict helpers from `shunya.algorithm.targets` per active sleeve before book-level risk vetting. Group caps need Sector/Industry on the panel (`DATABASE_URL` + `symbol_reference`); ADV uses signal-day `Close * Volume`. Breach mode `raise` auto-halts.
 - **Netting:** sleeve targets are summed, vetted by `PortfolioRiskEngine` (book gross cap and single-name cap; see [Strategy and backtest](strategy-and-backtest.md#risk-vetting)), rounded to whole shares and netted against Alpaca positions and working orders.
-- **v1 limits:** long-only; neutralization `none` or `market` only (sector/industry labels are not loaded live); `FinBT` post-pass caps (sector, turnover, ADV) are not applied live.
+- **v1 limits:** long-only; neutralization `none` or `market` only (sector/industry neutralization still unsupported live).
 
 ## Kill switch
 

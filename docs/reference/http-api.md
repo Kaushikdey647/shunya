@@ -154,7 +154,7 @@ The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_
 |-------|---------|
 | `GET /live/status` | Hosted status; when the runner is unreachable and `SHUNYA_API_ALPACA_ENABLED=true`, a read-only Alpaca view (account, positions, open orders, clock). |
 | `POST /live/kill`, `POST /live/resume` | Forwarded; with `SHUNYA_API_ALPACA_ENABLED`, kill falls back to cancelling/flattening at Alpaca directly with local keys when the runner is unreachable. |
-| `POST /live/deploy` | Validate an alpha for live use, freeze its source, FinStrat config and tradable tickers as a strategy version, optionally attach it as a sleeve. |
+| `POST /live/deploy` | Validate an alpha for live use, freeze its source, FinStrat config, optional FinBT `constraints` and tradable tickers as a strategy version, optionally attach it as a sleeve. |
 | `GET`, `POST /live/books`; `PATCH /live/books/{book_id}`; `PATCH /live/books/{book_id}/sleeves/{sleeve_id}` | Books and sleeves. |
 | `GET /live/strategy-versions`, `GET /live/runs`, `GET /live/runs/{run_id}`, `GET /live/audit` | Read-through. |
 

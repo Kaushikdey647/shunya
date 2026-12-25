@@ -8,11 +8,13 @@ import logging
 import os
 import sys
 from datetime import datetime, timezone
-from functools import partial
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider
+from shunya.data.timescale.classifications import load_classifications_for_tickers
 from shunya.data.timescale.sec_facts_provider import SecCompanyfactsFundamentalProvider
+from shunya.db.engine import database_url
+from shunya.db.migrate import upgrade
 from shunya.enums import TickStatus
 from shunya.integration.alpaca_settings import build_trading_client, load_alpaca_settings_from_env
 from shunya.live import signals
@@ -20,22 +22,30 @@ from shunya.live.broker import AlpacaBroker
 from shunya.live.control import engage_kill, read_control, resume
 from shunya.live.runner import FinTsLoader, RunnerConfig, plan_book, plan_sessions, tick
 from shunya.live.status import build_status
-from shunya.db.engine import database_url
-from shunya.db.migrate import upgrade
 from shunya.live.store import PostgresLiveStore
 
 
 def _fin_ts_loader() -> FinTsLoader:
-    """Alpaca daily bars, plus SEC ``fun.*`` when the market-data DSN is configured (same store as backtests)."""
+    """Alpaca daily bars, plus SEC ``fun.*`` / Sector labels when the market-data DSN is set (same store as backtests)."""
     try:
         market_dsn = database_url()
     except RuntimeError:
         market_dsn = None
-    return partial(
-        signals.load_daily_fin_ts,
-        market_data=AlpacaHistoricalMarketDataProvider(max_missing_fraction=signals.MAX_MISSING_FRACTION),
-        fundamental_data=SecCompanyfactsFundamentalProvider(dsn=market_dsn) if market_dsn else None,
-    )
+    market_data = AlpacaHistoricalMarketDataProvider(max_missing_fraction=signals.MAX_MISSING_FRACTION)
+    fund = SecCompanyfactsFundamentalProvider(dsn=market_dsn) if market_dsn else None
+
+    def load(tickers: Sequence[str], signal_date, lookback_days: int):
+        classifications = load_classifications_for_tickers(tickers) if market_dsn is not None else None
+        return signals.load_daily_fin_ts(
+            tickers,
+            signal_date,
+            lookback_days,
+            market_data=market_data,
+            fundamental_data=fund,
+            classifications=classifications,
+        )
+
+    return load
 
 
 def _broker_and_store() -> tuple[AlpacaBroker, PostgresLiveStore]:

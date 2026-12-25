@@ -19,6 +19,7 @@ from shunya.live.runner import (
     RunnerConfig,
     allocate_fills,
     client_order_id,
+    plan_book,
     plan_sessions,
     tick,
 )
@@ -252,6 +253,28 @@ def test_sleeve_weights_rejects_stale_panel() -> None:
     fs = FinStrat(fts, lambda ctx: ctx.close, FinStratParams(neutralization="none"))
     with pytest.raises(StaleDataError):
         sleeve_weights(fs, date(2026, 11, 3), universe=TICKERS)
+
+
+def test_plan_book_applies_stored_turnover_constraint() -> None:
+    store, broker, book, loader, _ = _setup(risk={"max_single_name_fraction": 1.0})
+    sleeve = next(iter(store.sleeves.values()))
+    store.sleeves[sleeve.id] = replace(
+        sleeve,
+        version=replace(sleeve.version, constraints={"turnover_budget_fraction": 0.05, "constraints_mode": "rescale"}),
+    )
+    now = ny(date(2026, 11, 3), 20, 30).astimezone(UTC)
+    plan = plan_sessions(broker, now)
+    bp = plan_book(
+        book,
+        store.list_sleeves(book.id),
+        store.get_sleeve_positions(book.id),
+        broker,
+        plan,
+        cfg=RunnerConfig(),
+        load_fin_ts=loader,
+    )
+    assert any("turnover_budget" in m for m in bp.messages)
+    assert sum(abs(r["target_usd"]) for r in bp.sleeve_rows) <= 0.05 * bp.book_capital + 1.0
 
 
 def test_validate_live_strategy_rejects_unsupported() -> None:

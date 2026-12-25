@@ -55,11 +55,13 @@ def load_daily_fin_ts(
     *,
     market_data: MarketDataProvider,
     fundamental_data: Optional[FundamentalDataProvider] = None,
+    classifications: Optional[Mapping[str, Mapping[str, str]]] = None,
 ) -> finTs:
     """Daily bars ``[signal_date - lookback_days, signal_date]`` (Alpaca, split/dividend adjusted, by default).
 
     Missing symbols (up to :data:`MAX_MISSING_FRACTION`) and NaN bars are tolerated; FinStrat skips non-finite names per date.
     More missing than that raises :class:`StaleDataError` (the runner auto-halts).
+    Pass ``classifications`` (Sector/Industry) when live sleeves store group caps.
     """
     start = pd.Timestamp(signal_date - timedelta(days=int(lookback_days)))
     end = pd.Timestamp(signal_date + timedelta(days=1))  # end exclusive
@@ -72,7 +74,7 @@ def load_daily_fin_ts(
             strict_provider_universe=False,
             strict_ohlcv=False,
         )
-        return finTs(config, market_data, fundamental_data=fundamental_data)
+        return finTs(config, market_data, classifications=classifications, fundamental_data=fundamental_data)
     except ValueError as exc:
         raise StaleDataError(f"daily bars unusable: {exc}") from exc
 
@@ -133,4 +135,34 @@ def closes_on(fts: finTs, on: date) -> Dict[str, float]:
         c = float(row.get("Close", np.nan))
         if math.isfinite(c) and c > 0:
             out[str(ticker)] = c
+    return out
+
+
+def groups_on(fts: finTs, on: date, column: str) -> Dict[str, str]:
+    """Group label per ticker on ``on`` from a panel column (e.g. ``Sector``)."""
+    if column not in fts.df.columns:
+        raise StaleDataError(
+            f"group column {column!r} missing from panel; load classifications for live group caps"
+        )
+    dates = pd.DatetimeIndex(fts.df.index.get_level_values("Date"))
+    sub = fts.df[dates.date == on]
+    out: Dict[str, str] = {}
+    for (ticker, _), row in sub.iterrows():
+        val = row.get(column)
+        if val is None or (isinstance(val, float) and math.isnan(val)) or str(val) == "":
+            continue
+        out[str(ticker)] = str(val)
+    return out
+
+
+def adv_usd_on(fts: finTs, on: date) -> Dict[str, float]:
+    """Dollar ADV proxy per ticker on ``on``: ``Close * Volume`` (same as the FinBT simulator)."""
+    dates = pd.DatetimeIndex(fts.df.index.get_level_values("Date"))
+    sub = fts.df[dates.date == on]
+    out: Dict[str, float] = {}
+    for (ticker, _), row in sub.iterrows():
+        c = float(row.get("Close", np.nan))
+        v = float(row.get("Volume", np.nan))
+        if math.isfinite(c) and math.isfinite(v) and c > 0 and v > 0:
+            out[str(ticker)] = c * v
     return out

@@ -176,6 +176,7 @@ class DeployIn(BaseModel):
     name: Optional[str] = None
     lookback_days: int = Field(default=400, ge=30, le=3650)
     finstrat_config: Optional[Dict[str, Any]] = None
+    constraints: Optional[Dict[str, Any]] = None
     book_id: Optional[str] = None
     weight: Optional[float] = Field(default=None, ge=0, le=1)
     ramp_days: int = Field(default=1, ge=1, le=60)
@@ -220,6 +221,7 @@ def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
             "finstrat_config": cfg,
             "tickers": tickers,
             "lookback_days": body.lookback_days,
+            "constraints": body.constraints or {},
         },
     )
     out: Dict[str, Any] = {

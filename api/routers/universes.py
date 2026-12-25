@@ -23,6 +23,7 @@ from api.schemas import (
     UniverseTickerListOut,
 )
 from api.services.universe_return_analytics import compute_universe_return_analytics
+from api.services.universe_summary import compute_universe_summary
 from shunya.data.market_data.settings import market_data_settings
 from shunya.enums import Feed
 from shunya.errors import ErrorCode, ShunyaError
@@ -237,9 +238,9 @@ async def get_universe_return_analytics(
 
 @router.get("/{universe_id}/summary", response_model=UniverseSummaryOut)
 def universe_summary(universe_id: str) -> UniverseSummaryOut:
-    """Returns sector/industry breakdown from universes_repo.universe_summary."""
+    """Returns sector/industry breakdown from the universe summary service."""
     uid = _require_uuid(universe_id)
-    row = universes_repo.universe_summary(uid)
+    row = compute_universe_summary(uid)
     if row is None:
         raise ShunyaError("Universe not found.", code=ErrorCode.UNIVERSE_NOT_FOUND, http_status=404)
     return row

@@ -194,13 +194,26 @@ class MemStore:
     def list_audit(self, limit: int = 50) -> List[Dict[str, Any]]:
         return [{"actor": a, "action": b, "detail": c} for a, b, c in reversed(self.audits)][:limit]
 
-    def create_version(self, *, name, alpha_source, finstrat_config, tickers, lookback_days) -> str:
+    def create_version(
+        self, *, name, alpha_source, finstrat_config, tickers, lookback_days, constraints=None
+    ) -> str:
         vid = uuid.uuid4().hex
-        self.versions[vid] = StrategyVersion(vid, name, alpha_source, dict(finstrat_config), list(tickers), lookback_days)
+        self.versions[vid] = StrategyVersion(
+            vid,
+            name,
+            alpha_source,
+            dict(finstrat_config),
+            list(tickers),
+            lookback_days,
+            dict(constraints or {}),
+        )
         return vid
 
     def list_versions(self) -> List[Dict[str, Any]]:
-        return [{"id": v.id, "name": v.name, "n_tickers": len(v.tickers)} for v in self.versions.values()]
+        return [
+            {"id": v.id, "name": v.name, "n_tickers": len(v.tickers), "constraints": dict(v.constraints)}
+            for v in self.versions.values()
+        ]
 
     def create_book(self, *, name, capital_fraction, risk_config, status="active") -> str:
         bid = str(uuid.uuid4())

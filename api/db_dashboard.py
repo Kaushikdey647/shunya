@@ -10,6 +10,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from api.repositories import data_dashboard as dash_repo
 from api.risk_metrics import per_bar_return_stats_with_ppy
 from api.schemas import (
     ClassificationLabelCount,
@@ -18,12 +19,10 @@ from api.schemas import (
     TickerDashboardRow,
     TickerRiskRow,
 )
-from sqlalchemy import BigInteger, func, select
 
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider
 from shunya.db.engine import connect, database_url
-from shunya.db.models import AlpacaBarDaily as B, Symbol, symbol_reference as R
 from shunya.enums import Feed
 
 BucketLiteral = Literal["auto", "day", "week", "month"]
@@ -203,22 +202,13 @@ def compute_data_dashboard(
     max_tickers = _env_max_tickers()
 
     with connect(dsn) as conn:
-        ref_start, ref_end = conn.execute(
-            select(func.min(B.session_date), func.max(B.session_date)).where(B.feed == feed)
-        ).one()
+        ref_start, ref_end = dash_repo.feed_bar_date_range(conn, feed)
         if ref_start is None:
             raise ValueError("no daily bars for this feed")
         t0 = pd.Timestamp(ref_start)
         t1 = pd.Timestamp(ref_end)
         gran = resolve_bucket_granularity(t0, t1, bucket, max_buckets=max_buckets)
-
-        sym_rows = conn.execute(
-            select(Symbol.ticker, func.min(B.session_date), func.max(B.session_date), func.count().cast(BigInteger))
-            .join(Symbol, Symbol.id == B.symbol_id)
-            .where(B.feed == feed)
-            .group_by(Symbol.id, Symbol.ticker)
-            .order_by(Symbol.ticker.asc())
-        ).all()
+        sym_rows = dash_repo.symbol_bar_stats(conn, feed)
 
     truncated = False
     if max_tickers is not None and len(sym_rows) > max_tickers:
@@ -257,14 +247,8 @@ def compute_data_dashboard(
 
     presence_bits: dict[str, list[int]] = {t: [0] * n_full for t in tickers_ordered}
 
-    presence_stmt = (
-        select(Symbol.ticker, func.date_trunc(gran, B.session_date))
-        .distinct()
-        .join(Symbol, Symbol.id == B.symbol_id)
-        .where(B.feed == feed, Symbol.ticker.in_(tickers_ordered))
-    )
     with connect(dsn) as conn:
-        presence_rows = conn.execute(presence_stmt).all()
+        presence_rows = dash_repo.presence_bucket_rows(conn, feed, tickers_ordered, gran)
     for tk, bk in presence_rows:
         tk_s = str(tk)
         if tk_s not in presence_bits:
@@ -348,14 +332,8 @@ def compute_data_dashboard(
 
     n_buck = len(bucket_meta_final)
 
-    sector_counts: list[ClassificationLabelCount] = []
-    industry_counts: list[ClassificationLabelCount] = []
     with connect(dsn) as conn:
-        cls_rows = conn.execute(
-            select(func.coalesce(R.c.sector, "Unknown"), func.coalesce(R.c.industry, "Unknown")).where(
-                R.c.ticker.in_(tickers_ordered)
-            )
-        ).all()
+        cls_rows = dash_repo.classification_labels(conn, tickers_ordered)
     sec_c: Counter[str] = Counter()
     ind_c: Counter[str] = Counter()
     for sec, ind in cls_rows:

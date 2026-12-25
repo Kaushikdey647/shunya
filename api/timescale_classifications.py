@@ -1,29 +1,5 @@
-"""Load SEC sector / industry (view ``symbol_reference``) from Timescale for finTs."""
+"""Re-export: classifications live in ``shunya.data.timescale.classifications``."""
 
-from __future__ import annotations
+from shunya.data.timescale.classifications import load_classifications_for_tickers
 
-from typing import Mapping
-
-from sqlalchemy import func, select
-
-from shunya.db.engine import connect
-from shunya.db.models import symbol_reference as R
-
-
-def load_classifications_for_tickers(ticker_list: list[str]) -> Mapping[str, Mapping[str, str]]:
-    """
-    Sector is the SEC owner org, industry the SIC description (``sync-reference``).
-
-    Maps DB lowercase columns to finTs keys ``Sector`` and ``Industry``.
-    """
-    if not ticker_list:
-        return {}
-    stmt = select(R.c.ticker, func.coalesce(R.c.sector, ""), func.coalesce(R.c.industry, "")).where(
-        R.c.ticker.in_([str(t) for t in ticker_list]), R.c.sic.is_not(None)
-    )
-    with connect() as conn:
-        rows = conn.execute(stmt).all()
-    return {
-        str(t): {"Sector": str(sec) or "UnknownSector", "Industry": str(ind) or "UnknownIndustry"}
-        for t, sec, ind in rows
-    }
+__all__ = ["load_classifications_for_tickers"]

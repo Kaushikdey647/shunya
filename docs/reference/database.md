@@ -71,7 +71,7 @@ Created by the Alembic baseline (`shunya-live migrate` or `shunya-timescale migr
 | `live_control` | `id` = 1 | Kill switch: `state` (`armed`, `halted`), `level` (`halt`, `cancel`, `flatten`), `reason`, `actor`. |
 | `live_heartbeat` | `id` = 1 | `last_tick_at`, `last_result`. |
 | `live_audit` | `id` bigserial | `ts`, `actor`, `action`, `detail` jsonb. |
-| `live_strategy_versions` | `id` uuid | Frozen `alpha_source`, `finstrat_config`, `tickers` text[], `lookback_days` (default 400). |
+| `live_strategy_versions` | `id` uuid | Frozen `alpha_source`, `finstrat_config`, `constraints` jsonb (FinBT `ConstraintsConfig`), `tickers` text[], `lookback_days` (default 400). |
 | `live_books` | `id` uuid; `name` unique | `status` (`active`, `inactive`); at most one active book (partial unique index). |
 | `live_sleeves` | `id` uuid | `book_id` → `live_books`, `version_id` → `live_strategy_versions`, `status` (`active`, `paused`, `draining`, `retired`). |
 | `live_runs` | `id` uuid; unique (`book_id`, `session_date`) | `status` (`running`, `submitted`, `reconciling`, `reconciled`, `failed`, `skipped`). |

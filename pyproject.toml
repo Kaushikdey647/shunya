@@ -173,4 +173,5 @@ source_modules = ["shunya.live"]
 forbidden_modules = ["shunya.data.timescale"]
 ignored_imports = [
     "shunya.live.cli -> shunya.data.timescale.sec_facts_provider",
+    "shunya.live.cli -> shunya.data.timescale.classifications",
 ]

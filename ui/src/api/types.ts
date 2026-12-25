@@ -768,6 +768,7 @@ export interface LiveDeployBody {
   alpha_id: string
   universe_id?: string
   lookback_days?: number
+  constraints?: ConstraintsConfig
   book_id?: string
   weight?: number
   ramp_days?: number

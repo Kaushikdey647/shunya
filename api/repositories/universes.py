@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import statistics
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import UUID
@@ -13,12 +13,10 @@ from sqlalchemy.exc import IntegrityError
 
 from api.repositories.ids import is_unique_violation, parse_uuid
 from api.schemas import (
-    UniverseBreakdownSlice,
     UniverseCreate,
     UniverseMemberOut,
     UniverseOut,
     UniversePatch,
-    UniverseSummaryOut,
 )
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.timescale.sec_facts_provider import latest_market_caps
@@ -242,64 +240,36 @@ def replace_members(universe_id: str, tickers: list[str]) -> None:
         _insert_members(conn, u, list(mapping.values()))
 
 
-def _counted_label(label: Optional[str], key: Optional[str]) -> bool:
-    """A classification counts in a breakdown unless its key is blank or its label is a placeholder."""
-    if not (key or "").strip():
-        return False
-    return (label or "").strip().lower() not in ("", "other", "unknown")
+@dataclass(frozen=True)
+class UniverseSummaryInputs:
+    """Raw rows for :func:`api.services.universe_summary.build_universe_summary`."""
+
+    member_count: int
+    class_rows: list[Any]  # sector / industry / sic triples
+    market_caps: list[float]
 
 
-def _breakdown(counts: dict[str, int]) -> list[UniverseBreakdownSlice]:
-    """Label counts as slices with their share of the total."""
-    denom = sum(counts.values()) or 1
-    return [
-        UniverseBreakdownSlice(label=k, count=v, fraction=round(v / denom, 6))
-        for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    ]
-
-
-def universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
-    """Aggregate sector/industry breakdown and median market cap (SEC shares × close) for members."""
+def fetch_universe_summary_inputs(universe_id: str) -> Optional[UniverseSummaryInputs]:
+    """Load member count, classifications and market caps for a universe (no aggregation)."""
     u = parse_uuid(universe_id)
     if u is None:
         return None
     with connect() as conn:
         member_count = int(conn.scalar(select(func.count()).select_from(M).where(M.universe_id == u)) or 0)
         if member_count == 0:
-            return UniverseSummaryOut(
-                member_count=0,
-                classified_for_breakdown_count=0,
-                sector_breakdown=[],
-                industry_breakdown=[],
-                market_cap_coverage_count=0,
-                median_market_cap=None,
-            )
-        class_rows = conn.execute(
-            select(R.c.sector, R.c.industry, R.c.sic)
-            .join(M, M.symbol_id == R.c.symbol_id)
-            .where(M.universe_id == u)
-        ).all()
+            return UniverseSummaryInputs(member_count=0, class_rows=[], market_caps=[])
+        class_rows = list(
+            conn.execute(
+                select(R.c.sector, R.c.industry, R.c.sic)
+                .join(M, M.symbol_id == R.c.symbol_id)
+                .where(M.universe_id == u)
+            ).all()
+        )
         caps = list(
             latest_market_caps(
                 conn, _tradable_member_tickers(conn, u), feed=market_data_settings().stored_feed
             ).values()
         )
+    return UniverseSummaryInputs(member_count=member_count, class_rows=class_rows, market_caps=caps)
 
-    sector_counts: dict[str, int] = {}
-    industry_counts: dict[str, int] = {}
-    for r in class_rows:
-        sector = r.sector or "Unknown"
-        industry = r.industry or r.sic or "Unknown"
-        if _counted_label(sector, r.sector):
-            sector_counts[sector] = sector_counts.get(sector, 0) + 1
-        if _counted_label(industry, r.sic):
-            industry_counts[industry] = industry_counts.get(industry, 0) + 1
 
-    return UniverseSummaryOut(
-        member_count=member_count,
-        classified_for_breakdown_count=sum(sector_counts.values()),
-        sector_breakdown=_breakdown(sector_counts),
-        industry_breakdown=_breakdown(industry_counts),
-        market_cap_coverage_count=len(caps),
-        median_market_cap=float(statistics.median(caps)) if caps else None,
-    )
