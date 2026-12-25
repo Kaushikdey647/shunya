@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence, cast
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -11,7 +11,7 @@ from shunya.db.models import LiveBook, LiveSleeve, LiveStrategyVersion as V
 from shunya.enums import BookStatus, SleeveStatus
 
 from .base import LiveStoreBase
-from .types import Book, Sleeve, as_uuid, book_from_row, version_from_row
+from .types import Book, Sleeve, VersionMeta, as_uuid, book_from_row, version_from_row
 
 _SLEEVE_SELECT = select(
     LiveSleeve.id,
@@ -54,7 +54,7 @@ class BooksStoreMixin(LiveStoreBase):
         )
         return str(self._execute(stmt.returning(V.id))[0]["id"])
 
-    def list_versions(self) -> list[dict[str, Any]]:
+    def list_versions(self) -> list[VersionMeta]:
         """Version metadata (no source) newest first."""
         stmt = select(
             V.id,
@@ -65,7 +65,7 @@ class BooksStoreMixin(LiveStoreBase):
             V.lookback_days,
             V.created_at,
         ).order_by(V.created_at.desc())
-        return [dict(r, id=str(r["id"])) for r in self._execute(stmt)]
+        return cast(list[VersionMeta], [dict(r, id=str(r["id"])) for r in self._execute(stmt)])
 
     def create_book(
         self, *, name: str, capital_fraction: float, risk_config: Mapping[str, Any], status: BookStatus = BookStatus.ACTIVE

@@ -192,7 +192,7 @@ class MemStore:
         return {"last_tick_at": None, "last_result": self.heartbeat}
 
     def list_audit(self, limit: int = 50) -> List[Dict[str, Any]]:
-        return [{"actor": a, "action": b, "detail": c} for a, b, c in reversed(self.audits)][:limit]
+        return [{"ts": datetime(2026, 1, 1), "actor": a, "action": b, "detail": c or {}} for a, b, c in reversed(self.audits)][:limit]
 
     def create_version(
         self, *, name, alpha_source, finstrat_config, tickers, lookback_days, constraints=None

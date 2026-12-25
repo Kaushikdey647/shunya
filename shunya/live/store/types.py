@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, TypedDict
 from uuid import UUID
 
 from sqlalchemy import literal
@@ -114,6 +114,52 @@ class OrderRow:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "side", OrderSide(self.side))
+
+
+class VersionMeta(TypedDict):
+    """``list_versions`` row (no alpha source)."""
+
+    id: str
+    name: str
+    finstrat_config: dict[str, Any]
+    constraints: dict[str, Any]
+    n_tickers: int
+    lookback_days: int
+    created_at: datetime
+
+
+class AuditRow(TypedDict):
+    """``list_audit`` row."""
+
+    ts: datetime
+    actor: str
+    action: str
+    detail: dict[str, Any]
+
+
+class Heartbeat(TypedDict, total=False):
+    """``get_heartbeat`` row; empty before the first tick."""
+
+    last_tick_at: Optional[datetime]
+    last_result: Optional[str]
+
+
+class SleeveTargetRow(TypedDict):
+    """``list_sleeve_targets`` row."""
+
+    sleeve_id: str
+    symbol: str
+    target_usd: float
+    target_shares: float
+    prev_shares: float
+
+
+class SnapshotRow(TypedDict):
+    """``list_snapshots`` row."""
+
+    sleeve_id: str
+    session_date: date
+    market_value: float
 
 
 def version_from_row(r: Mapping[str, Any]) -> StrategyVersion:

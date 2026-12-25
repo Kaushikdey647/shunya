@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence, cast
 
 from sqlalchemy import Integer, and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -20,7 +20,7 @@ from shunya.db.models import (
 from shunya.enums import RunStatus
 
 from .base import LiveStoreBase
-from .types import OrderRow, Run, as_uuid, merge_jsonb, order_from_row, run_from_row
+from .types import OrderRow, Run, SleeveTargetRow, SnapshotRow, as_uuid, merge_jsonb, order_from_row, run_from_row
 
 
 class LedgerStoreMixin(LiveStoreBase):
@@ -124,7 +124,7 @@ class LedgerStoreMixin(LiveStoreBase):
         ]
         self._execute(stmt, params)
 
-    def list_sleeve_targets(self, run_id: str) -> list[dict[str, Any]]:
+    def list_sleeve_targets(self, run_id: str) -> list[SleeveTargetRow]:
         """All sleeve target rows for a run."""
         T = LiveSleeveTarget
         stmt = (
@@ -132,7 +132,7 @@ class LedgerStoreMixin(LiveStoreBase):
             .where(T.run_id == as_uuid(run_id))
             .order_by(T.symbol)
         )
-        return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)]
+        return cast(list[SleeveTargetRow], [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)])
 
     def upsert_order(self, o: OrderRow) -> None:
         """Insert or update by ``client_order_id``."""
@@ -201,7 +201,7 @@ class LedgerStoreMixin(LiveStoreBase):
             )
         )
 
-    def list_snapshots(self, book_id: str, limit: int = 120) -> list[dict[str, Any]]:
+    def list_snapshots(self, book_id: str, limit: int = 120) -> list[SnapshotRow]:
         """Sleeve market-value history for a book."""
         N = LiveSleeveSnapshot
         stmt = (
@@ -211,4 +211,4 @@ class LedgerStoreMixin(LiveStoreBase):
             .order_by(N.session_date.desc())
             .limit(limit)
         )
-        return [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)]
+        return cast(list[SnapshotRow], [dict(r, sleeve_id=str(r["sleeve_id"])) for r in self._execute(stmt)])

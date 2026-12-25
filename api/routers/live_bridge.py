@@ -18,12 +18,15 @@ from pydantic import BaseModel, Field
 
 from api.repositories import alphas as alphas_repo
 from api.repositories import universes as universes_repo
+from api.schemas.live import AuditOut, BookOut, DeployOut, IdOut, KillOut, ResumeOut, RunDetailOut, RunOut, SleevePatchOut, VersionOut
 from api.settings import get_settings
 from shunya.data.timescale.reference_sync import tradable_symbols
 from shunya.db.engine import connect
 from shunya.enums import ControlState, KillLevel
 from shunya.integration.alpaca_settings import build_trading_client, try_load_alpaca_settings_from_env
+from shunya.live.broker import AlpacaBroker
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
+from shunya.live.store import Control
 
 _log = logging.getLogger(__name__)
 
@@ -104,9 +107,6 @@ def bridge_status(request: Request) -> Dict[str, Any]:
         out: Dict[str, Any] = {"hosted_reachable": False, "hosted_error": str(exc)}
         client = _local_trading_client(request)
         if client is not None:
-            from shunya.live.broker import AlpacaBroker
-            from shunya.live.store import Control
-
             b = AlpacaBroker(client, lambda: Control(state=ControlState.HALTED, reason="read-only bridge"))
             try:
                 out["account"] = asdict(b.account())
@@ -126,15 +126,15 @@ class KillIn(BaseModel):
 
 
 @router.post("/kill")
-def bridge_kill(body: KillIn, request: Request) -> Dict[str, Any]:
+def bridge_kill(body: KillIn, request: Request) -> KillOut:
     """Hosted kill first; on failure cancel / flatten directly at Alpaca with local keys."""
     payload = {**body.model_dump(), "actor": "dashboard"}
     try:
-        return {"route": "hosted", **_hosted("POST", "/live/kill", json=payload)}
+        return KillOut(route="hosted", **_hosted("POST", "/live/kill", json=payload))
     except HostedUnavailable as exc:
         hosted_error = str(exc)
     _log.error("hosted kill failed (%s); falling back to direct Alpaca", hosted_error)
-    out: Dict[str, Any] = {"route": "direct_alpaca", "hosted_error": hosted_error, "level": body.level}
+    out = KillOut(route="direct_alpaca", hosted_error=hosted_error, level=body.level)
     client = _local_trading_client(request)
     if client is None:
         raise HTTPException(
@@ -143,15 +143,15 @@ def bridge_kill(body: KillIn, request: Request) -> Dict[str, Any]:
             "(SHUNYA_API_ALPACA_ENABLED). Cancel in the Alpaca dashboard now.",
         )
     if body.level is KillLevel.HALT:
-        out["warning"] = "hosted flag not set; level 'halt' has no broker action — use 'cancel' or 'flatten'"
+        out.warning = "hosted flag not set; level 'halt' has no broker action — use 'cancel' or 'flatten'"
         return out
     try:
-        out["orders_cancelled"] = len(client.cancel_orders() or [])
+        out.orders_cancelled = len(client.cancel_orders() or [])
         if body.level is KillLevel.FLATTEN:
-            out["positions_closed"] = len(client.close_all_positions(cancel_orders=True) or [])
+            out.positions_closed = len(client.close_all_positions(cancel_orders=True) or [])
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"direct Alpaca kill failed: {e}") from e
-    out["warning"] = "hosted halt flag NOT set; the runner may trade again once reachable — retry kill"
+    out.warning = "hosted halt flag NOT set; the runner may trade again once reachable — retry kill"
     return out
 
 
@@ -162,7 +162,7 @@ class ResumeIn(BaseModel):
 
 
 @router.post("/resume")
-def bridge_resume(body: ResumeIn) -> Any:
+def bridge_resume(body: ResumeIn) -> ResumeOut:
     """Re-arm the hosted runner."""
     return _proxy("POST", "/live/resume", json={**body.model_dump(), "actor": "dashboard"})
 
@@ -189,7 +189,7 @@ def _tradable(tickers: List[str]) -> List[str]:
 
 
 @router.post("/deploy", status_code=201)
-def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
+def bridge_deploy(body: DeployIn) -> DeployOut:
     """Freeze alpha source, FinStrat config and tickers; optionally attach as a sleeve to ``book_id``."""
     raw = alphas_repo.get_alpha_raw(body.alpha_id)
     if raw is None:
@@ -224,12 +224,9 @@ def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
             "constraints": body.constraints or {},
         },
     )
-    out: Dict[str, Any] = {
-        "version_id": version["id"],
-        "n_tickers": len(tickers),
-    }
+    out = DeployOut(version_id=version["id"], n_tickers=len(tickers))
     if body.book_id and body.weight is not None:
-        out["sleeve_id"] = _proxy(
+        out.sleeve_id = _proxy(
             "POST",
             f"/live/books/{body.book_id}/sleeves",
             json={"version_id": version["id"], "weight": body.weight, "ramp_days": body.ramp_days},
@@ -238,48 +235,48 @@ def bridge_deploy(body: DeployIn) -> Dict[str, Any]:
 
 
 @router.get("/books")
-def bridge_books() -> Any:
+def bridge_books() -> List[BookOut]:
     """Hosted books with sleeves."""
     return _proxy("GET", "/live/books")
 
 
 @router.post("/books", status_code=201)
-def bridge_create_book(body: Dict[str, Any] = Body(...)) -> Any:
+def bridge_create_book(body: Dict[str, Any] = Body(...)) -> IdOut:
     """Create a hosted book."""
     return _proxy("POST", "/live/books", json=body)
 
 
 @router.patch("/books/{book_id}")
-def bridge_patch_book(book_id: str, body: Dict[str, Any] = Body(...)) -> Any:
+def bridge_patch_book(book_id: str, body: Dict[str, Any] = Body(...)) -> BookOut:
     """Patch a hosted book."""
     return _proxy("PATCH", f"/live/books/{book_id}", json=body)
 
 
 @router.patch("/books/{book_id}/sleeves/{sleeve_id}")
-def bridge_patch_sleeve(book_id: str, sleeve_id: str, body: Dict[str, Any] = Body(...)) -> Any:
+def bridge_patch_sleeve(book_id: str, sleeve_id: str, body: Dict[str, Any] = Body(...)) -> SleevePatchOut:
     """Change a sleeve's weight / status."""
     return _proxy("PATCH", f"/live/books/{book_id}/sleeves/{sleeve_id}", json=body)
 
 
 @router.get("/strategy-versions")
-def bridge_versions() -> Any:
+def bridge_versions() -> List[VersionOut]:
     """Deployed snapshots."""
     return _proxy("GET", "/live/strategy-versions")
 
 
 @router.get("/runs")
-def bridge_runs(book_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200)) -> Any:
+def bridge_runs(book_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200)) -> List[RunOut]:
     """Recent runs."""
     return _proxy("GET", "/live/runs", params={"book_id": book_id, "limit": limit})
 
 
 @router.get("/runs/{run_id}")
-def bridge_run(run_id: str) -> Any:
+def bridge_run(run_id: str) -> RunDetailOut:
     """One run with targets and orders."""
     return _proxy("GET", f"/live/runs/{run_id}")
 
 
 @router.get("/audit")
-def bridge_audit(limit: int = Query(50, ge=1, le=500)) -> Any:
+def bridge_audit(limit: int = Query(50, ge=1, le=500)) -> List[AuditOut]:
     """Kill / resume history."""
     return _proxy("GET", "/live/audit", params={"limit": limit})

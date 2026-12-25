@@ -13,11 +13,26 @@ from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from api.schemas.live import (
+    AuditOut,
+    BookOut,
+    IdOut,
+    OrderOut,
+    ResumeOut,
+    RunDetailOut,
+    RunOut,
+    SleeveOut,
+    SleevePatchOut,
+    TargetOut,
+    VersionOut,
+)
 from shunya.algorithm.targets import constraints_from_mapping, constraints_to_mapping
-from shunya.enums import BookStatus, KillLevel, SleeveStatus
+from shunya.enums import BookStatus, ControlState, KillLevel, SleeveStatus
 from shunya.live.control import engage_kill, resume
 from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 from shunya.live.status import build_status
+from shunya.live.store import PostgresLiveStore
+from shunya.live.broker import Broker
 
 LIVE_TOKEN_HEADER = "X-Shunya-Live-Token"
 
@@ -36,11 +51,11 @@ def require_live_token(
 router = APIRouter(prefix="/live", tags=["live"], dependencies=[Depends(require_live_token)])
 
 
-def _store(request: Request) -> Any:
+def _store(request: Request) -> PostgresLiveStore:
     return request.app.state.live_store
 
 
-def _broker(request: Request) -> Any:
+def _broker(request: Request) -> Broker:
     return request.app.state.live_broker
 
 
@@ -104,7 +119,7 @@ class SleevePatch(BaseModel):
     ramp_days: Optional[int] = Field(default=None, ge=1, le=60)
 
 
-def _check_weights(store: Any, book_id: str, *, sleeve_id: Optional[str], new_weight: float) -> None:
+def _check_weights(store: PostgresLiveStore, book_id: str, *, sleeve_id: Optional[str], new_weight: float) -> None:
     others = sum(s.weight for s in store.list_sleeves(book_id) if s.id != sleeve_id and s.status is not SleeveStatus.DRAINING)
     if others + new_weight > 1.0 + 1e-9:
         raise HTTPException(status_code=422, detail=f"sleeve weights would sum to {others + new_weight:.3f} > 1")
@@ -123,26 +138,26 @@ def live_kill(body: KillIn, request: Request) -> Dict[str, Any]:
 
 
 @router.post("/resume")
-def live_resume(body: ResumeIn, request: Request) -> Dict[str, Any]:
+def live_resume(body: ResumeIn, request: Request) -> ResumeOut:
     """Re-arm trading."""
     resume(_store(request), reason=body.reason, actor=body.actor)
-    return {"state": "armed"}
+    return ResumeOut(state=ControlState.ARMED)
 
 
 @router.get("/audit")
-def live_audit(request: Request, limit: int = Query(50, ge=1, le=500)) -> List[Dict[str, Any]]:
+def live_audit(request: Request, limit: int = Query(50, ge=1, le=500)) -> List[AuditOut]:
     """Kill / resume / auto-halt history."""
     return _store(request).list_audit(limit)
 
 
 @router.get("/strategy-versions")
-def list_versions(request: Request) -> List[Dict[str, Any]]:
+def list_versions(request: Request) -> List[VersionOut]:
     """Deployed snapshots (metadata only)."""
     return _store(request).list_versions()
 
 
 @router.post("/strategy-versions", status_code=201)
-def create_version(body: StrategyVersionIn, request: Request) -> Dict[str, Any]:
+def create_version(body: StrategyVersionIn, request: Request) -> IdOut:
     """Validate (compiles alpha, live-supported config) and store a snapshot."""
     try:
         cfg = validate_live_strategy(body.alpha_source, body.finstrat_config)
@@ -157,11 +172,11 @@ def create_version(body: StrategyVersionIn, request: Request) -> Dict[str, Any]:
         lookback_days=body.lookback_days,
         constraints=constraints if body.constraints else {},
     )
-    return {"id": vid}
+    return IdOut(id=vid)
 
 
 @router.get("/books")
-def list_books(request: Request) -> List[Dict[str, Any]]:
+def list_books(request: Request) -> List[BookOut]:
     """Books with their sleeves."""
     store = _store(request)
     out = []
@@ -175,16 +190,16 @@ def list_books(request: Request) -> List[Dict[str, Any]]:
 
 
 @router.post("/books", status_code=201)
-def create_book(body: BookIn, request: Request) -> Dict[str, str]:
+def create_book(body: BookIn, request: Request) -> IdOut:
     """Create a book (v1: at most one active)."""
     store = _store(request)
     if body.status is BookStatus.ACTIVE and store.list_books(active_only=True):
         raise HTTPException(status_code=409, detail="an active book already exists (one per account in v1)")
-    return {"id": store.create_book(**body.model_dump())}
+    return IdOut(id=store.create_book(**body.model_dump()))
 
 
 @router.patch("/books/{book_id}")
-def patch_book(book_id: str, body: BookPatch, request: Request) -> Dict[str, Any]:
+def patch_book(book_id: str, body: BookPatch, request: Request) -> BookOut:
     """Update book fields."""
     store = _store(request)
     if store.get_book(book_id) is None:
@@ -194,7 +209,7 @@ def patch_book(book_id: str, body: BookPatch, request: Request) -> Dict[str, Any
 
 
 @router.post("/books/{book_id}/sleeves", status_code=201)
-def create_sleeve(book_id: str, body: SleeveIn, request: Request) -> Dict[str, str]:
+def create_sleeve(book_id: str, body: SleeveIn, request: Request) -> IdOut:
     """Attach a strategy version to a book."""
     store = _store(request)
     if store.get_book(book_id) is None:
@@ -202,11 +217,11 @@ def create_sleeve(book_id: str, body: SleeveIn, request: Request) -> Dict[str, s
     _check_weights(store, book_id, sleeve_id=None, new_weight=body.weight)
     sid = store.create_sleeve(book_id=book_id, version_id=body.version_id, weight=body.weight, ramp_days=body.ramp_days)
     store.audit("dashboard", "sleeve_create", {"book_id": book_id, **body.model_dump()})
-    return {"id": sid}
+    return IdOut(id=sid)
 
 
 @router.patch("/books/{book_id}/sleeves/{sleeve_id}")
-def patch_sleeve(book_id: str, sleeve_id: str, body: SleevePatch, request: Request) -> Dict[str, Any]:
+def patch_sleeve(book_id: str, sleeve_id: str, body: SleevePatch, request: Request) -> SleevePatchOut:
     """Change weight / status (pause, drain, retire) / ramp."""
     store = _store(request)
     current = next((s for s in store.list_sleeves(book_id) if s.id == sleeve_id), None)
@@ -217,19 +232,19 @@ def patch_sleeve(book_id: str, sleeve_id: str, body: SleevePatch, request: Reque
     patch = body.model_dump(exclude_unset=True)
     store.update_sleeve(sleeve_id, **patch)
     store.audit("dashboard", "sleeve_update", {"sleeve_id": sleeve_id, **patch})
-    return {"id": sleeve_id, **patch}
+    return SleevePatchOut(id=sleeve_id, **patch)
 
 
 @router.get("/runs")
 def list_runs(
     request: Request, book_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200)
-) -> List[Dict[str, Any]]:
+) -> List[RunOut]:
     """Recent runs, newest first."""
     return [asdict(r) for r in _store(request).list_runs(book_id=book_id, limit=limit)]
 
 
 @router.get("/runs/{run_id}")
-def get_run(run_id: str, request: Request) -> Dict[str, Any]:
+def get_run(run_id: str, request: Request) -> RunDetailOut:
     """One run with sleeve targets and orders."""
     store = _store(request)
     run = store.get_run(run_id)

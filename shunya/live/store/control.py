@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, cast
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -11,7 +11,7 @@ from shunya.db.models import LiveAudit, LiveControl, LiveHeartbeat
 from shunya.enums import ControlState, KillLevel
 
 from .base import LiveStoreBase
-from .types import Control
+from .types import AuditRow, Control, Heartbeat
 
 
 class ControlStoreMixin(LiveStoreBase):
@@ -39,10 +39,11 @@ class ControlStoreMixin(LiveStoreBase):
         """Append an audit row."""
         self._execute(insert(LiveAudit).values(actor=actor, action=action, detail=dict(detail or {})))
 
-    def list_audit(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_audit(self, limit: int = 50) -> list[AuditRow]:
         """Most recent audit rows first."""
         A = LiveAudit
-        return [dict(r) for r in self._execute(select(A.ts, A.actor, A.action, A.detail).order_by(A.id.desc()).limit(limit))]
+        rows = self._execute(select(A.ts, A.actor, A.action, A.detail).order_by(A.id.desc()).limit(limit))
+        return cast(list[AuditRow], [dict(r) for r in rows])
 
     def write_heartbeat(self, result: str) -> None:
         """Record the latest tick time and outcome."""
@@ -50,7 +51,7 @@ class ControlStoreMixin(LiveStoreBase):
             update(LiveHeartbeat).where(LiveHeartbeat.id == 1).values(last_tick_at=func.now(), last_result=result)
         )
 
-    def get_heartbeat(self) -> dict[str, Any]:
+    def get_heartbeat(self) -> Heartbeat:
         """Latest tick time and outcome."""
         H = LiveHeartbeat
-        return dict(self._first(select(H.last_tick_at, H.last_result).where(H.id == 1)) or {})
+        return cast(Heartbeat, dict(self._first(select(H.last_tick_at, H.last_result).where(H.id == 1)) or {}))
