@@ -57,6 +57,8 @@ Stores raw Alpaca daily bars (`alpaca_bars_daily`), the trading calendar (`marke
 ```bash
 # explicit tickers
 uv run shunya-timescale ingest-bars --symbols "AAPL MSFT SPY" --start 2016-01-01 --end 2026-01-01
+# current members of an index (needs sync-index-memberships): SP100, SP500, NASDAQ100, DOWJONES, SP600
+uv run shunya-timescale ingest-bars --index SP500 --start 2016-01-01 --end 2026-01-01
 # from the symbol master
 uv run shunya-timescale ingest-bars --scope tradable --start 2016-01-01 --end 2026-01-01
 ```

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
@@ -74,8 +74,7 @@ def bar_request_bounds(start: date, end: date, *, now: Optional[datetime] = None
 def alpaca_clients() -> tuple[Any, Any, Any]:
     """``(trading, historical data, corporate actions)`` clients from ``APCA_*`` env keys.
 
-    Market data is not served from the paper sandbox host, so the data client always uses live
-    data endpoints (paper keys work there).
+    Paper keys work on the regular market-data endpoints.
     """
     from shunya.integration.alpaca_settings import (
         build_corporate_actions_client,
@@ -87,7 +86,7 @@ def alpaca_clients() -> tuple[Any, Any, Any]:
     st = load_alpaca_settings_from_env()
     return (
         build_trading_client(st),
-        build_stock_historical_data_client(replace(st, paper=False)),
+        build_stock_historical_data_client(st),
         build_corporate_actions_client(st),
     )
 

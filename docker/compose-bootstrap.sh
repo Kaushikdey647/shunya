@@ -34,12 +34,20 @@ uv run shunya-timescale sync-reference
 echo "Running sync-index-memberships…"
 uv run shunya-timescale sync-index-memberships
 
-# Alpaca daily bars for SP100-scale universe (requires APCA_* keys in env).
+# Alpaca daily bars (requires APCA_* keys in env). Baseline = current S&P 500 members; set
+# SHUNYA_COMPOSE_BOOTSTRAP_INDEX to SP100 / NASDAQ100 / DOWJONES / SP600, or "all" for every tradable symbol (slow).
+INDEX="${SHUNYA_COMPOSE_BOOTSTRAP_INDEX:-SP500}"
 START_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_START:-2016-01-01}"
 END_DATE="${SHUNYA_COMPOSE_BOOTSTRAP_END:-$(date -u +%Y-%m-%d)}"
-echo "Running Alpaca ingest-bars --scope tradable (${START_DATE} → ${END_DATE})…"
+if [ "$INDEX" = "all" ]; then
+  UNIVERSE_ARGS="--scope tradable"
+else
+  UNIVERSE_ARGS="--index $INDEX"
+fi
+echo "Running Alpaca ingest-bars ${UNIVERSE_ARGS} (${START_DATE} → ${END_DATE})…"
+# shellcheck disable=SC2086
 uv run shunya-timescale ingest-bars \
-  --scope tradable \
+  $UNIVERSE_ARGS \
   --start "$START_DATE" \
   --end "$END_DATE" \
   --feed sip

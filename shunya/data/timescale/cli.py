@@ -20,6 +20,7 @@ from .companyfacts_sync import (
     ingest_companyfacts_zip,
     tradable_ciks,
 )
+from .alpaca_write import index_tickers
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
 from .reference_sync import SecClient, pad_cik, sec_user_agent, sync_reference
 
@@ -71,15 +72,23 @@ def cmd_sync_reference(args: argparse.Namespace) -> int:
 
 def cmd_ingest_bars(args: argparse.Namespace) -> int:
     """Calendar, raw Alpaca daily bars and (unless skipped) corporate actions for a date range."""
+    engine = get_engine()
+    tickers = _parse_symbols(args.symbols) if args.symbols else None
+    if args.index:
+        with engine.connect() as conn:
+            tickers = index_tickers(conn, args.index)
+        if not tickers:
+            print(f"no members for index {args.index!r}; run sync-index-memberships first", file=sys.stderr)
+            return 2
     trading, data, corp = ai.alpaca_clients()
     stats = ai.run_ingest(
-        get_engine(),
+        engine,
         trading,
         data,
         corp,
         date.fromisoformat(args.start),
         date.fromisoformat(args.end),
-        tickers=_parse_symbols(args.symbols) if args.symbols else None,
+        tickers=tickers,
         scope=args.scope or "tradable",
         limit=args.db_limit,
         offset=int(args.db_offset or 0),
@@ -194,6 +203,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b_sym = p_b.add_mutually_exclusive_group(required=True)
     b_sym.add_argument("--symbols", default=None, help="Space or comma separated tickers")
+    b_sym.add_argument(
+        "--index",
+        default=None,
+        help="Current members of an index from sync-index-memberships (SP100, SP500, NASDAQ100, DOWJONES, SP600)",
+    )
     b_sym.add_argument(
         "--scope",
         choices=["tradable", "data", "all"],

@@ -117,13 +117,16 @@ def build_trading_client(settings: AlpacaRuntimeSettings) -> "TradingClient":
 
 
 def build_stock_historical_data_client(settings: AlpacaRuntimeSettings) -> "StockHistoricalDataClient":
-    """Construct an Alpaca stock historical data client with the same TLS policy."""
+    """Construct an Alpaca stock historical data client with the same TLS policy.
+
+    Never uses the ``sandbox`` data host: paper keys are served by the regular data endpoint, and the
+    sandbox host answers them with an nginx 401.
+    """
     from alpaca.data.historical import StockHistoricalDataClient
 
     client = StockHistoricalDataClient(
         api_key=settings.api_key_id,
         secret_key=settings.secret_key,
-        sandbox=settings.paper,
     )
     _relax_alpaca_rest_tls_verify(client)
     return client

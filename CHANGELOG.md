@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **Index baseline for bar ingest:** `shunya-timescale ingest-bars --index SP500` (members from `sync-index-memberships`); the Docker bootstrap ingests S&P 500 by default (`SHUNYA_COMPOSE_BOOTSTRAP_INDEX`, `all` = every tradable symbol).
 - **Typed live boundaries (#38, partial):** `/live` routes and the local bridge return Pydantic models from `api/schemas/live.py` (same JSON shape); the live store returns `TypedDict` rows (`VersionMeta`, `AuditRow`, `Heartbeat`, `SleeveTargetRow`, `SnapshotRow`).
 - **Live FinBT constraints (#37):** `live_strategy_versions.constraints` (JSONB, Alembic `0003_live_strategy_constraints`) stores `ConstraintsConfig`. Deploy (`POST /live/deploy`, `POST /live/strategy-versions`) accepts optional `constraints`; `plan_book` applies `apply_constraints_config` per active sleeve (group caps / turnover / ADV) before book risk vetting. Live panel loads Sector/Industry when `DATABASE_URL` is set. UI Deploy panel has an optional constraints JSON field.
 - **Code-quality C (#37) structure splits:** Alpaca ingest is `alpaca_fetch` / `alpaca_write` / `alpaca_ingest` (orchestration + re-exports). Live persistence is package `shunya.live.store` (`control` / `books` / `ledger` mixins on `PostgresLiveStore`). API query/DTO split: `repositories/instruments.py`, `services/universe_summary.py`, `repositories/data_dashboard.py`.
@@ -122,6 +123,8 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- **Alpaca data 401 with paper keys:** `build_stock_historical_data_client` no longer targets the sandbox data host (`sandbox=settings.paper`), which rejected paper keys with an nginx 401 (market snapshot, `AlpacaDailyProvider`). Removes the `replace(paper=False)` workaround in `alpaca_clients`.
+- **`sync-reference` crash on new exchanges (`TXSE`):** `/v2/assets` is read as raw JSON instead of through alpaca-py's closed `Exchange` enum.
 - **UI — Trade account:** Alpaca-backed queries use an **applied** token only (separate draft input + **Apply token**); React Query no longer refetches on every keystroke or spams notifications.
 
 - **Alpaca L1 hub:** Alpaca **control-stream** messages with **`T: error`** (previously only **`log.error`** in `alpaca-py`) are forwarded to every attached browser as **`error`** with **`code: alpaca_upstream`**. **`T: subscription`** acks are forwarded as **`type: subscription`** with a JSON-safe **`alpaca`** payload. **`ShunyaL1StockDataStream`** overrides **`_dispatch`** to invoke the hub hook before the default handler; **`INFO`** logs when the shared market-data WebSocket is up (**`endpoint=…`**) and on the **first** quote or trade fanout.

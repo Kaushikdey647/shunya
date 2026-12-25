@@ -15,6 +15,7 @@ from shunya.db.models import (
     BarIngestWindow as W,
     MarketSession as MS,
     Symbol,
+    SymbolIndexMembership,
 )
 from shunya.enums import Feed
 
@@ -117,6 +118,17 @@ def symbols_to_ingest(
     if offset:
         stmt = stmt.offset(int(offset))
     return {str(t): int(i) for t, i in conn.execute(stmt).all()}
+
+
+def index_tickers(conn: Connection, index_code: str) -> list[str]:
+    """Current members of ``index_code`` (e.g. ``SP500``) from ``symbol_index_membership``; empty when unknown."""
+    stmt = (
+        select(Symbol.ticker)
+        .join(SymbolIndexMembership, SymbolIndexMembership.symbol_id == Symbol.id)
+        .where(SymbolIndexMembership.index_code == index_code.upper())
+        .order_by(Symbol.ticker)
+    )
+    return [str(t) for (t,) in conn.execute(stmt).all()]
 
 
 def refresh_coverage(conn: Connection, feed: Feed, symbol_ids: Sequence[int]) -> None:
