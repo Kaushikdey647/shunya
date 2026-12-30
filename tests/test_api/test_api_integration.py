@@ -22,6 +22,12 @@ from api.settings import get_settings
 
 pytestmark = pytest.mark.timescale
 
+
+@pytest.fixture(autouse=True)
+def _no_stored_bars_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the job queue; the database holds no bars, so skip the coverage check."""
+    monkeypatch.setattr("api.routers.backtests.require_coverage", lambda *_a, **_k: None)
+
 _log = logging.getLogger(__name__)
 
 

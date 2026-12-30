@@ -23,6 +23,7 @@ def baseline_sql() -> str:
 def test_alembic_revision_chain() -> None:
     script = ScriptDirectory.from_config(alembic_config())
     assert [r.revision for r in script.walk_revisions()] == [
+        "0004_nullable_backtest_results",
         "0003_live_strategy_constraints",
         "0002_drop_non_us_equity_indexes",
         "0001_baseline",
@@ -35,6 +36,13 @@ def test_baseline_creates_every_model_table(baseline_sql: str) -> None:
             assert f"CREATE VIEW {table.name} AS" in baseline_sql
         else:
             assert f"CREATE TABLE {table.name} (" in baseline_sql, table.name
+
+
+def test_backtest_results_are_nullable(baseline_sql: str) -> None:
+    """A queued job has no result yet; NOT NULL here made every ``POST /backtests`` fail."""
+    for column in ("result_payload", "result_summary"):
+        assert Base.metadata.tables["api_backtest_jobs"].c[column].nullable
+        assert f"ALTER TABLE api_backtest_jobs ALTER COLUMN {column} DROP NOT NULL" in baseline_sql
 
 
 def test_baseline_timescale_objects_and_seeds(baseline_sql: str) -> None:

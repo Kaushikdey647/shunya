@@ -11,6 +11,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Connection, create_engine, text
 
 from shunya.data.timescale import alpaca_ingest as ai
+from shunya.data.timescale import alpaca_write as aw
 from shunya.data.timescale import reference_sync as rs
 from shunya.data.timescale.alpaca_provider import assemble_panel, read_raw
 from shunya.data.timescale.sec_facts_provider import latest_market_caps
@@ -128,8 +129,8 @@ def test_alpaca_bar_upsert_and_action_factors(db: Connection) -> None:
         return {"symbol_id": sid, "session_date": date.fromisoformat(d), "feed": "sip", "open": c, "high": c,
                 "low": c, "close": c, "volume": 100, "vwap": c, "trade_count": 5}
 
-    db.execute(ai._upsert_bars_stmt(), [bar("2099-02-02", 99.0), bar("2099-02-03", 100.0)])
-    db.execute(ai._upsert_bars_stmt(), [bar("2099-02-03", 101.0)])  # late correction
+    db.execute(aw._upsert_bars_stmt(), [bar("2099-02-02", 99.0), bar("2099-02-03", 100.0)])
+    db.execute(aw._upsert_bars_stmt(), [bar("2099-02-03", 101.0)])  # late correction
     agg = db.execute(text("SELECT count(*), max(close) FROM alpaca_bars_daily WHERE symbol_id = :sid"), {"sid": sid})
     assert tuple(agg.one()) == (2, 101.0)
     aid = "00000000-0000-0000-0000-0000000000aa"

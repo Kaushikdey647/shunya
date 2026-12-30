@@ -14,6 +14,10 @@ All notable changes to this project are documented in this file.
 - **Architecture diagrams:** curated YAML models under `docs/diagrams/model/`, generator `scripts/diagrams/generate.py` (Graphviz `dot` or pure-Python layout), committed SVGs, multi-page `docs/diagram.drawio`, and the [Architecture diagrams](docs/concepts/architecture-diagrams.md) MkDocs page. `uv run python scripts/diagrams/generate.py --check` validates listed symbols.
 - **Python reference:** [Live runner](docs/reference/python/live.md) mkdocstrings page for `shunya.live`.
 
+### Fixed
+
+- **Backtests can be queued again:** `POST /backtests` returned `500` because `api_backtest_jobs.result_payload` / `result_summary` were `NOT NULL`. Alembic `0004_nullable_backtest_results` makes them nullable; run `shunya-timescale migrate` on existing databases.
+
 ### Changed
 
 - **Index catalog US-only (#30):** `equity_indexes` / `sync-index-memberships` keep DOWJONES, NASDAQ100, SP100, SP500, SP600. Alembic `0002_drop_non_us_equity_indexes` deletes legacy non-US rows (memberships cascade). Backtest UI and docs warn that index memberships are current constituents, not point-in-time.
