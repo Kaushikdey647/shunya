@@ -170,7 +170,6 @@ Evidence: survey of `shunya/` + `api/` (~19k LOC Python) + follow-up audit (2026
 - [x] **Stale API surface / docs coupling.** `decision.py` deleted (no production caller); `finstrat` error text no longer points at an API doc path. `decision.py` still documents / resolves removed `FinStrat.panel_at`; `finstrat.py` error text points at `api/alpha_dsl_reference.md` (library → API docs path). Refresh or delete.
 - [x] **`import_ref` removed** — alphas are inline `source_code` only (migration 022; resolver/validator modules deleted).
 
-- [ ] **One partial-history member fails the whole backtest.** `FinBT._sim_grid` treats the provider's all-NaN gap rows as rows and raises (e.g. PLTR in SP100), although `FinStrat` already handles untradable names. Let the simulator hold / liquidate names without a bar.
 - [ ] **Benchmark ignores the tune window.** `_benchmark_block` (`api/runner.py`) computes `benchmark_total_return_pct` to 2025-12-31 even when test results are hidden. Clip to the strategy's equity index.
 - [ ] **Cap-weighted benchmark without SEC shares reports 0%.** `cap_weighted_index` returns a flat series when no member has shares; return an error instead, as `backtest-from-ui.md` says.
 - [ ] **Warm-up is counted in metrics.** `cs.rank` maps warm-up NaN to 0.5, so bars are flagged as rebalances with zero weight and `execution_start` is the first bar. Start at the first non-zero target.

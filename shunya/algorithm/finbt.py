@@ -56,8 +56,8 @@ class FinBT:
     Backtests a :class:`FinStrat` on its ``fin_ts`` panel with the jitted simulator in
     :mod:`shunya.algorithm.simulator`.
 
-    Requires multi-ticker ``fin_ts.df`` with ``(Ticker, Date)`` MultiIndex and finite OHLCV
-    for every ticker on the common calendar. :meth:`run` computes the strategy's whole-panel
+    Requires multi-ticker ``fin_ts.df`` with ``(Ticker, Date)`` MultiIndex. Names may list late,
+    miss sessions or delist (see :mod:`~shunya.algorithm.simulator` for the rules). :meth:`run` computes the strategy's whole-panel
     :meth:`FinStrat.weights`, then simulates: dollar targets are sized on bar ``t``'s close
     equity and fill as fractional shares at bar ``t + 1``'s open. It returns a
     :class:`~shunya.algorithm.finbt_results.FinBTResults`; the last one is also kept on
@@ -109,8 +109,8 @@ class FinBT:
         """
         Simulation calendar and tickers as rows / columns of the panel tensor bundle.
 
-        The calendar is ``fin_ts``'s aligned calendar, else the dates on which every ticker
-        has a row. Every ticker must have finite OHLCV on it.
+        The calendar is every panel date on which at least one ticker has a finite bar. A ticker
+        with no bar at all raises.
         """
         ts = self._ts
         df = ts.df
@@ -126,27 +126,14 @@ class FinBT:
             raise ValueError("Need at least two tickers with OHLCV rows for FinBT.")
         cols = [bundle.ticker_order.index(t) for t in tickers]
 
-        cal = ts.aligned_calendar
-        if cal is not None and len(cal):
-            common = pd.DatetimeIndex(cal)
-        else:
-            has_row = pd.Series(True, index=df.index).unstack("Ticker").reindex(columns=tickers)
-            has_row.index = pd.DatetimeIndex(has_row.index).normalize()
-            common = pd.DatetimeIndex(has_row.index[has_row.notna().all(axis=1)]).unique().sort_values()
-        if len(common) == 0:
-            raise ValueError("Empty common OHLCV calendar; align tickers or widen dates.")
-        rows = bundle.calendar.get_indexer(common)
-        finite = np.ones((len(common), len(cols)), dtype=bool)
-        for arr in (bundle.open, bundle.high, bundle.low, bundle.close, bundle.volume):
-            picked = arr[np.where(rows >= 0, rows, 0)][:, cols]
-            finite &= np.isfinite(picked) & (rows >= 0)[:, None]
-        if not finite.all():
-            j = int(np.argwhere(~finite)[0][1])
-            raise ValueError(
-                f"FinBT: missing OHLCV for {tickers[j]!r} on common calendar; "
-                "run finTs.align_universe(...) on required columns first."
-            )
-        return common, rows, cols, tickers
+        has_bar = np.logical_and.reduce(
+            [np.isfinite(a[:, cols]) for a in (bundle.open, bundle.high, bundle.low, bundle.close, bundle.volume)]
+        )
+        empty = [t for t, ok in zip(tickers, has_bar.any(axis=0), strict=True) if not ok]
+        if empty:
+            raise ValueError(f"FinBT: no OHLCV bars for {empty[:10]}; drop them from the universe.")
+        rows = np.flatnonzero(has_bar.any(axis=1))
+        return bundle.calendar[rows], rows, cols, tickers
 
     @property
     def results(self) -> FinBTResults:
@@ -279,6 +266,7 @@ class FinBT:
                 size=float(abs(size[t, j])),
                 price=float(price[t, j]),
                 value=float(abs(size[t, j]) * price[t, j]),
+                delisted=bool(out.delisted[t, j]),
             )
             for t, j in zip(*np.nonzero(size), strict=True)
         ]

@@ -12,6 +12,10 @@ One :func:`jax.lax.scan` over bars. At bar ``t``:
    previous target exists), and the order is ``target / close_t - shares``. Names outside
    the bar's universe target 0. Orders from the last bar never fill.
 
+A name has a bar where its OHLCV is finite. Without one, its order expires unfilled, no new
+order is placed, and the position is held at its last close. After a name's last bar in the
+window (delisting) the position is closed at that last close, at no cost, on the next bar.
+
 The constraint kernels mirror the dict helpers in :mod:`shunya.algorithm.targets`
 (kept as readable reference implementations), vectorized over tickers.
 """
@@ -92,6 +96,8 @@ class _Bar(NamedTuple):
     active: jnp.ndarray
     rebalance: jnp.ndarray
     codes: jnp.ndarray
+    has_bar: jnp.ndarray
+    delisted: jnp.ndarray
 
 
 class _Params(NamedTuple):
@@ -108,7 +114,8 @@ _Arr = jax.Array | np.ndarray
 class SimOutput(NamedTuple):
     """Per-bar scan records: ``(T,)`` for ``equity`` / ``rebalance``, ``(T, n)`` for ``targets``
     (dollar, after constraints) / ``fill_size`` / ``fill_price``, ``(T, 4)`` for ``breaches``
-    (group gross cap, group net cap, turnover, ADV)."""
+    (group gross cap, group net cap, turnover, ADV). ``delisted`` ``(T, n)`` marks fills that closed
+    a position because the name has no later bar. Targets of names without a bar are the held value."""
 
     equity: _Arr
     targets: _Arr
@@ -116,6 +123,7 @@ class SimOutput(NamedTuple):
     fill_size: _Arr
     fill_price: _Arr
     breaches: _Arr
+    delisted: _Arr
 
 
 class _Carry(NamedTuple):
@@ -124,6 +132,7 @@ class _Carry(NamedTuple):
     pending: jnp.ndarray
     prev: jnp.ndarray
     has_prev: jnp.ndarray
+    mark: jnp.ndarray
 
 
 @partial(jax.jit, static_argnames=("num_groups", "on"))
@@ -136,13 +145,17 @@ def _scan(
     slip, comm = params.slippage, params.commission
 
     def step(s: _Carry, b: _Bar):
-        buy = s.pending > 0
+        pending = jnp.where(b.has_bar, s.pending, 0.0)
+        buy = pending > 0
         price = jnp.where(buy, jnp.minimum(b.open * (1.0 + slip), b.high), jnp.maximum(b.open * (1.0 - slip), b.low))
-        price = jnp.where(s.pending != 0, price, 0.0)
-        cash_ = s.cash - jnp.sum(s.pending * price) - jnp.sum(jnp.abs(s.pending) * price) * comm
-        shares = s.shares + s.pending
+        price = jnp.where(pending != 0, price, 0.0)
+        cash_ = s.cash - jnp.sum(pending * price) - jnp.sum(jnp.abs(pending) * price) * comm
+        exit_ = b.delisted & (s.shares != 0)
+        cash_ = cash_ + jnp.sum(jnp.where(exit_, s.shares * s.mark, 0.0))
+        shares = jnp.where(exit_, 0.0, s.shares + pending)
+        mark = jnp.where(b.has_bar, b.close, s.mark)
 
-        equity = cash_ + jnp.sum(shares * b.close)
+        equity = cash_ + jnp.sum(shares * mark)
         reb = b.rebalance & (equity > 0)
         t = jnp.where(b.active, b.weights * equity, 0.0)
         breaches = jnp.zeros(4, dtype=bool)
@@ -160,14 +173,15 @@ def _scan(
             t2, hit = adv_cap(t, s.prev, b.active, b.close * b.volume, f_adv)
             t = jnp.where(s.has_prev, t2, t)
             breaches = breaches.at[3].set(hit & s.has_prev)
-        t = jnp.where(b.active, t, 0.0)
+        t = jnp.where(b.has_bar, jnp.where(b.active, t, 0.0), shares * mark)
 
-        out = SimOutput(equity, t, reb, s.pending, price, breaches & reb)
-        order = jnp.where(reb, t / b.close - shares, 0.0)
-        return _Carry(cash_, shares, order, jnp.where(reb, t, s.prev), s.has_prev | reb), out
+        fill = jnp.where(exit_, -s.shares, pending)
+        out = SimOutput(equity, t, reb, fill, jnp.where(exit_, s.mark, price), breaches & reb, exit_)
+        order = jnp.where(reb & b.has_bar, t / jnp.where(b.has_bar, b.close, 1.0) - shares, 0.0)
+        return _Carry(cash_, shares, order, jnp.where(reb, t, s.prev), s.has_prev | reb, mark), out
 
     zeros = jnp.zeros(n, jnp.float32)
-    _, out = jax.lax.scan(step, _Carry(cash, zeros, zeros, zeros, jnp.asarray(False)), bars)
+    _, out = jax.lax.scan(step, _Carry(cash, zeros, zeros, zeros, jnp.asarray(False), zeros), bars)
     return out
 
 
@@ -187,7 +201,14 @@ def simulate(  # noqa: PLR0913 — OHLCV + weights/active/codes arrays at sim bo
     costs: CostModel,
     constraints: ConstraintsConfig,
 ) -> SimOutput:
-    """Run the bar scan over ``(T, n)`` inputs; the :class:`SimOutput` fields are numpy arrays."""
+    """Run the bar scan over ``(T, n)`` inputs; the :class:`SimOutput` fields are numpy arrays.
+
+    Non-finite OHLCV means "no bar" for that name and day.
+    """
+    has_bar = np.logical_and.reduce([np.isfinite(a) for a in (open_, high, low, close, volume)])
+    # First bar with none left: ``ends[t]`` is False while the name still has a bar at ``t`` or later.
+    ends = ~np.logical_or.accumulate(has_bar[::-1], axis=0)[::-1]
+    delisted = ends & np.vstack([np.zeros((1, has_bar.shape[1]), dtype=bool), ~ends[:-1]])
     fr = (
         constraints.sector_gross_cap_fraction,
         constraints.group_net_cap_fraction,
@@ -195,10 +216,11 @@ def simulate(  # noqa: PLR0913 — OHLCV + weights/active/codes arrays at sim bo
         constraints.adv_participation_fraction,
     )
     f32 = lambda a: jnp.asarray(a, dtype=jnp.float32)  # noqa: E731
+    price = lambda a: f32(np.where(has_bar, a, 0.0))  # noqa: E731
     bars = _Bar(
-        f32(open_), f32(high), f32(low), f32(close), f32(volume), f32(weights),
+        price(open_), price(high), price(low), price(close), price(volume), f32(weights),
         jnp.asarray(active, dtype=bool), jnp.asarray(rebalance, dtype=bool),
-        jnp.asarray(codes, dtype=jnp.int32),
+        jnp.asarray(codes, dtype=jnp.int32), jnp.asarray(has_bar), jnp.asarray(delisted),
     )
     params = _Params(f32(costs.commission), f32(costs.slippage_frac), f32([f or 0.0 for f in fr]))
     out = _scan(

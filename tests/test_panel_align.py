@@ -55,8 +55,8 @@ def test_execution_lag_calendar_date():
     assert d1.normalize() == pd.Timestamp("2020-01-03").normalize()
 
 
-def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
-    """``_aligned_calendar`` can be wider than a ticker's rows; reindex must fail."""
+def test_finbt_runs_when_calendar_is_wider_than_one_tickers_rows():
+    """BBB has no row on the last date: it is held there, not an error."""
     import jax.numpy as jnp
 
     from shunya.algorithm.finbt import FinBT
@@ -103,8 +103,7 @@ def test_finbt_raises_when_aligned_calendar_has_hole_for_one_ticker():
         algo,
         FinStratParams(neutralization="market"),
     )
-    with pytest.raises(ValueError, match="missing OHLCV"):
-        FinBT(fs, cash=10_000.0).run()
+    assert len(FinBT(fs, cash=10_000.0).run().raw_equity_curve) == 3
 
 
 def test_align_panel_reports_earliest_defect_per_ticker() -> None:

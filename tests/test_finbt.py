@@ -158,3 +158,103 @@ def test_simulator_fills_next_open_with_capped_slippage_and_commission() -> None
     assert (out.fill_size[2] < 0).all()
     np.testing.assert_allclose(out.fill_price[2], [11.88, 19.9], rtol=1e-6)
     np.testing.assert_allclose(out.targets[1], [out.equity[1] / 2] * 2, rtol=1e-6)
+
+
+def _run_sim(close: np.ndarray, weights: np.ndarray, **kw):
+    """Simulate with open = close, no spread and no costs unless given; NaN close = no bar."""
+    o = kw.pop("open_", close)
+    return simulate(
+        open_=o, high=np.fmax(o, close), low=np.fmin(o, close), close=close, volume=np.where(np.isfinite(close), 1e6, np.nan),
+        weights=weights, active=kw.pop("active", np.isfinite(close)), rebalance=np.ones(len(close), bool),
+        codes=np.zeros(close.shape, np.int32), num_groups=1, cash=1000.0,
+        costs=kw.pop("costs", CostModel(0.0, 0.0)), constraints=ConstraintsConfig(),
+    )
+
+
+def test_simulator_holds_through_a_halt_without_trading() -> None:
+    nan = np.nan
+    close = np.array([[10.0, 10.0], [10.0, 10.0], [nan, 10.0], [8.0, 10.0], [8.0, 10.0]])
+    out = _run_sim(close, np.full((5, 2), 0.5))
+    assert out.fill_size[2, 0] == 0 and out.fill_size[3, 0] == 0  # nothing fills, and no order was placed in the halt
+    np.testing.assert_allclose(out.equity, [1000, 1000, 1000, 900, 900])  # marked at 10 until it reopens at 8
+    np.testing.assert_allclose(out.targets[2], [500, 500])  # the held value, not 0
+    assert not out.delisted.any()
+
+
+def test_simulator_exits_a_delisted_name_once_at_its_last_close() -> None:
+    nan = np.nan
+    close = np.array([[10.0, 10.0], [10.0, 10.0], [6.0, 10.0], [nan, 10.0], [nan, 10.0]])
+    out = _run_sim(close, np.array([[0.5, 0.5]] * 3 + [[0.0, 1.0]] * 2), costs=CostModel(0.01, 0.0))
+    assert np.argwhere(out.delisted).tolist() == [[3, 0]]
+    np.testing.assert_allclose((out.fill_size[3, 0], out.fill_price[3, 0]), (-49.5, 6.0))  # 1% commission trimmed 50 to 49.5
+    other = abs(out.fill_size[3, 1]) * 10.0 * 0.01  # only the surviving name pays commission
+    np.testing.assert_allclose(out.equity[3], out.equity[2] - other, rtol=1e-6)
+    assert out.targets[3, 0] == 0
+
+
+def test_simulator_ignores_a_name_until_it_lists() -> None:
+    close = np.array([[np.nan, 10.0], [np.nan, 10.0], [20.0, 10.0], [22.0, 10.0]])
+    out = _run_sim(close, np.array([[0.0, 1.0]] * 2 + [[0.5, 0.5]] * 2))
+    assert (out.fill_size[:3, 0] == 0).all() and out.fill_size[3, 0] > 0
+    assert np.isfinite(out.equity).all() and not out.delisted.any()
+
+
+def test_simulator_matches_a_plain_loop_on_random_gaps() -> None:
+    rng = np.random.default_rng(7)
+    bars, n = 120, 8
+    close = 50 * np.exp(np.cumsum(rng.normal(0, 0.02, (bars, n)), axis=0))
+    open_ = close * np.exp(rng.normal(0, 0.005, (bars, n)))
+    gone = rng.random((bars, n)) < 0.1
+    gone[:40, 0] = True  # IPO
+    gone[70:, 1] = True  # delisting
+    close, open_ = np.where(gone, np.nan, close), np.where(gone, np.nan, open_)
+    has = ~gone
+    raw = np.where(has, rng.normal(0, 1, (bars, n)), 0.0)
+    weights = raw / np.abs(raw).sum(axis=1, keepdims=True)
+    slip, comm = 0.001, 0.0005
+    out = _run_sim(close, weights, open_=open_, costs=CostModel(comm, slip))
+
+    cash, shares, order, mark = 1000.0, np.zeros(n), np.zeros(n), np.zeros(n)
+    for t in range(bars):
+        for j in range(n):
+            if has[t, j] and order[j]:
+                o, c = open_[t, j], close[t, j]
+                price = min(o * (1 + slip), max(o, c)) if order[j] > 0 else max(o * (1 - slip), min(o, c))
+                cash -= order[j] * price + abs(order[j]) * price * comm
+                shares[j] += order[j]
+            if not has[t:, j].any() and shares[j]:
+                cash += shares[j] * mark[j]
+                shares[j] = 0.0
+            if has[t, j]:
+                mark[j] = close[t, j]
+        equity = cash + (shares * mark).sum()
+        assert out.equity[t] == pytest.approx(equity, rel=1e-4)
+        order = np.array([weights[t, j] * equity / close[t, j] - shares[j] if has[t, j] else 0.0 for j in range(n)])
+
+
+def _fts_with_ipo_and_delisting():
+    dates = [d.date().isoformat() for d in pd.bdate_range("2020-01-01", periods=8)]
+    fts = make_stub_fints(["AAA", "BBB", "IPO", "OLD"], dates)
+    cols = ["Open", "High", "Low", "Close", "Volume"]
+    for d in dates[:3]:
+        fts.df.loc[("IPO", pd.Timestamp(d)), cols] = np.nan
+    fts.df = fts.df.drop([("OLD", pd.Timestamp(d)) for d in dates[5:]])  # no rows at all, unlike NaN rows
+    return fts, dates
+
+
+def test_finbt_partial_history_keeps_the_full_window_and_flags_the_exit() -> None:
+    fts, dates = _fts_with_ipo_and_delisting()
+    fs = FinStrat(fts, _close_algo, FinStratParams(neutralization="none"))
+    res = FinBT(fs, cash=1000.0).run()
+    assert [d.date().isoformat() for d, _ in res.raw_equity_curve] == dates
+    exits = [(e.ticker, e.ts.date().isoformat(), e.price) for e in res.raw_trade_events if e.delisted]
+    assert exits == [("OLD", dates[5], 100.0)]
+    assert min(e.ts for e in res.raw_trade_events if e.ticker == "IPO").date().isoformat() == dates[4]
+
+
+def test_finbt_rejects_a_ticker_without_any_bar() -> None:
+    fts = make_stub_fints(["AAA", "BBB", "NONE"], ["2020-01-02", "2020-01-03"])
+    fts.df.loc["NONE", "Close"] = np.nan
+    fs = FinStrat(fts, _close_algo, FinStratParams(neutralization="none"))
+    with pytest.raises(ValueError, match="no OHLCV bars for .*NONE"):
+        FinBT(fs).run()

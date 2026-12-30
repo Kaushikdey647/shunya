@@ -127,6 +127,7 @@ def _serialize_trade_events(raw_events: Any, *, max_events: int) -> list[dict[st
                 "size": _json_scalar(ev.get("size")),
                 "price": _json_scalar(ev.get("price")),
                 "value": _json_scalar(ev.get("value")),
+                "delisted": bool(ev.get("delisted", False)),
             }
         )
     return out
@@ -174,7 +175,10 @@ def serialize_backtest_result(
         max_points=max_exposure_history,
     )
 
-    trade_ser = _serialize_trade_events(raw.get("trade_events"), max_events=max_trade_events)
+    events = raw.get("trade_events") or []
+    trade_ser = _serialize_trade_events(events, max_events=max_trade_events)
+    # Listed apart from the capped ``trade_events`` so early delistings are never cut off.
+    delisted_exits = _serialize_trade_events([e for e in events if e.get("delisted")], max_events=max_trade_events)
 
     return {
         "metrics": metrics,
@@ -185,6 +189,7 @@ def serialize_backtest_result(
         "group_exposure_history": group_exp,
         "exposure_history": exposure_records,
         "trade_events": trade_ser,
+        "delisted_exits": delisted_exits,
         "return_quantiles": _json_scalar(raw.get("return_quantiles")),
         "tearsheet_summary": _json_scalar(raw.get("tearsheet_summary")),
         "ff_single_factor": _json_scalar(raw.get("ff_single_factor")),

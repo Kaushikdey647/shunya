@@ -329,6 +329,8 @@ export interface BacktestTradeEvent {
   size: number | null
   price: number | null
   value: number | null
+  /** Closed at the last close because the stock has no later bars (not a market fill). */
+  delisted?: boolean
 }
 
 export interface BacktestResultPayload {
@@ -342,6 +344,7 @@ export interface BacktestResultPayload {
   group_exposure_history?: BacktestGroupExposureRow[]
   exposure_history?: Record<string, unknown>[]
   trade_events?: BacktestTradeEvent[] | Record<string, unknown>[]
+  delisted_exits?: BacktestTradeEvent[]
   return_quantiles?: Record<string, unknown>
   tearsheet_summary?: Record<string, unknown>
   ff_single_factor?: Record<string, unknown>

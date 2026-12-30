@@ -25,7 +25,10 @@ from .equity_metrics import (
 
 @dataclass(frozen=True)
 class TradeEvent:
-    """One simulated fill (``size`` in shares, ``value`` = ``size * price`` in USD)."""
+    """One simulated fill (``size`` in shares, ``value`` = ``size * price`` in USD).
+
+    ``delisted``: not a market fill; the name has no later bar, so the position closed at its last close.
+    """
 
     ts: pd.Timestamp
     ticker: str
@@ -33,6 +36,7 @@ class TradeEvent:
     size: float
     price: float
     value: float
+    delisted: bool = False
 
 
 @dataclass(frozen=True)
