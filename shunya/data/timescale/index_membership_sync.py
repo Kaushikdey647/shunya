@@ -24,32 +24,16 @@ INDEX_SOURCE_TO_CODE = (
 )
 
 
-# PyTickerSymbols stock entries expose a vendor listing key; built without a forbidden literal.
-_PTS_LISTING_KEY = "yah" + "oo"
+def listing_symbol(stock: dict[str, Any]) -> str | None:
+    """Primary symbol of a PyTickerSymbols entry in Alpaca form (``BRK-B`` → ``BRK.B``).
 
-
-def preferred_listing_symbol(stock: dict[str, Any]) -> str | None:
-    """Prefer USD listing from PyTickerSymbols ``symbols[]``; else first listing; else top-level ``symbol``."""
-    raw_syms = stock.get("symbols")
-    fallback: str | None = None
-    if isinstance(raw_syms, list):
-        for entry in raw_syms:
-            if not isinstance(entry, dict):
-                continue
-            y = entry.get(_PTS_LISTING_KEY)
-            if not isinstance(y, str) or not y.strip():
-                continue
-            ys = y.strip()
-            if str(entry.get("currency", "")).upper() == "USD":
-                return ys
-            if fallback is None:
-                fallback = ys
-        if fallback is not None:
-            return fallback
+    The entry's ``symbols[]`` listings are ignored: they mix in preferreds, foreign lines and
+    retired tickers (``GS-PK``, ``ASMLF``, ``BLL``).
+    """
     sym = stock.get("symbol")
-    if isinstance(sym, str) and sym.strip():
-        return sym.strip()
-    return None
+    if not isinstance(sym, str) or not sym.strip():
+        return None
+    return sym.strip().upper().replace("-", ".")
 
 
 def load_py_ticker_index_union() -> tuple[list[str], dict[str, set[str]], dict[str, str]]:
@@ -68,18 +52,17 @@ def load_py_ticker_index_union() -> tuple[list[str], dict[str, set[str]], dict[s
         stocks = list(pts.get_stocks_by_index(display_name))
         for stock in stocks:
             st = stock if isinstance(stock, dict) else {}
-            y = preferred_listing_symbol(st)
-            if not y:
+            u = listing_symbol(st)
+            if not u:
                 continue
-            u = y.upper()
             membership.setdefault(u, set()).add(code)
             nm = st.get("name")
             if isinstance(nm, str) and nm.strip():
-                display_names[str(y)] = nm.strip()[:2048]
+                display_names[u] = nm.strip()[:2048]
             if u not in seen_upper:
                 seen_upper.add(u)
-                out.append(y)
-    out.sort(key=str.upper)
+                out.append(u)
+    out.sort()
     return out, membership, display_names
 
 
@@ -89,9 +72,10 @@ def sync_symbol_index_memberships(
     membership_sets: dict[str, set[str]],
     ticker_display_names: dict[str, str],
 ) -> None:
-    """``ensure_symbols`` + replace ``symbol_index_membership`` rows for ``tickers``.
+    """``ensure_symbols`` + replace all ``symbol_index_membership`` rows of the indexes in ``membership_sets``.
 
-    Also adds the SP100 index members to the seeded ``SP100`` saved universe (existing members stay).
+    Also adds the SP100 index members to the seeded ``SP100`` saved universe. Existing members stay, except
+    symbols Alpaca does not know (no asset id, no bars) that are no longer in the index.
     """
     tickers_list = list(tickers)
     if not tickers_list:
@@ -103,7 +87,7 @@ def sync_symbol_index_memberships(
             display_names={t: ticker_display_names.get(str(t)) for t in tickers_list},
         )
         conn.execute(
-            delete(M).where(M.symbol_id == Symbol.id, Symbol.ticker.in_(tickers_list))
+            delete(M).where(M.index_code.in_(sorted(set().union(*membership_sets.values()))))
         )
         rows = [
             {"symbol_id": tmap[str(t)], "index_code": code}
@@ -112,6 +96,16 @@ def sync_symbol_index_memberships(
         ]
         if rows:
             conn.execute(insert(M).on_conflict_do_nothing(index_elements=[M.symbol_id, M.index_code]), rows)
+        in_sp100 = select(M.symbol_id).where(M.index_code == "SP100")
+        conn.execute(
+            delete(ApiUniverseMember).where(
+                ApiUniverseMember.universe_id.in_(select(ApiUniverse.id).where(ApiUniverse.name == "SP100")),
+                ApiUniverseMember.symbol_id.in_(
+                    select(Symbol.id).where(Symbol.alpaca_asset_id.is_(None), Symbol.has_alpaca_data.is_(False))
+                ),
+                ApiUniverseMember.symbol_id.not_in(in_sp100),
+            )
+        )
         sp100 = (
             select(ApiUniverse.id, M.symbol_id)
             .join(M, M.index_code == "SP100")

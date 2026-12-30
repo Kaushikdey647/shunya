@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from shunya.enums import Feed
@@ -16,6 +17,7 @@ SIP_HISTORY_START = date(2016, 1, 1)
 BAR_CHUNK = 100
 # Alpaca limits the corporate-actions date range per request (assumed 90 days; needs-paper-verification).
 CA_WINDOW_DAYS = 90
+_INVALID_SYMBOL = re.compile(r"invalid symbol: ([^\s\"}]+)")
 
 # alpaca-py ``CorporateActionsSet`` keys → stored ``action_type``.
 _ACTION_TYPES = {
@@ -96,6 +98,28 @@ def _chunks(seq: Sequence[str], n: int) -> Iterable[Sequence[str]]:
         yield seq[i : i + n]
 
 
+def _bars_without_invalid_symbols(
+    fetch: Callable[[list[str]], Mapping[str, Any]], symbols: Sequence[str], on_invalid: Callable[[str], None]
+) -> Mapping[str, Any]:
+    """``fetch(symbols)``, dropping each symbol Alpaca rejects.
+
+    One malformed symbol fails the whole request (400 ``invalid symbol: X``, one symbol per error).
+    """
+    from alpaca.common.exceptions import APIError
+
+    left = list(symbols)
+    while left:
+        try:
+            return fetch(left)
+        except APIError as exc:
+            m = _INVALID_SYMBOL.search(str(exc))
+            if m is None or m.group(1) not in left:
+                raise
+            left.remove(m.group(1))
+            on_invalid(m.group(1))
+    return {}
+
+
 def fetch_daily_bars(
     data_client: Any,
     tickers: Sequence[str],
@@ -105,8 +129,12 @@ def fetch_daily_bars(
     feed: Feed = Feed.SIP,
     now: Optional[datetime] = None,
     chunk: int = BAR_CHUNK,
+    on_invalid: Callable[[str], None] = lambda _symbol: None,
 ) -> Iterable[tuple[Sequence[str], list[BarRow]]]:
-    """Yield ``(chunk_tickers, rows)`` of raw daily bars, chunked by symbols (alpaca-py paginates dates)."""
+    """Yield ``(chunk_tickers, rows)`` of raw daily bars, chunked by symbols (alpaca-py paginates dates).
+
+    Symbols Alpaca rejects go to ``on_invalid`` and yield no rows; the rest of their chunk is still fetched.
+    """
     from alpaca.data.enums import Adjustment, DataFeed
     from alpaca.data.requests import StockBarsRequest
     from alpaca.data.timeframe import TimeFrame
@@ -114,16 +142,20 @@ def fetch_daily_bars(
     s, e = bar_request_bounds(start, end, now=now)
     if e <= s:
         return
-    for part in _chunks(list(tickers), chunk):
+
+    def _fetch(symbols: list[str]) -> Mapping[str, Any]:
         req = StockBarsRequest(
-            symbol_or_symbols=list(part),
+            symbol_or_symbols=symbols,
             timeframe=TimeFrame.Day,
             start=s,
             end=e,
             adjustment=Adjustment.RAW,
             feed=DataFeed(feed),
         )
-        data: Mapping[str, Any] = data_client.get_stock_bars(req).data
+        return data_client.get_stock_bars(req).data
+
+    for part in _chunks(list(tickers), chunk):
+        data = _bars_without_invalid_symbols(_fetch, part, on_invalid)
         rows = [
             BarRow(
                 ticker=sym,

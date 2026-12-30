@@ -100,15 +100,23 @@ def ingest_bars(
     Needs ``market_sessions`` for the range (see :func:`sync_calendar`): bars of sessions not yet
     closed past the SIP delay are dropped. Each chunk commits on its own, together with its
     ``bar_ingest_windows`` rows (``start`` .. last closed session), and then calls
-    ``on_progress(done_symbols, total_symbols, bars)``. ``empty`` lists symbols that returned no bars.
+    ``on_progress(done_symbols, total_symbols, bars)``. ``empty`` lists symbols that returned no bars,
+    ``invalid`` those Alpaca rejected (a subset of ``empty``).
     """
     with engine.begin() as conn:
         closed = closed_session_dates(conn, start, end, now=now)
     tickers = sorted(symbol_ids)
-    stats: dict[str, Any] = {"requested": len(tickers), "bars": 0, "empty": []}
+    stats: dict[str, Any] = {"requested": len(tickers), "bars": 0, "empty": [], "invalid": []}
     got: set[str] = set()
     done = 0
-    for part, rows in fetch_daily_bars(data_client, tickers, start, end, feed=feed, now=now, chunk=chunk):
+
+    def _on_invalid(symbol: str) -> None:
+        stats["invalid"].append(symbol)
+        log(f"skipped {symbol}: not a valid Alpaca symbol")
+
+    for part, rows in fetch_daily_bars(
+        data_client, tickers, start, end, feed=feed, now=now, chunk=chunk, on_invalid=_on_invalid
+    ):
         kept = [r for r in rows if r.session_date in closed]
         bar_rows = [
             {"symbol_id": symbol_ids[r.ticker], "session_date": r.session_date, "feed": feed}

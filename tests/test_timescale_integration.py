@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import nullcontext
 from datetime import date
 
 import pytest
@@ -199,3 +200,38 @@ def test_baseline_matches_models(timescale_dsn: str) -> None:
     with create_engine(sqlalchemy_url(timescale_dsn)).connect() as conn:
         ctx = MigrationContext.configure(conn, opts={"include_object": include_object})
         assert compare_metadata(ctx, Base.metadata) == []
+
+
+def test_index_sync_replaces_members_and_cleans_sp100_universe(timescale_dsn: str) -> None:
+    """Stale vendor symbols leave the index and the seeded universe; real assets added by users stay."""
+    from shunya.data.timescale.index_membership_sync import sync_symbol_index_memberships
+
+    upgrade(timescale_dsn)
+    engine = get_engine(timescale_dsn)
+
+    class _OneTransaction:  # the sync opens its own transaction; run it inside the rolled-back one
+        def __init__(self, conn: Connection) -> None:
+            self.begin = lambda: nullcontext(conn)
+
+    with engine.connect() as db:
+        tx = db.begin()
+        try:
+            db.execute(text("INSERT INTO api_universes (name) VALUES ('SP100') ON CONFLICT DO NOTHING"))
+            uid = db.execute(text("SELECT id FROM api_universes WHERE name = 'SP100'")).scalar_one()
+            stale, kept = _symbol(db, "__SHY-PK__"), _symbol(db, "__SHY_USER__", alpaca_asset_id="asset-u")
+            db.execute(text("INSERT INTO symbol_index_membership (symbol_id, index_code) VALUES (:s, 'SP100')"), {"s": stale})
+            for sid in (stale, kept):
+                db.execute(
+                    text("INSERT INTO api_universe_members (universe_id, symbol_id) VALUES (:u, :s)"), {"u": uid, "s": sid}
+                )
+            sync_symbol_index_memberships(_OneTransaction(db), ["__SHY_NEW__"], {"__SHY_NEW__": {"SP100"}}, {})
+            index = db.scalars(text(
+                "SELECT ticker FROM symbols s JOIN symbol_index_membership m ON m.symbol_id = s.id WHERE index_code = 'SP100'"
+            )).all()
+            members = db.scalars(text(
+                "SELECT ticker FROM symbols s JOIN api_universe_members m ON m.symbol_id = s.id WHERE universe_id = :u"
+            ), {"u": uid}).all()
+        finally:
+            tx.rollback()
+    assert index == ["__SHY_NEW__"]
+    assert "__SHY-PK__" not in members and {"__SHY_USER__", "__SHY_NEW__"} <= set(members)

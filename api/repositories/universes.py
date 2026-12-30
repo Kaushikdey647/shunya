@@ -50,7 +50,17 @@ def _tradable_member_tickers(conn: Connection, u: UUID) -> list[str]:
 
 
 def constituent_tickers(universe_id: str) -> list[str]:
-    """List ``is_alpaca_tradable`` tickers for universe members via ``api_universe_members``."""
+    """Every member ticker, for historical reads (never filtered by current tradability)."""
+    u = parse_uuid(universe_id)
+    if u is None:
+        return []
+    stmt = select(Symbol.ticker).join(M, M.symbol_id == Symbol.id).where(M.universe_id == u).order_by(Symbol.ticker)
+    with connect() as conn:
+        return list(conn.scalars(stmt))
+
+
+def tradable_constituent_tickers(universe_id: str) -> list[str]:
+    """``is_alpaca_tradable`` member tickers, for trading paths."""
     u = parse_uuid(universe_id)
     if u is None:
         return []

@@ -27,11 +27,11 @@ SEC `company_tickers.json` + per-CIK submissions (SIC → `sic_codes`) and the A
 
 ### `sync-index-memberships`
 
-Populate `symbol_index_membership` (and symbol names) from PyTickerSymbols for the US catalog (SP100, SP500, SP600, NASDAQ100, DOWJONES). Memberships are current constituents, not point-in-time. No options.
+Populate `symbol_index_membership` (and symbol names) from PyTickerSymbols for the US catalog (SP100, SP500, SP600, NASDAQ100, DOWJONES), in Alpaca symbols (`BRK.B`). Each run replaces the member lists. Memberships are current constituents, not point-in-time. No options.
 
 ### `ingest-bars`
 
-Alpaca raw daily bars + trading calendar + corporate actions into `alpaca_bars_daily`. Needs `APCA_*` keys.
+Alpaca raw daily bars + trading calendar + corporate actions into `alpaca_bars_daily`. Needs `APCA_*` keys. Symbols Alpaca rejects are skipped and listed under `invalid` in the output.
 
 | Option | Default | Meaning |
 |--------|---------|---------|

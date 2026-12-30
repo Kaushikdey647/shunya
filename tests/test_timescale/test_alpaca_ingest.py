@@ -6,6 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+from alpaca.common.exceptions import APIError
 from alpaca.data.enums import Adjustment, DataFeed
 from alpaca.data.models.bars import BarSet
 from alpaca.data.models.corporate_actions import CorporateActionsSet
@@ -182,6 +184,40 @@ def test_update_daily_window_and_order() -> None:
     assert stats["bars"] == 2 and stats["empty"] == []
     kinds = [e[1].split(" (")[0] for e in conn.log if e[0] == "many"]
     assert kinds.index("INSERT INTO market_sessions") < kinds.index("INSERT INTO alpaca_bars_daily")
+
+
+class _RejectingClient(_DataClient):
+    """Alpaca fails the whole request and names one malformed symbol per error."""
+
+    def get_stock_bars(self, req: Any) -> BarSet:
+        bad = next((s for s in req.symbol_or_symbols if "-" in s), None)
+        if bad:
+            raise APIError(f'{{"message":"invalid symbol: {bad}"}}\n')
+        return super().get_stock_bars(req)
+
+
+def test_ingest_bars_skips_invalid_symbols_and_keeps_the_rest() -> None:
+    conn = FakeEngine({"FROM market_sessions": [(date(2024, 1, 3),), (date(2024, 1, 4),)]})
+    ids = {"AAPL": 1, "BRK-B": 2, "GS-PK": 3, "MSFT": 4}
+    lines: list[str] = []
+    stats = ai.ingest_bars(
+        conn, _RejectingClient(), ids, date(2024, 1, 2), date(2024, 1, 5),
+        now=datetime(2024, 2, 1, tzinfo=timezone.utc), log=lines.append,
+    )
+    assert (stats["bars"], stats["invalid"], stats["empty"]) == (3, ["BRK-B", "GS-PK"], ["BRK-B", "GS-PK"])
+    assert any("BRK-B" in m for m in lines)
+    # Recorded as attempted, so a backtest that skips members without bars is not asked to download them again.
+    windows = [r["symbol_id"] for _, _, rows in conn.calls("INSERT INTO bar_ingest_windows") for r in rows]
+    assert windows == [1, 2, 3, 4]
+
+
+def test_fetch_daily_bars_raises_other_api_errors() -> None:
+    class _Down(_DataClient):
+        def get_stock_bars(self, req: Any) -> BarSet:
+            raise APIError('{"message":"forbidden."}')
+
+    with pytest.raises(APIError, match="forbidden"):
+        list(ai.fetch_daily_bars(_Down(), ["AAPL"], date(2024, 1, 1), date(2024, 1, 31)))
 
 
 def test_ingest_bars_records_windows_and_reports_progress() -> None:

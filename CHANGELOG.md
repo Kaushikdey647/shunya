@@ -16,6 +16,9 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- **Index members use Alpaca symbols:** `sync-index-memberships` stored preferreds, foreign lines and retired tickers (`GS-PK`, `BRK-B`, `ASMLF`, `BLL`) and never removed old members. It now stores the primary symbol (`GS`, `BRK.B`, `ASML`, `BALL`) and replaces each index list; re-run it on existing databases.
+- **One invalid symbol no longer fails a download:** bar ingest skips symbols Alpaca rejects, logs them, and lists them under `invalid`. Backtests with "skip members" can then run without them.
+- **Saved-universe backtests and return analytics use every member**, not only those tradable today (survivorship bias). Live deploys and `GET /universes/{id}/tickers` still return tradable members only.
 - **Backtests can be queued again:** `POST /backtests` returned `500` because `api_backtest_jobs.result_payload` / `result_summary` were `NOT NULL`. Alembic `0004_nullable_backtest_results` makes them nullable; run `shunya-timescale migrate` on existing databases.
 
 ### Changed

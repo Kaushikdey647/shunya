@@ -200,7 +200,7 @@ def bridge_deploy(body: DeployIn) -> DeployOut:
         if bad:
             raise HTTPException(status_code=422, detail=f"not Alpaca-tradable: {', '.join(bad[:20])}")
     elif body.universe_id:
-        tickers = universes_repo.constituent_tickers(body.universe_id)
+        tickers = universes_repo.tradable_constituent_tickers(body.universe_id)
     else:
         raise HTTPException(status_code=422, detail="pass universe_id or tickers")
     if not tickers:

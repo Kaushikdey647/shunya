@@ -105,11 +105,11 @@ def delete_universe(universe_id: str) -> None:
 
 @router.get("/{universe_id}/tickers", response_model=UniverseTickerListOut)
 def list_universe_tickers(universe_id: str) -> UniverseTickerListOut:
-    """Returns constituent tickers for a universe."""
+    """Returns the tradable constituent tickers of a universe."""
     uid = _require_uuid(universe_id)
     if universes_repo.get_universe(uid) is None:
         raise ShunyaError("Universe not found.", code=ErrorCode.UNIVERSE_NOT_FOUND, http_status=404)
-    return UniverseTickerListOut(tickers=universes_repo.constituent_tickers(uid))
+    return UniverseTickerListOut(tickers=universes_repo.tradable_constituent_tickers(uid))
 
 
 @router.get("/{universe_id}/members", response_model=list[UniverseMemberOut])
