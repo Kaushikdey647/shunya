@@ -17,11 +17,11 @@ def test_tsdelay_and_tsdelta():
     assert np.allclose(delta[1:], np.array([1.0, 2.0, 3.0]))
 
 
-def test_tssum_tsmean_tsstddev():
+def test_tssum_tsmean_tsstd():
     x = np.array([1.0, 2.0, 3.0, 4.0], dtype=float)
     s = np.asarray(ts.tssum(x, 2), dtype=float)
     m = np.asarray(ts.tsmean(x, 2), dtype=float)
-    sd = np.asarray(ts.tsstddev(x, 2), dtype=float)
+    sd = np.asarray(ts.tsstd(x, 2), dtype=float)
     assert np.isnan(s[0]) and np.isnan(m[0]) and np.isnan(sd[0])
     assert np.allclose(s[1:], np.array([3.0, 5.0, 7.0]))
     assert np.allclose(m[1:], np.array([1.5, 2.5, 3.5]))
@@ -82,7 +82,7 @@ def test_window_ops_are_nan_while_a_gap_is_in_the_window():
     m = np.asarray(ts.tsmean(x, 2), dtype=float)
     assert list(np.isnan(m)) == gap_or_warmup
     assert np.allclose(m[[1, 4, 5]], [1.5, 4.5, 5.5])
-    sd = np.asarray(ts.tsstddev(x, 2), dtype=float)
+    sd = np.asarray(ts.tsstd(x, 2), dtype=float)
     assert list(np.isnan(sd)) == gap_or_warmup
     z = np.asarray(ts.tszscore(x, 2), dtype=float)
     assert list(np.isnan(z)) == gap_or_warmup
@@ -136,9 +136,9 @@ def _ref_rank(arr, w):
     out = np.full_like(arr, np.nan)
     for t, j, v in _ref_windows(arr, w):
         last = v[-1]
-        if not np.isfinite(last):
-            continue
         f = v[np.isfinite(v)]
+        if not np.isfinite(last) or f.size < 0.8 * w:
+            continue
         if f.size <= 1:
             out[t, j] = 0.0
         else:
@@ -153,7 +153,7 @@ def _ref_regression(y, x, w, lag, retval, eps=1e-12):
     for t, j, wy in _ref_windows(y, w):
         wx = xl[t - w + 1 : t + 1, j]
         mk = np.isfinite(wy) & np.isfinite(wx)
-        if mk.sum() < 2:
+        if mk.sum() < max(2, 0.8 * w):
             continue
         xv, yv = wx[mk], wy[mk]
         varx = np.mean((xv - xv.mean()) ** 2)
@@ -195,10 +195,10 @@ def test_jax_window_ops_match_reference(w: int) -> None:
     x = _panel()
     _close(ts.tssum(x, w), _ref_sum(x, w), rtol=1e-5)
     _close(ts.tsmean(x, w), _ref_sum(x, w) / w, rtol=1e-5)
-    _close(ts.tsstddev(x, w), _ref_std(x, w), atol=2e-3)
+    _close(ts.tsstd(x, w), _ref_std(x, w), atol=2e-3)
     _close(ts.tszscore(x, w), _ref_zscore(x, w), atol=2e-3)
     _close(ts.tsrank(x, w), _ref_rank(x, w))
-    assert float(np.asarray(ts.tsstddev(x, 4))[13, 2]) == 0.0
+    assert float(np.asarray(ts.tsstd(x, 4))[13, 2]) == 0.0
 
 
 @pytest.mark.parametrize("retval", ["a", "b", "estimate", "error"])
@@ -210,6 +210,18 @@ def test_jax_regression_matches_reference(retval: str, lag: int) -> None:
     y[rng.random(x.shape) < 0.05] = np.nan
     y = y.astype(np.float32).astype(float)
     _close(ts.tsregression(y, x, 12, lag=lag, retval=retval), _ref_regression(y, x, 12, lag, retval), rtol=2e-3, atol=2e-3)
+
+
+def test_a_new_listing_has_no_long_window_statistics_yet() -> None:
+    rng = np.random.default_rng(3)
+    market = rng.normal(0, 0.01, (120, 1))
+    y = market + rng.normal(0, 0.01, (120, 2))
+    y[:60, 0] = np.nan  # listed on bar 60
+    beta = np.asarray(ts.tsregression(y, np.broadcast_to(market, y.shape), 50))
+    rank = np.asarray(ts.tsrank(y, 50))
+    for out in (beta, rank):
+        assert np.isnan(out[:99, 0]).all() and np.isfinite(out[99:, 0]).all()
+        assert np.isfinite(out[49:, 1]).all()
 
 
 def test_jax_humpdecay_and_delay_match_reference() -> None:

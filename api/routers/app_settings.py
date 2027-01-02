@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -56,7 +56,7 @@ class MarketClockResponse(BaseModel):
 
 
 def require_admin_token_for_settings(
-    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Admin-Token")] = None,
+    x_token: Annotated[str | None, Header(alias="X-Shunya-Admin-Token")] = None,
 ) -> None:
     """Requires X-Shunya-Admin-Token when runtime PATCH is enabled."""
     settings = get_settings()

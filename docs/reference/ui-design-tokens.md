@@ -29,7 +29,7 @@ Mantine [`cssVariablesResolver`](https://github.com/Kaushikdey647/shunya/blob/ma
 - **Body / UI chrome:** system sans stack from Mantine `fontFamily`.
 - **Code and market data:** **`SHUNYA_FONT_MONO`** in [`ui/src/theme/typography.ts`](https://github.com/Kaushikdey647/shunya/blob/main/ui/src/theme/typography.ts) — **`JetBrains Mono`**, **`SF Mono`**, **`Roboto Mono`**, then **`ui-monospace`**, **`monospace`**. Optional **JetBrains Mono** is loaded from Google Fonts in [`ui/index.html`](https://github.com/Kaushikdey647/shunya/blob/main/ui/index.html) for consistent digit width on Linux.
 - **CSS:** **`--font-mono`** in `theme.css` must stay aligned with `SHUNYA_FONT_MONO` for non-Mantine surfaces.
-- **Monaco** (`AlphaSourceEditor`) and **`shunyaCanvasFont(px)`** (landing canvas) use the same stack in TS because canvas `ctx.font` cannot read CSS variables reliably.
+- **`shunyaCanvasFont(px)`** (landing canvas) uses the same stack in TS because canvas `ctx.font` cannot read CSS variables reliably.
 
 ### Numeric presentation and tables
 

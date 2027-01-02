@@ -41,7 +41,7 @@ def test_claim_run_reclaims_failed_or_stale_rows(conn: FakeConnection) -> None:
     s = store_mod.PostgresLiveStore("postgresql://unused")
     assert s.claim_run(book_id=BOOK, session_date=date(2024, 1, 2), signal_date=date(2024, 1, 1)) == RUN
     (_, sql, params), = conn.calls("INSERT INTO live_runs")
-    assert "ON CONFLICT (book_id, session_date) DO UPDATE" in sql
+    assert "ON CONFLICT (book_id, session_date, mode) DO UPDATE" in sql
     assert "live_runs.detail || jsonb_build_object" in sql and "RETURNING live_runs.id" in sql
     assert params["book_id"] == UUID(BOOK) and params["detail"] == {"attempts": 1}
 

@@ -62,7 +62,7 @@ export default function UniverseListPage() {
           </Text>
         </div>
         <Anchor component={Link} to="/studio" size="sm">
-          Alpha Studio
+          Studio
         </Anchor>
       </Group>
 

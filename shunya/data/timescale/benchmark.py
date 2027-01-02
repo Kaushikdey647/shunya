@@ -9,7 +9,8 @@ fully adjusted close (splits + cash dividends), matching the strategy panel.
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import pandas as pd
 
@@ -47,6 +48,11 @@ def cap_weighted_index(
         kt = k[t].reindex(k.index.union(s.index)).ffill().bfill().reindex(s.index)
         latest = (s * kt).groupby(level=0).last()
         units[t] = latest.reindex(latest.index.union(cal)).sort_index().ffill().reindex(cal)
+    if not units:
+        raise ValueError(
+            f"no share counts for any of {len(tickers)} members; run `shunya-timescale ingest-companyfacts` "
+            "or choose a benchmark ticker such as SPY"
+        )
     cap = pd.DataFrame(units, index=cal).reindex(columns=tickers) * split_close.reindex(index=cal, columns=tickers)
     rets = adj_close.reindex(index=cal, columns=tickers).pct_change(fill_method=None)
     w = cap.shift(1)
@@ -77,8 +83,8 @@ def cap_weighted_benchmark(
     start: DateLike,
     end: DateLike,
     *,
-    dsn: Optional[str] = None,
-    feed: Optional[Feed] = None,
+    dsn: str | None = None,
+    feed: Feed | None = None,
 ) -> tuple[pd.Series, dict[str, Any]]:
     """Load closes (raw / split / all) and SEC shares from the DB and build :func:`cap_weighted_index`.
 

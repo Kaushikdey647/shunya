@@ -13,7 +13,7 @@ Alpaca and SEC are **loaders only**. CLI jobs copy their data into Postgres/Time
 
 **Survivorship rule:** historical data is never filtered by current tradability. Delisted symbols that have bars stay usable for backtests within their coverage window.
 
-Classification comes from SEC submissions (`data.sec.gov/submissions/CIK##########.json`): `sic`, `sicDescription` and `ownerOrg` go into `sic_codes`; the company profile goes into `sec_companies`. The `symbol_reference` view gives one row per symbol with **sector = `owner_org`** and **industry = SIC description**. `finTs` attaches these as `Sector` / `Industry` columns (missing values become `UnknownSector` / `UnknownIndustry`), which sector and industry neutralization use.
+Classification comes from SEC submissions (`data.sec.gov/submissions/CIK##########.json`): `sic`, `sicDescription` and `ownerOrg` go into `sic_codes`; the company profile goes into `sec_companies`. The `symbol_reference` view gives one row per symbol with **sector = `owner_org`** and **industry = SIC description**. `FinTs` attaches these as `Sector` / `Industry` columns (missing values become `UnknownSector` / `UnknownIndustry`), which sector and industry neutralization use.
 
 ## Daily bars
 
@@ -50,7 +50,7 @@ A bar on date \(d\) is multiplied by the product of the factors of every action 
 
 `TimescaleAlpacaProvider` builds an **outer join on the trading calendar**: a symbol without a bar on a session (halt, pre-listing, delisting, thin name) gets an all-NaN row instead of removing that date for the whole universe. Rows with partly non-finite OHLC or negative volume are blanked to gaps. Columns are `Open High Low Close Volume VWAP TradeCount`.
 
-`finTs` keeps gap rows as NaN (`strict_ohlcv` rejects only partly-NaN rows). Indicators are computed in memory and are NaN where a window contains a gap. `FinStrat` skips non-finite names per date.
+`FinTs` keeps gap rows as NaN (`strict_ohlcv` rejects only partly-NaN rows). Indicators are computed in memory and are NaN where a window contains a gap. `FinStrat` skips non-finite names per date.
 
 ## Routing
 

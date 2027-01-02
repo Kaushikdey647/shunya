@@ -1,12 +1,13 @@
 """FinTS panel builder: OHLCV download, alignment, features, and QA diagnostics."""
 from __future__ import annotations
 
-from typing import Literal, Mapping, Optional, Sequence, Tuple
+from typing import Literal
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
-from ..enums import TradingAxisMode
+from ..enums import ExecutionMode, TradingAxisMode
 from ..time.types import DateLike, DateRange, to_session_date
 from .fints_config import FinTsConfig
 from .fundamentals import (
@@ -21,7 +22,7 @@ from .panel_features import (
     check_feature_history,
     validate_provider_output,
 )
-from .panel_tensors import ContextOhlcvTensorBundle, build_tensor_bundle
+from .panel_tensors import FILL_COLUMNS, ContextOhlcvTensorBundle, build_tensor_bundle
 from .providers import MarketDataProvider
 from .timeframes import (
     US_EQUITIES_SESSION_SECONDS,
@@ -32,15 +33,15 @@ from .timeframes import (
 )
 from .validation import bounds_for_validation, validate_core_ohlcv_coverage
 
-__all__ = ["ContextOhlcvTensorBundle", "PanelAlignReport", "PanelQADiagnostics", "finTs"]
+__all__ = ["ContextOhlcvTensorBundle", "PanelAlignReport", "PanelQADiagnostics", "FinTs"]
 
 
-class finTs:
+class FinTs:
     """
     Load OHLCV from a required :class:`~shunya.data.providers.MarketDataProvider`
     (:class:`~shunya.data.timescale.alpaca_provider.TimescaleAlpacaProvider` for backtests) and attach technical / stationary features.
 
-    Bars are daily (one per trading session). ``config`` (:class:`FinTsConfig`) sets the
+    Bars are daily (one per trading session); in ``execution_mode="close"`` they stop at the pre-close cutoff. ``config`` (:class:`FinTsConfig`) sets the
     dates, tickers, strictness, feature mode and fundamentals to attach.
 
     **Gaps:** an all-NaN row for a symbol on a session is a gap (halt, pre-listing, delisting),
@@ -59,14 +60,16 @@ class finTs:
     for legacy UTC-naive panels.
     """
 
+    execution_mode: ExecutionMode = ExecutionMode.OPEN
+
     def __init__(
         self,
         config: FinTsConfig,
         market_data: MarketDataProvider,
         *,
-        classifications: Optional[Mapping[str, Mapping[str, str]]] = None,
-        fundamental_data: Optional[FundamentalDataProvider] = None,
-        bar_index_policy: Optional[BarIndexPolicy] = None,
+        classifications: Mapping[str, Mapping[str, str]] | None = None,
+        fundamental_data: FundamentalDataProvider | None = None,
+        bar_index_policy: BarIndexPolicy | None = None,
     ) -> None:
         self.config = config
         self.start_date = config.start_date
@@ -78,15 +81,16 @@ class finTs:
             if bar_index_policy is not None
             else default_bar_index_policy()
         )
-        self._aligned_calendar: Optional[pd.DatetimeIndex] = None
-        self._context_ohlcv_tensor_cache: Optional[ContextOhlcvTensorBundle] = None
-        self._fundamental_feature_columns: Tuple[str, ...] = tuple()
+        self._aligned_calendar: pd.DatetimeIndex | None = None
+        self._context_ohlcv_tensor_cache: ContextOhlcvTensorBundle | None = None
+        self._fundamental_feature_columns: tuple[str, ...] = tuple()
         self._strict_provider_universe = config.strict_provider_universe
         self._strict_ohlcv = config.strict_ohlcv
         self._strict_empty = config.strict_empty
         self._trading_axis_mode = config.trading_axis_mode
         self._strict_trading_grid = config.strict_trading_grid
         self._feature_mode = config.feature_mode
+        self.execution_mode = config.execution_mode
 
         raw = market_data.download(
             self.ticker_list,
@@ -95,6 +99,9 @@ class finTs:
             bar_index_policy=self._bar_index_policy,
         )
         validate_provider_output(raw)
+        fields = raw.columns.get_level_values(-1)
+        if self.execution_mode is ExecutionMode.CLOSE and not raw.empty and not set(FILL_COLUMNS) <= set(fields):
+            raise ValueError("execution_mode='close' needs a provider that serves pre-close bars (stored Alpaca bars)")
         validate_core_ohlcv_coverage(
             raw,
             ticker_list=self.ticker_list,
@@ -144,12 +151,12 @@ class finTs:
         return self._trading_axis_mode
 
     @property
-    def fundamental_feature_columns(self) -> Tuple[str, ...]:
+    def fundamental_feature_columns(self) -> tuple[str, ...]:
         """Attached time-varying fundamental columns that are safe to expose in ``AlphaContext``."""
         return self._fundamental_feature_columns
 
     @property
-    def aligned_calendar(self) -> Optional[pd.DatetimeIndex]:
+    def aligned_calendar(self) -> pd.DatetimeIndex | None:
         """Shared session calendar set by :meth:`align_universe`, or ``None`` before alignment."""
         return self._aligned_calendar
 
@@ -157,7 +164,7 @@ class finTs:
         self,
         provider: FundamentalDataProvider,
         *,
-        fields: Optional[Sequence[str]] = None,
+        fields: Sequence[str] | None = None,
         quarterly: bool = True,
         append_columns: bool = False,
         column_suffix: str = "",
@@ -186,7 +193,7 @@ class finTs:
         for col in missing:
             aligned[col] = np.nan
         out_cols = [f"{c}{column_suffix}" for c in requested] if column_suffix else requested
-        for src, dst in zip(requested, out_cols):
+        for src, dst in zip(requested, out_cols, strict=False):
             self.df[dst] = pd.to_numeric(aligned[src], errors="coerce").to_numpy(dtype=float)
         if append_columns:
             self._fundamental_feature_columns = tuple(self._fundamental_feature_columns) + tuple(out_cols)
@@ -199,7 +206,7 @@ class finTs:
             raise ValueError("No data loaded; dataframe is empty.")
 
     def get_trading_calendar(
-        self, *, mode: Optional[TradingAxisMode] = None
+        self, *, mode: TradingAxisMode | None = None
     ) -> pd.DatetimeIndex:
         """
         Ordered session labels for the panel.
@@ -228,7 +235,7 @@ class finTs:
     def _invalidate_context_ohlcv_tensor_cache(self) -> None:
         self._context_ohlcv_tensor_cache = None
 
-    def get_or_build_context_ohlcv_tensor_bundle(self) -> Optional[ContextOhlcvTensorBundle]:
+    def get_or_build_context_ohlcv_tensor_bundle(self) -> ContextOhlcvTensorBundle | None:
         """
         Lazily materialize a dense (time × ticker) tensor view of OHLCV, VWAP, TradeCount
         (+ fundamental columns). ``TradeCount`` is NaN when the provider does not report it.
@@ -287,9 +294,9 @@ class finTs:
         self,
         required_columns: Sequence[str],
         *,
-        start: Optional[DateLike] = None,
-        end: Optional[DateLike] = None,
-        reference_ticker: Optional[str] = None,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        reference_ticker: str | None = None,
         on_bad_ticker: Literal["drop", "raise"] = "drop",
     ) -> PanelAlignReport:
         """
@@ -325,7 +332,7 @@ class finTs:
         execution_date: DateLike,
         *,
         lag: int,
-        calendar_mode: Optional[TradingAxisMode] = None,
+        calendar_mode: TradingAxisMode | None = None,
     ) -> pd.Timestamp:
         """
         Map execution **bar time** to the signal bar ``lag`` steps earlier on
@@ -356,7 +363,7 @@ class finTs:
     def qa_diagnostics(
         self,
         *,
-        as_of: Optional[DateLike] = None,
+        as_of: DateLike | None = None,
         max_stale_days: int = 7,
     ) -> PanelQADiagnostics:
         """Panel QA checks for research and pre-trade validation (see :func:`~.panel_align.qa_diagnostics`)."""

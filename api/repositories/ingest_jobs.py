@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
 from uuid import UUID
 
 from sqlalchemy import RowMapping, func, insert, select, update
@@ -11,7 +10,7 @@ from api.repositories.ids import parse_uuid
 from api.schemas import IngestJobOut
 from shunya.db.engine import connect
 from shunya.db.models import ApiIngestJob as J
-from shunya.enums import Feed, JobStatus
+from shunya.enums import BarDataset, Feed, JobStatus
 
 
 def _row_to_out(row: RowMapping) -> IngestJobOut:
@@ -22,6 +21,7 @@ def _row_to_out(row: RowMapping) -> IngestJobOut:
         start=row["start_date"],
         end=row["end_date"],
         feed=row["feed"],
+        dataset=row["dataset"],
         phase=row["phase"],
         total_symbols=int(row["total_symbols"]),
         done_symbols=int(row["done_symbols"]),
@@ -33,19 +33,20 @@ def _row_to_out(row: RowMapping) -> IngestJobOut:
     )
 
 
-def _one(stmt) -> Optional[IngestJobOut]:
+def _one(stmt) -> IngestJobOut | None:
     with connect() as conn:
         row = conn.execute(stmt).mappings().first()
     return _row_to_out(row) if row else None
 
 
-def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> Optional[IngestJobOut]:
+def find_active_job(tickers: list[str], start: date, end: date, feed: Feed, dataset: BarDataset) -> IngestJobOut | None:
     """A queued / running job whose tickers and range contain the request, if any."""
     return _one(
         select(J)
         .where(
             J.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
             J.feed == feed,
+            J.dataset == dataset,
             J.tickers.contains(tickers),
             J.start_date <= start,
             J.end_date >= end,
@@ -55,7 +56,7 @@ def find_active_job(tickers: list[str], start: date, end: date, feed: Feed) -> O
     )
 
 
-def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> IngestJobOut:
+def insert_job(tickers: list[str], start: date, end: date, feed: Feed, dataset: BarDataset) -> IngestJobOut:
     """Enqueue a download with status ``queued``."""
     out = _one(
         insert(J)
@@ -65,6 +66,7 @@ def insert_job(tickers: list[str], start: date, end: date, feed: Feed) -> Ingest
             start_date=start,
             end_date=end,
             feed=feed,
+            dataset=dataset,
             total_symbols=len(tickers),
         )
         .returning(*J.__table__.c)
@@ -81,13 +83,13 @@ def list_jobs(*, limit: int = 50) -> list[IngestJobOut]:
         return [_row_to_out(r) for r in rows]
 
 
-def get_job(job_id: str) -> Optional[IngestJobOut]:
+def get_job(job_id: str) -> IngestJobOut | None:
     """One job, or ``None`` for an unknown / malformed id."""
     uid = parse_uuid(job_id)
     return _one(select(J).where(J.id == uid)) if uid else None
 
 
-def claim_next_queued_job() -> Optional[IngestJobOut]:
+def claim_next_queued_job() -> IngestJobOut | None:
     """Atomically set the oldest queued job to running."""
     oldest_queued = (
         select(J.id)
@@ -108,10 +110,10 @@ def claim_next_queued_job() -> Optional[IngestJobOut]:
 def update_progress(
     job_id: str,
     *,
-    phase: Optional[str] = None,
-    done_symbols: Optional[int] = None,
-    total_symbols: Optional[int] = None,
-    bars_written: Optional[int] = None,
+    phase: str | None = None,
+    done_symbols: int | None = None,
+    total_symbols: int | None = None,
+    bars_written: int | None = None,
 ) -> None:
     """Set the given progress fields; ``None`` keeps the stored value."""
     given = {"phase": phase, "done_symbols": done_symbols, "total_symbols": total_symbols, "bars_written": bars_written}

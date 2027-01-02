@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 import pandas as pd
@@ -40,7 +40,7 @@ def build_snapshot(symbols: list[str], *, client: Any | None = None) -> list[Mar
             raise MarketProviderError("market data unavailable")
         data_client = build_stock_historical_data_client(settings)
 
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     start = end - timedelta(days=_LOOKBACK_CALENDAR_DAYS)
     env = market_data_settings()
     upstream = env.live_upstream_id

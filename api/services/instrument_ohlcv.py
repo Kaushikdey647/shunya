@@ -48,10 +48,7 @@ def _dataframe_to_bars(df: pd.DataFrame, *, max_rows: int) -> list[OhlcvBar]:
     bars: list[OhlcvBar] = []
     for ts, row in part.iterrows():
         t = pd.Timestamp(ts)
-        if t.tzinfo is not None:
-            t = t.tz_convert("UTC")
-        else:
-            t = t.tz_localize("UTC")
+        t = t.tz_convert("UTC") if t.tzinfo is not None else t.tz_localize("UTC")
         t_iso = t.isoformat()
         try:
             vol = row["Volume"]

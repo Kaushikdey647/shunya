@@ -92,7 +92,7 @@ def test_event_factors_unknown_or_no_effect(kwargs: dict) -> None:
 
 
 def test_stock_dividend() -> None:
-    assert event_factors("stock_dividend", rate=0.05) == pytest.approx((1 / 1.05, 1.05))
+    assert event_factors("stock_dividend", rate=1.05) == pytest.approx((1 / 1.05, 1.05))
 
 
 def test_no_events_is_identity() -> None:
@@ -100,3 +100,24 @@ def test_no_events_is_identity() -> None:
     pd.testing.assert_frame_equal(adjust_bars(raw, []), raw.astype({c: float for c in ("Open", "High", "Low", "Close", "Volume", "VWAP")}))
     pf, vf = cumulative_factors(pd.DatetimeIndex([]), [], "all")
     assert pf.size == vf.size == 0 and np.all(pf == 1)
+
+
+def test_split_that_widens_the_ex_date_gap_is_rejected() -> None:
+    # Alpaca files the UTX / Carrier / Otis separation as a 0.5-for-1 "reverse split".
+    assert event_factors("reverse_split", old_rate=1.0, new_rate=0.5, prev_close=86.01, ex_open=51.16) is None
+    ok = event_factors("reverse_split", old_rate=10.0, new_rate=1.0, prev_close=1.0, ex_open=9.0)
+    assert ok == pytest.approx((10.0, 0.1))
+
+
+def test_stock_dividend_with_an_implausible_rate_is_rejected() -> None:
+    assert event_factors("stock_dividend", rate=2.1, prev_close=4.62, ex_open=4.24) is None
+    assert event_factors("stock_dividend", rate=1.1, prev_close=4.62, ex_open=4.24) == pytest.approx((1 / 1.1, 1.1))
+
+
+def test_spin_off_factor_removes_the_distributed_value() -> None:
+    f = event_factors("spin_off", old_rate=1.0, new_rate=0.25, prev_close=160.0, spin_off_price=128.0)
+    assert f == pytest.approx((0.8, 1.0))
+    raw = _bars(["2024-04-01", "2024-04-02"], [160.0, 128.0])
+    ev = AdjustmentEvent(date(2024, 4, 2), "spin_off", *f)
+    assert adjust_bars(raw, [ev], "all")["Close"].tolist() == pytest.approx([128.0, 128.0])
+    assert adjust_bars(raw, [ev], "split")["Close"].tolist() == [160.0, 128.0]

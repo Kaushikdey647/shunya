@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 
 from shunya.algorithm.finstrat import FinStrat, FinStratParams
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 from shunya.data.fints_config import FinTsConfig
+from shunya.data.companyfacts_derive import derive_ratio_columns
 from shunya.data.fundamentals import align_fundamental_panel_to_panel_index
 
 from tests.conftest import make_stub_fints
@@ -106,7 +107,7 @@ def test_fints_attaches_fundamentals_to_panel() -> None:
     )
     fundamentals = StaticFundamentalDataProvider(periodic)
 
-    fts = finTs(
+    fts = FinTs(
         FinTsConfig(
             start_date="2020-03-30",
             end_date="2020-04-01",
@@ -173,3 +174,25 @@ def test_validate_fundamental_fields_accepts_aliases() -> None:
 
     specs = validate_fundamental_fields(["revenue", "DEBT_TO_EQUITY"])
     assert [s.column for s in specs] == ["Revenue", "Debt_To_Equity"]
+
+
+def test_alignment_carries_the_last_known_value_of_each_ticker() -> None:
+    d = [pd.Timestamp(f"2024-01-0{k}") for k in range(1, 7)]
+    periodic = pd.DataFrame(
+        {"Revenue": [1.0, np.nan, 3.0, 9.0], "Net_Income": [np.nan, 5.0, np.nan, 8.0]},
+        index=pd.MultiIndex.from_tuples([("A", d[0]), ("A", d[2]), ("A", d[4]), ("X", d[0])], names=["Ticker", "Date"]),
+    )
+    panel = pd.MultiIndex.from_tuples([("B", d[1]), ("A", d[1]), ("A", d[3]), ("A", d[5])], names=["Ticker", "Date"])
+    out = align_fundamental_panel_to_panel_index(periodic, panel)
+    assert out.index.equals(panel)
+    np.testing.assert_array_equal(out["Revenue"], [np.nan, 1.0, 1.0, 3.0])
+    np.testing.assert_array_equal(out["Net_Income"], [np.nan, np.nan, 5.0, 5.0])
+
+
+def test_unknown_debt_is_not_zero_debt() -> None:
+    panel = pd.DataFrame(
+        {"Long_Term_Debt": [10.0, np.nan, np.nan], "Short_Term_Debt": [np.nan, 2.0, np.nan], "Total_Equity": [5.0, 4.0, 3.0]}
+    )
+    out = derive_ratio_columns(panel)
+    np.testing.assert_array_equal(out["Total_Debt"], [10.0, 2.0, np.nan])
+    np.testing.assert_array_equal(out["Debt_To_Equity"], [2.0, 0.5, np.nan])

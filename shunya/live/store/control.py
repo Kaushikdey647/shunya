@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, cast
+from datetime import date
+from typing import Any, cast
+from collections.abc import Mapping
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -25,7 +27,7 @@ class ControlStoreMixin(LiveStoreBase):
             return Control(state=ControlState.HALTED, reason="live_control row missing")
         return Control(**r)
 
-    def set_control(self, *, state: ControlState, level: Optional[KillLevel], reason: Optional[str], actor: str) -> None:
+    def set_control(self, *, state: ControlState, level: KillLevel | None, reason: str | None, actor: str) -> None:
         """Upsert the kill-switch row."""
         stmt = insert(LiveControl).values(id=1, state=state, level=level, reason=reason, actor=actor, updated_at=func.now())
         self._execute(
@@ -50,6 +52,16 @@ class ControlStoreMixin(LiveStoreBase):
         self._execute(
             update(LiveHeartbeat).where(LiveHeartbeat.id == 1).values(last_tick_at=func.now(), last_result=result)
         )
+
+    def get_ingested_session(self) -> date | None:
+        """Latest session whose bars the scheduler ingested completely."""
+        H = LiveHeartbeat
+        row = self._first(select(H.last_ingested_session).where(H.id == 1))
+        return row["last_ingested_session"] if row else None
+
+    def set_ingested_session(self, day: date) -> None:
+        """Record that the bars and corporate actions of ``day`` are stored."""
+        self._execute(update(LiveHeartbeat).where(LiveHeartbeat.id == 1).values(last_ingested_session=day))
 
     def get_heartbeat(self) -> Heartbeat:
         """Latest tick time and outcome."""

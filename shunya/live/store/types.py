@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Mapping, Optional, TypedDict
+from typing import Any, TypedDict
+from collections.abc import Mapping
 from uuid import UUID
 
 from sqlalchemy import literal
 from sqlalchemy.dialects.postgresql import JSONB
 
-from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
+from shunya.enums import BookStatus, ControlState, ExecutionMode, KillLevel, OrderSide, RunStatus, SleeveStatus
 
 
 @dataclass(frozen=True)
@@ -18,10 +19,10 @@ class Control:
     """Kill-switch state (singleton row)."""
 
     state: ControlState
-    level: Optional[KillLevel] = None
-    reason: Optional[str] = None
-    actor: Optional[str] = None
-    updated_at: Optional[datetime] = None
+    level: KillLevel | None = None
+    reason: str | None = None
+    actor: str | None = None
+    updated_at: datetime | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "state", ControlState(self.state))
@@ -45,6 +46,16 @@ class StrategyVersion:
     tickers: list[str]
     lookback_days: int
     constraints: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def execution_mode(self) -> ExecutionMode:
+        """Auction this strategy trades in, as declared by its FinStrat config."""
+        return ExecutionMode(self.finstrat_config.get("execution_mode", ExecutionMode.OPEN))
+
+    @property
+    def long_only(self) -> bool:
+        """Buy only. Snapshots from before shorting was supported do not say, and must not start to short."""
+        return bool(self.finstrat_config.get("long_only", True))
 
 
 @dataclass(frozen=True)
@@ -72,8 +83,8 @@ class Book:
     status: BookStatus
     capital_fraction: float
     risk_config: dict[str, Any] = field(default_factory=dict)
-    hwm_equity: Optional[float] = None
-    last_equity: Optional[float] = None
+    hwm_equity: float | None = None
+    last_equity: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "status", BookStatus(self.status))
@@ -81,20 +92,22 @@ class Book:
 
 @dataclass(frozen=True)
 class Run:
-    """One book's trading cycle for one session date."""
+    """One book's trading cycle for one auction (``mode``) of ``session_date``."""
 
     id: str
     book_id: str
     session_date: date
     signal_date: date
     status: RunStatus
-    error: Optional[str] = None
-    equity: Optional[float] = None
+    error: str | None = None
+    equity: float | None = None
     detail: dict[str, Any] = field(default_factory=dict)
-    created_at: Optional[datetime] = None
+    created_at: datetime | None = None
+    mode: ExecutionMode = ExecutionMode.OPEN
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "status", RunStatus(self.status))
+        object.__setattr__(self, "mode", ExecutionMode(self.mode))
 
 
 @dataclass(frozen=True)
@@ -107,13 +120,38 @@ class OrderRow:
     side: OrderSide
     qty: int
     status: str  # Alpaca order status, stored verbatim
-    alpaca_id: Optional[str] = None
+    alpaca_id: str | None = None
     filled_qty: float = 0.0
-    filled_avg_price: Optional[float] = None
-    error: Optional[str] = None
+    filled_avg_price: float | None = None
+    error: str | None = None
+    signal_price: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "side", OrderSide(self.side))
+
+
+class TradeRow(TypedDict):
+    """``list_trades`` row: one fill with the order it belongs to (``None`` for trades outside a run)."""
+
+    id: str
+    filled_at: datetime
+    symbol: str
+    side: str
+    qty: float
+    price: float
+    alpaca_order_id: str
+    client_order_id: str | None
+    run_id: str | None
+    signal_price: float | None
+
+
+class FillMismatch(TypedDict):
+    """``fill_mismatches`` row: our recorded quantity against the sum of Alpaca's fills."""
+
+    client_order_id: str
+    symbol: str
+    recorded_qty: float
+    alpaca_qty: float
 
 
 class VersionMeta(TypedDict):
@@ -140,8 +178,8 @@ class AuditRow(TypedDict):
 class Heartbeat(TypedDict, total=False):
     """``get_heartbeat`` row; empty before the first tick."""
 
-    last_tick_at: Optional[datetime]
-    last_result: Optional[str]
+    last_tick_at: datetime | None
+    last_result: str | None
 
 
 class SleeveTargetRow(TypedDict):
@@ -200,6 +238,7 @@ def run_from_row(r: Mapping[str, Any]) -> Run:
         equity=r["equity"],
         detail=dict(r["detail"] or {}),
         created_at=r["created_at"],
+        mode=r["mode"],
     )
 
 
@@ -216,6 +255,7 @@ def order_from_row(r: Mapping[str, Any]) -> OrderRow:
         filled_qty=float(r["filled_qty"]),
         filled_avg_price=r["filled_avg_price"],
         error=r["error"],
+        signal_price=r["signal_price"],
     )
 
 

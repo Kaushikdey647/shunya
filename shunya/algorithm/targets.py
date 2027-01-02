@@ -253,9 +253,9 @@ def constraints_from_mapping(raw: Mapping[str, Any] | None) -> ConstraintsConfig
 def constraints_to_mapping(c: ConstraintsConfig) -> dict[str, Any]:
     """JSON-serializable form of :class:`ConstraintsConfig` (enums as strings)."""
     return {
-        "sector_gross_cap_fraction": c.sector_gross_cap_fraction,
-        "sector_cap_mode": str(c.sector_cap_mode),
-        "sector_group_column": c.sector_group_column,
+        "group_gross_cap_fraction": c.group_gross_cap_fraction,
+        "group_gross_cap_mode": str(c.group_gross_cap_mode),
+        "group_column": c.group_column,
         "group_net_cap_fraction": c.group_net_cap_fraction,
         "turnover_budget_fraction": c.turnover_budget_fraction,
         "adv_participation_fraction": c.adv_participation_fraction,
@@ -284,12 +284,12 @@ def apply_constraints_config(
     messages: list[str] = []
     mode = constraints.constraints_mode
 
-    if constraints.sector_gross_cap_fraction is not None:
+    if constraints.group_gross_cap_fraction is not None:
         out, breached = apply_group_gross_cap(
             out,
             groups,
-            max_group_gross_fraction=float(constraints.sector_gross_cap_fraction),
-            on_breach=constraints.sector_cap_mode,
+            max_group_gross_fraction=float(constraints.group_gross_cap_fraction),
+            on_breach=constraints.group_gross_cap_mode,
         )
         if breached:
             messages.append(f"group_gross_cap:{','.join(breached)}")

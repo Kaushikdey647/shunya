@@ -55,6 +55,7 @@ def test_gaps_raise_data_incomplete_without_reading(stored: MagicMock, monkeypat
         resolve_instrument_ohlcv_sync("ZZZ", "1d", "1mo")
     assert ei.value.code == ErrorCode.DATA_INCOMPLETE and ei.value.http_status == 409
     assert ei.value.context == {
+        "dataset": "daily",
         "tickers": ["ZZZ"],
         "start": "2024-01-02",
         "end": "2024-01-31",
@@ -65,7 +66,7 @@ def test_gaps_raise_data_incomplete_without_reading(stored: MagicMock, monkeypat
 
 def test_max_period_is_clamped_to_sip_history(stored: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list = []
-    monkeypatch.setattr("api.coverage.coverage_gaps", lambda t, s, e: (seen.append(s), {})[1])
+    monkeypatch.setattr("api.coverage.coverage_gaps", lambda t, s, e, d: (seen.append(s), {})[1])
     stored.download.return_value = pd.DataFrame()
     resolve_instrument_ohlcv_sync("ZZZ", "1mo", "max")
     assert seen == [date(2016, 1, 1)]

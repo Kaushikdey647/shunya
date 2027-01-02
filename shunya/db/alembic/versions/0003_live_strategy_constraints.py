@@ -5,16 +5,16 @@ Revises: 0002_drop_non_us_equity_indexes
 Create Date: 2026-12-18
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0003_live_strategy_constraints"
-down_revision: Union[str, Sequence[str], None] = "0002_drop_non_us_equity_indexes"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "0002_drop_non_us_equity_indexes"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

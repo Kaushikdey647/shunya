@@ -9,7 +9,8 @@ when the code reads them with ``.mappings()``.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Iterator, Sequence
+from typing import Any
+from collections.abc import Iterator, Sequence
 
 from sqlalchemy.dialects import postgresql
 
@@ -45,7 +46,7 @@ class FakeResult:
     def scalar_one(self) -> Any:
         return self._rows[0][0]
 
-    def scalars(self) -> "FakeScalars":
+    def scalars(self) -> FakeScalars:
         return FakeScalars([r[0] for r in self._rows])
 
 

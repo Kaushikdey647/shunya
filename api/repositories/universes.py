@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import datetime, UTC
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
@@ -27,6 +27,13 @@ _MEMBER_COUNT = (
     select(func.count()).select_from(M).where(M.universe_id == U.id).scalar_subquery().label("member_count")
 )
 _UNIVERSE_COLUMNS = (U.id, U.name, U.description, U.created_at, U.updated_at, _MEMBER_COUNT)
+
+
+def id_by_name(name: str) -> str | None:
+    """Id of the universe with this exact name."""
+    with connect() as conn:
+        uid = conn.execute(select(U.id).where(U.name == name)).scalar_one_or_none()
+    return str(uid) if uid else None
 
 
 def universe_exists(universe_id: str) -> bool:
@@ -103,7 +110,7 @@ def list_universes(*, limit: int = 100, offset: int = 0) -> list[UniverseOut]:
         return [_row_universe_out(r) for r in conn.execute(stmt).mappings()]
 
 
-def get_universe(universe_id: str) -> Optional[UniverseOut]:
+def get_universe(universe_id: str) -> UniverseOut | None:
     """Fetch one universe row with member count, or ``None``."""
     u = parse_uuid(universe_id)
     if u is None:
@@ -113,7 +120,7 @@ def get_universe(universe_id: str) -> Optional[UniverseOut]:
     return _row_universe_out(row) if row else None
 
 
-def update_universe(universe_id: str, patch: UniversePatch) -> Optional[UniverseOut]:
+def update_universe(universe_id: str, patch: UniversePatch) -> UniverseOut | None:
     """Patch name or description and bump ``updated_at``."""
     u = parse_uuid(universe_id)
     if u is None:
@@ -122,7 +129,7 @@ def update_universe(universe_id: str, patch: UniversePatch) -> Optional[Universe
     values: dict[str, Any] = {k: data[k] for k in ("name", "description") if k in data}
     if not values:
         return get_universe(universe_id)
-    values["updated_at"] = datetime.now(timezone.utc)
+    values["updated_at"] = datetime.now(UTC)
     try:
         with connect() as conn:
             n = conn.execute(update(U).where(U.id == u).values(**values)).rowcount
@@ -259,7 +266,7 @@ class UniverseSummaryInputs:
     market_caps: list[float]
 
 
-def fetch_universe_summary_inputs(universe_id: str) -> Optional[UniverseSummaryInputs]:
+def fetch_universe_summary_inputs(universe_id: str) -> UniverseSummaryInputs | None:
     """Load member count, classifications and market caps for a universe (no aggregation)."""
     u = parse_uuid(universe_id)
     if u is None:

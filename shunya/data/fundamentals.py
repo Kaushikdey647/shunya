@@ -9,8 +9,10 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Dict, Optional, Protocol, Sequence, runtime_checkable
+from typing import Protocol, runtime_checkable
+from collections.abc import Sequence
 
+import numpy as np
 import pandas as pd
 
 from ..enums import FundamentalSource
@@ -29,9 +31,8 @@ class FundamentalFieldSpec:
     source_label: str
 
 
-# Canonical fundamental columns for Alpha Studio `fun.*`.
-# When adding rows here, update docs/concepts/fundamentals-for-alphas.md and
-# ui/src/alphaEditor/alphaDslCatalog.ts so completions stay aligned.
+# Canonical fundamental columns for `ctx.fun.*`.
+# When adding rows here, update docs/concepts/fundamentals.md.
 _FUNDAMENTAL_FIELD_SPECS: tuple[FundamentalFieldSpec, ...] = (
     FundamentalFieldSpec("REVENUE", "Revenue", FundamentalSource.INCOME_STATEMENT, "Revenue"),
     FundamentalFieldSpec("NET_INCOME", "Net_Income", FundamentalSource.INCOME_STATEMENT, "Net Income"),
@@ -87,7 +88,7 @@ _FUNDAMENTAL_FIELD_SPECS: tuple[FundamentalFieldSpec, ...] = (
 
 FUND = SimpleNamespace(**{spec.attr: spec.column for spec in _FUNDAMENTAL_FIELD_SPECS})
 FUNDAMENTAL_FIELDS: tuple[str, ...] = tuple(spec.column for spec in _FUNDAMENTAL_FIELD_SPECS)
-FUNDAMENTAL_FIELD_MAP: Dict[str, FundamentalFieldSpec] = {
+FUNDAMENTAL_FIELD_MAP: dict[str, FundamentalFieldSpec] = {
     spec.column: spec for spec in _FUNDAMENTAL_FIELD_SPECS
 }
 
@@ -133,7 +134,7 @@ def default_fundamental_fields() -> tuple[str, ...]:
     return FUNDAMENTAL_FIELDS
 
 
-def validate_fundamental_fields(fields: Optional[Sequence[str]]) -> tuple[FundamentalFieldSpec, ...]:
+def validate_fundamental_fields(fields: Sequence[str] | None) -> tuple[FundamentalFieldSpec, ...]:
     """Resolve requested field names into field specifications."""
     if fields is None:
         return _FUNDAMENTAL_FIELD_SPECS
@@ -167,7 +168,7 @@ class FundamentalDataProvider(Protocol):
         start: DateLike,
         end: DateLike,
         *,
-        fields: Optional[Sequence[str]] = None,
+        fields: Sequence[str] | None = None,
         quarterly: bool = True,
     ) -> pd.DataFrame:
         """Implementations return a ``('Ticker', 'Date')`` visibility-dated fundamentals frame."""
@@ -192,21 +193,19 @@ def align_fundamental_panel_to_panel_index(
         columns = list(periodic.columns)
         if not columns:
             return pd.DataFrame(index=panel_index)
-        frames: list[pd.DataFrame] = []
-        tickers = panel_index.get_level_values("Ticker").unique().tolist()
-        for ticker in tickers:
-            target = pd.DatetimeIndex(
-                panel_index[panel_index.get_level_values("Ticker") == ticker].get_level_values("Date"),
-                name="Date",
-            )
-            if isinstance(periodic.index, pd.MultiIndex) and ticker in periodic.index.get_level_values("Ticker"):
-                source = periodic.xs(ticker, level="Ticker").sort_index()
-            else:
-                source = pd.DataFrame(index=pd.DatetimeIndex([], name="Date"), columns=columns, dtype=float)
-            aligned = source.reindex(source.index.union(target)).sort_index().ffill().reindex(target)
-            frames.append(aligned)
-        out = pd.concat(frames, keys=tickers, names=["Ticker", "Date"])
-        return out.reindex(panel_index)
+        out = np.full((len(panel_index), len(columns)), np.nan)
+        dates = pd.DatetimeIndex(panel_index.get_level_values("Date"))
+        rows = pd.Series(np.arange(len(panel_index))).groupby(panel_index.get_level_values("Ticker")).indices
+        if isinstance(periodic.index, pd.MultiIndex):
+            for ticker, source in periodic.groupby(level="Ticker", sort=False):
+                if ticker not in rows:
+                    continue
+                at = np.asarray(rows[ticker])
+                known = source.droplevel("Ticker").sort_index().ffill()
+                last = known.index.searchsorted(dates[at], side="right") - 1
+                seen = last >= 0
+                out[at[seen]] = known.to_numpy(dtype=float)[last[seen]]
+        return pd.DataFrame(out, index=panel_index, columns=periodic.columns)
 
     if isinstance(periodic.index, pd.MultiIndex):
         tickers = periodic.index.get_level_values("Ticker").unique().tolist()

@@ -11,8 +11,9 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listAlphas, listBacktests, searchInstruments, instrumentDetailPath } from '../api/endpoints'
+import { listBacktests, searchInstruments, instrumentDetailPath } from '../api/endpoints'
 import type { AlphaOut, BacktestJobOut } from '../api/types'
+import { useAlgorithms } from '../hooks/useAlgorithms'
 
 function useDebouncedValue<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value)
@@ -80,12 +81,7 @@ export default function CommandPalette({ open, onClose }: Props) {
     }
   }, [open])
 
-  const alphasQ = useQuery({
-    queryKey: ['alphas', 'command-palette'],
-    queryFn: () => listAlphas({ limit: 500, offset: 0 }),
-    enabled: open,
-    staleTime: 60_000,
-  })
+  const alphasQ = useAlgorithms()
 
   const backtestsQ = useQuery({
     queryKey: ['backtests', 'command-palette'],
@@ -104,7 +100,7 @@ export default function CommandPalette({ open, onClose }: Props) {
   const needle = q.trim()
 
   const alphaHits = useMemo(() => {
-    const rows = alphasQ.data ?? []
+    const rows = alphasQ.data?.algorithms ?? []
     return rows.filter((a) => alphaMatches(a, needle)).slice(0, 14)
   }, [alphasQ.data, needle])
 
@@ -126,7 +122,7 @@ export default function CommandPalette({ open, onClose }: Props) {
           onSelect: () => go('/studio'),
           label: (
             <Stack gap={0} align="flex-start">
-              <Text size="sm">Alpha Studio</Text>
+              <Text size="sm">Studio</Text>
               <Text size="xs" c="dimmed">
                 Edit & run
               </Text>
@@ -158,15 +154,17 @@ export default function CommandPalette({ open, onClose }: Props) {
       }
     }
     for (const a of alphaHits) {
+      const id = a.id
+      if (!id) continue
       out.push({
-        key: `a-${a.id}`,
+        key: `a-${id}`,
         section: 'Alphas',
-        onSelect: () => go(`/studio/${encodeURIComponent(a.id)}`),
+        onSelect: () => go(`/studio/${encodeURIComponent(id)}`),
         label: (
           <Stack gap={0} align="flex-start">
             <Text size="sm">{a.name}</Text>
             <Text size="xs" c="dimmed" ff="monospace">
-              {a.id.slice(0, 8)}…
+              {a.file}
             </Text>
           </Stack>
         ),

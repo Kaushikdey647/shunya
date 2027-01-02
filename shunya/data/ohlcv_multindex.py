@@ -7,7 +7,7 @@ import pandas as pd
 _OHLCV_FIELD_NAMES = frozenset({"Open", "High", "Low", "Close", "Volume", "Adj Close"})
 
 
-def flatten_ohlcv_for_symbol(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+def flatten_ohlcv_for_symbol(df: pd.DataFrame, symbol: str) -> pd.DataFrame:  # noqa: C901
     """
     Provider downloads may return MultiIndex columns either as ``(Ticker, Field)``
     (``group_by='ticker'``) or ``(Field, Ticker)`` with field names on level 0.

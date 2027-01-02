@@ -57,6 +57,7 @@ def test_books_sleeves_and_versions(hosted) -> None:
         json={
             "name": "x",
             "alpha_source": ALPHA,
+            "finstrat_config": {"long_only": True},
             "tickers": ["A"],
             "constraints": {"turnover_budget_fraction": 9},
         },
@@ -68,6 +69,7 @@ def test_books_sleeves_and_versions(hosted) -> None:
         json={
             "name": "close",
             "alpha_source": ALPHA,
+            "finstrat_config": {"long_only": True},
             "tickers": ["aapl", " msft "],
             "constraints": {"turnover_budget_fraction": 0.4, "constraints_mode": "rescale"},
         },

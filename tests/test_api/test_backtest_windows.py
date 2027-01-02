@@ -1,16 +1,14 @@
-"""Fixed backtest calendar windows and tune-only result trimming."""
+"""Fixed backtest calendar windows and request validation."""
 
 from __future__ import annotations
 
-import pandas as pd
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-from api.backtest_windows import (
-    BACKTEST_SIM_END_EXCLUSIVE,
-    BACKTEST_SIM_START,
-    BACKTEST_TEST_START,
-    normalize_backtest_create,
-)
-from api.result_tune_filter import apply_tune_only_to_finbt_results
+import pytest
+from pydantic import ValidationError
+
+from api.backtest_windows import BACKTEST_SIM_START, normalize_backtest_create, sim_end_exclusive
 from api.schemas import BacktestCreate, FinTsRequest
 
 
@@ -26,49 +24,27 @@ def test_normalize_backtest_create_overwrites_window() -> None:
     )
     n = normalize_backtest_create(b)
     assert n.fin_ts.start_date == BACKTEST_SIM_START
-    assert n.fin_ts.end_date == BACKTEST_SIM_END_EXCLUSIVE
+    assert n.fin_ts.end_date == sim_end_exclusive()
 
 
-def test_stored_payload_with_legacy_bar_spec_still_validates() -> None:
-    """Jobs persisted before bar_spec was removed re-validate in the runner."""
-    stored = {
-        "alpha_id": "00000000-0000-0000-0000-000000000000",
-        "index_code": "SP500",
-        "fin_ts": {
-            "start_date": "2020-01-01",
-            "end_date": "2026-01-01",
-            "ticker_list": [],
-            "bar_spec": {"unit": "DAYS", "step": 1},
-        },
-    }
-    b = BacktestCreate.model_validate(stored)
-    assert "bar_spec" not in b.fin_ts.model_dump()
+@pytest.mark.parametrize(
+    ("now", "end"),
+    [
+        (datetime(2027, 1, 5, 17, 0), "2027-01-05"),  # today's bars are not stored yet
+        (datetime(2027, 1, 5, 21, 0), "2027-01-06"),
+        (datetime(2027, 1, 6, 9, 0), "2027-01-06"),
+    ],
+)
+def test_window_ends_at_the_last_session_whose_bars_are_due(now: datetime, end: str) -> None:
+    assert sim_end_exclusive(now.replace(tzinfo=ZoneInfo("America/New_York"))) == end
 
 
-def test_apply_tune_only_trims_rows_before_test_start() -> None:
-    idx = pd.date_range("2024-06-01", periods=400, freq="D")
-    eq = pd.DataFrame({"Equity": range(len(idx))}, index=idx)
-    raw = {
-        "equity_curve": eq,
-        "turnover_history": pd.DataFrame(),
-        "target_history": [],
-        "group_exposure_history": [],
-        "metrics": {"bar_unit": "DAYS", "bar_step": 1, "start_value": 100_000.0},
-    }
-    out = apply_tune_only_to_finbt_results(raw, include_test=False)
-    assert len(out["equity_curve"]) < len(eq)
-    assert out["equity_curve"].index.max() < pd.Timestamp(BACKTEST_TEST_START)
-
-
-def test_apply_tune_only_noop_when_include_test() -> None:
-    idx = pd.date_range("2024-06-01", periods=10, freq="D")
-    eq = pd.DataFrame({"Equity": [1.0] * 10}, index=idx)
-    raw = {
-        "equity_curve": eq,
-        "turnover_history": pd.DataFrame(),
-        "target_history": [],
-        "group_exposure_history": [],
-        "metrics": {"bar_unit": "DAYS", "bar_step": 1},
-    }
-    out = apply_tune_only_to_finbt_results(raw, include_test=True)
-    assert len(out["equity_curve"]) == len(eq)
+def test_unknown_fin_ts_fields_are_rejected() -> None:
+    with pytest.raises(ValidationError, match="bar_spec"):
+        BacktestCreate.model_validate(
+            {
+                "alpha_id": "00000000-0000-0000-0000-000000000000",
+                "index_code": "SP500",
+                "fin_ts": {"start_date": "2020-01-01", "end_date": "2026-01-01", "bar_spec": {"unit": "DAYS"}},
+            }
+        )

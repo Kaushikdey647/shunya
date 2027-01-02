@@ -1,6 +1,6 @@
 """Public re-exports for market data providers, FinTS, and Timescale helpers."""
 from ..enums import FeatureMode
-from .fints import PanelAlignReport, PanelQADiagnostics, finTs
+from .fints import PanelAlignReport, PanelQADiagnostics, FinTs
 from .fints_config import FinTsConfig
 from .fundamentals import (
     FUND,
@@ -40,7 +40,7 @@ __all__ = [
     "build_trading_calendar",
     "default_bar_index_policy",
     "default_fundamental_fields",
-    "finTs",
+    "FinTs",
     "align_fundamental_panel_to_panel_index",
     "timestamp_is_on_trading_grid",
     "trading_time_distance",

@@ -11,9 +11,10 @@ from api.index_universe import (
     validate_ohlcv_window,
 )
 from api.schemas import BacktestCreate
+from shunya.enums import MarketDataMode
 from shunya.errors import ErrorCode, ShunyaError
 
-_LOG = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 
 def resolve_index_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
@@ -82,7 +83,7 @@ def resolve_index_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
                 http_status=400,
             )
         if dropped:
-            _LOG.info(
+            _log.info(
                 "Index %s: omitting %d/%d constituents missing OHLCV in [%s, %s)",
                 code,
                 dropped,
@@ -104,7 +105,7 @@ def resolve_index_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
     ft = body.fin_ts.model_copy(
         update={
             "ticker_list": tickers,
-            "market_data_provider": "timescale",
+            "market_data_provider": MarketDataMode.TIMESCALE,
         }
     )
     return body.model_copy(

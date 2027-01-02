@@ -1,160 +1,75 @@
-"""Alpha CRUD, lint and assist request/response models."""
+"""Algorithm models: what a file in the algorithms folder defines, and the AI review of its results."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Self
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from shunya.algorithm.finstrat import FinStratParams
-
+from shunya.enums import LiquidityTier
+from shunya.schemas import FinBtConfig
 
 _SOURCE_MAX = 524_288  # 512 KiB, aligned with shunya.algorithm.inline_alpha
 
 
-def _require_source(v: object) -> object:
-    if isinstance(v, str) and not v.strip():
-        raise ValueError("source_code must not be blank")
-    return v
+class AlgorithmBacktest(BaseModel):
+    """The ``BACKTEST`` dict of an algorithm file. Set exactly one of ``index``, ``universe``, ``tickers`` and ``tier``."""
+    model_config = ConfigDict(extra="forbid")
 
+    index: str | None = Field(default=None, max_length=64, description="Index code, e.g. SP100.")
+    universe: str | None = Field(default=None, max_length=128, description="Name of a saved universe.")
+    tickers: list[str] = Field(default_factory=list)
+    tier: LiquidityTier | None = Field(
+        default=None, description="Most traded companies of each month, e.g. top200; free of survivorship bias."
+    )
+    benchmark: str | None = Field(
+        default=None, max_length=32, description="Ticker, e.g. SPY. Default: cap-weighted return of the members."
+    )
+    include_test_period: bool = Field(default=False, description="Show results from 2025-01-01 onward too.")
+    skip_missing: bool = Field(default=True, description="Drop index or universe members without bars.")
+    finbt: FinBtConfig = Field(default_factory=FinBtConfig)
 
-class AlphaCreate(BaseModel):
-    """POST body to persist a new alpha (``source_code`` defines ``alpha(ctx)``)."""
-    name: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
-    description: Optional[str] = Field(default=None, max_length=2048)
-    source_code: str = Field(max_length=_SOURCE_MAX)
-    finstrat_config: FinStratParams = FinStratParams()
-    default_universe_id: Optional[str] = Field(default=None, max_length=64)
-
-    _source = field_validator("source_code", mode="before")(_require_source)
-
-    @field_validator("default_universe_id", mode="before")
-    @classmethod
-    def _blank_universe_id(cls, v: object) -> object:
-        if v is None or (isinstance(v, str) and not v.strip()):
-            return None
-        return v
-
-
-class AlphaPatch(BaseModel):
-    """PATCH body with optional fields for an existing alpha."""
-    name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
-    description: Optional[str] = Field(default=None, max_length=2048)
-    source_code: Optional[str] = Field(default=None, max_length=_SOURCE_MAX)
-    finstrat_config: Optional[FinStratParams] = None
-    default_universe_id: Optional[str] = Field(default=None, max_length=64)
-
-    _source = field_validator("source_code", mode="before")(_require_source)
-
-    @field_validator("default_universe_id", mode="before")
-    @classmethod
-    def _blank_universe_id_patch(cls, v: object) -> object:
-        if v is None or (isinstance(v, str) and not v.strip()):
-            return None
-        return v
+    @model_validator(mode="after")
+    def _one_source_of_tickers(self) -> Self:
+        if sum(map(bool, (self.index, self.universe, self.tickers, self.tier))) != 1:
+            raise ValueError("set exactly one of index, universe, tickers and tier")
+        if self.tier and not self.benchmark:
+            raise ValueError("a tier needs a benchmark ticker, e.g. SPY: its members change every month")
+        return self
 
 
 class AlphaOut(BaseModel):
-    """Stored alpha definition returned by alpha CRUD routes."""
-    id: str
+    """An algorithm file, or the stored copy of one that was removed (see ``error``)."""
+    id: str | None = Field(description="Null when the file has never been valid.")
     name: str
-    description: Optional[str]
+    file: str
+    description: str | None = None
     source_code: str
-    finstrat_config: dict[str, Any]
-    default_universe_id: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
+    finstrat_config: dict[str, Any] = Field(default_factory=dict)
+    backtest: AlgorithmBacktest | None = None
+    error: str | None = Field(default=None, description="Why it cannot run; null when it can.")
+    warnings: list[str] = Field(default_factory=list)
+    updated_at: datetime | None = None
 
 
-# --- User-defined universes -------------------------------------------------
-
-
-class AlphaLintBodyRequest(BaseModel):
-    """POST body with alpha source to lint via pyright."""
-    source_body: str = Field(..., max_length=_SOURCE_MAX)
-
-    @field_validator("source_body", mode="before")
-    @classmethod
-    def _strip_body(cls, v: object) -> object:
-        if isinstance(v, str):
-            return v
-        return v
-
-
-class AlphaLintDiagnostic(BaseModel):
-    """One pyright diagnostic on wrapped alpha source."""
-    severity: str
-    message: str
-    startLineNumber: int
-    startColumn: int
-    endLineNumber: int
-    endColumn: int
-
-
-class AlphaLintBodyResponse(BaseModel):
-    """Lint diagnostics for an alpha function body."""
-    diagnostics: list[AlphaLintDiagnostic]
-
-
-class AlphaAssistBodyRequest(BaseModel):
-    """POST body for LLM assist on alpha source."""
-    source_body: str = Field(..., max_length=_SOURCE_MAX)
-    alpha_name: Optional[str] = Field(default=None, max_length=128)
-    alpha_description: Optional[str] = Field(default=None, max_length=2048)
-
-
-class AlphaAssistMarker(BaseModel):
-    """Editor marker mirroring an assist issue range."""
-    severity: str
-    message: str
-    startLineNumber: int
-    startColumn: int
-    endLineNumber: int
-    endColumn: int
-
-
-class AlphaAssistIssue(BaseModel):
-    """Assist suggestion with optional corrected_body."""
-    id: str
-    severity: str
-    message: str
-    startLineNumber: int
-    startColumn: int
-    endLineNumber: int
-    endColumn: int
-    corrected_body: Optional[str] = None
-
-
-class AlphaAssistBodyResponse(BaseModel):
-    """``markers`` mirrors issue coordinates for older clients; prefer ``issues``."""
-
-    issues: list[AlphaAssistIssue] = Field(default_factory=list)
-    markers: list[AlphaAssistMarker] = Field(default_factory=list)
+class AlphaListOut(BaseModel):
+    """Algorithms found in ``folder``."""
+    folder: str
+    algorithms: list[AlphaOut]
 
 
 class AlphaAssistBacktestReviewRequest(BaseModel):
     """POST body to review backtest metrics against alpha source."""
-    source_body: str = Field(..., max_length=_SOURCE_MAX)
-    alpha_name: Optional[str] = Field(default=None, max_length=128)
-    alpha_description: Optional[str] = Field(default=None, max_length=2048)
+    source_code: str = Field(..., max_length=_SOURCE_MAX)
+    alpha_name: str | None = Field(default=None, max_length=128)
+    alpha_description: str | None = Field(default=None, max_length=2048)
     metrics: dict[str, Any] = Field(default_factory=dict)
-    result_summary: Optional[dict[str, Any]] = None
-
-    @field_validator("source_body", mode="before")
-    @classmethod
-    def _strip_body(cls, v: object) -> object:
-        return v if isinstance(v, str) else v
+    result_summary: dict[str, Any] | None = None
 
 
 class AlphaAssistBacktestReviewResponse(BaseModel):
-    """Structured bullets for UI; ``summary_markdown`` is kept for older clients."""
+    """Bullets of the AI review."""
 
     summary_points: list[str] = Field(default_factory=list)
     risk_points: list[str] = Field(default_factory=list)
-    summary_markdown: str = ""
-    suggested_body: Optional[str] = None
-
-# --- Alpaca account (equity-focused) --------------------------------
-
-# --- Manual OMS order entry / blotter -----------------------------------------------

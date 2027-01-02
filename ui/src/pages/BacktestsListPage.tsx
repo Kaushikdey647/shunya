@@ -15,13 +15,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   deleteBacktest,
   deleteBacktestsBatch,
-  listAlphas,
   listBacktests,
 } from '../api/endpoints'
 import type { BacktestJobStatus } from '../api/types'
 import ApiErrorAlert from '../components/ApiErrorAlert'
 import PageScaffold from '../components/PageScaffold'
 import { useRovingTableKeyboard } from '../keyboard/useRovingList'
+import { useAlgorithms } from '../hooks/useAlgorithms'
 import { useMantineTableDensity } from '../hooks/useMantineTableDensity'
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
@@ -47,10 +47,7 @@ export default function BacktestsListPage() {
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const qc = useQueryClient()
 
-  const alphasQ = useQuery({
-    queryKey: ['alphas', 'for-filter'],
-    queryFn: () => listAlphas({ limit: 500, offset: 0 }),
-  })
+  const alphasQ = useAlgorithms()
 
   const alphaFilterParam = useMemo(() => {
     return alphaIdFilter.trim() || null
@@ -150,7 +147,7 @@ export default function BacktestsListPage() {
   }
 
   const alphaOptions = useMemo(
-    () => (alphasQ.data ?? []).map((a) => ({ value: a.id, label: a.name })),
+    () => (alphasQ.data?.algorithms ?? []).flatMap((a) => (a.id ? [{ value: a.id, label: a.name }] : [])),
     [alphasQ.data],
   )
 
@@ -160,8 +157,8 @@ export default function BacktestsListPage() {
         <Title order={1} m={0}>
           Backtests
         </Title>
-        <Button component={Link} to="/backtests/new" color="yellow">
-          New backtest
+        <Button component={Link} to="/studio" color="yellow">
+          Run an algorithm
         </Button>
       </Group>
 

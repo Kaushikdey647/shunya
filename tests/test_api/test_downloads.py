@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import pytest
 from fastapi.testclient import TestClient
 
@@ -28,7 +28,7 @@ def _job(**kw) -> IngestJobOut:
         total_symbols=1,
         done_symbols=0,
         bars_written=0,
-        created_at=datetime(2024, 2, 1, tzinfo=timezone.utc),
+        created_at=datetime(2024, 2, 1, tzinfo=UTC),
     )
     return IngestJobOut(**{**base, **kw})
 
@@ -46,7 +46,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def test_coverage_reports_gaps(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("api.routers.downloads.coverage_gaps", lambda t, s, e: _GAPS if t == ["AAPL", "MSFT"] else {})
+    monkeypatch.setattr("api.routers.downloads.coverage_gaps", lambda t, s, e, d: _GAPS if t == ["AAPL", "MSFT"] else {})
     r = client.get("/data/coverage?tickers=msft,aapl&start=2024-01-02&end=2024-01-31")
     assert r.status_code == 200
     assert r.json() == {"complete": False, "missing": {"AAPL": [["2024-01-02", "2024-01-31"]]}}
@@ -62,7 +62,7 @@ def test_create_download_inserts_or_reuses_active_job(client: TestClient, monkey
     body = {"tickers": [" aapl", "AAPL", "msft"], "start": "2024-01-02", "end": "2024-01-31"}
     r = client.post("/downloads", json=body)
     assert r.status_code == 201
-    assert inserted == [(["AAPL", "MSFT"], date(2024, 1, 2), date(2024, 1, 31), "sip")]
+    assert inserted == [(["AAPL", "MSFT"], date(2024, 1, 2), date(2024, 1, 31), "sip", "daily")]
 
     active.append(_job(status="running", done_symbols=1))
     r = client.post("/downloads", json=body)
@@ -98,11 +98,18 @@ def test_data_summary_returns_data_incomplete(client: TestClient, monkeypatch: p
     assert r.status_code == 409 and r.json()["detail"]["code"] == "DATA_INCOMPLETE"
 
 
+def _algorithm(**config):
+    from api.schemas import AlphaOut
+
+    return AlphaOut(id="a1", name="a", file="a.py", source_code="", finstrat_config=config)
+
+
 def test_backtest_checks_universe_members_and_benchmark(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list = []
-    monkeypatch.setattr("api.repositories.alphas.get_alpha_raw", lambda aid: {"id": aid})
+    monkeypatch.setattr("api.backtest_windows.sim_end_exclusive", lambda: "2027-01-01")
+    monkeypatch.setattr("api.routers.backtests.require_runnable", lambda aid: _algorithm())
     monkeypatch.setattr("api.repositories.universes.constituent_tickers", lambda uid: ["AAPL", "MSFT"])
-    monkeypatch.setattr("api.coverage.coverage_gaps", lambda t, s, e: (seen.append((t, s, e)), _GAPS)[1])
+    monkeypatch.setattr("api.coverage.coverage_gaps", lambda t, s, e, d: (seen.append((t, s, e)), _GAPS)[1])
     body = {
         "alpha_id": "a1",
         "universe_id": "00000000-0000-0000-0000-0000000000aa",
@@ -111,8 +118,8 @@ def test_backtest_checks_universe_members_and_benchmark(client: TestClient, monk
     }
     r = client.post("/backtests", json=body)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "DATA_INCOMPLETE"
-    # Fixed backtest window, end exclusive → last inclusive day.
-    assert seen == [(["AAPL", "MSFT", "SPY"], date(2020, 1, 1), date(2025, 12, 31))]
+    # The full backtest window, end exclusive → last inclusive day.
+    assert seen == [(["AAPL", "MSFT", "SPY"], date(2016, 1, 1), date(2026, 12, 31))]
 
 
 def test_ingest_worker_runs_job_and_records_progress(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -122,7 +129,7 @@ def test_ingest_worker_runs_job_and_records_progress(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(ingest_worker.ai, "alpaca_clients", lambda: (None, None, None))
     monkeypatch.setattr(ingest_worker, "get_engine", lambda: "engine")
 
-    def _run(engine, t, d, c, start, end, *, tickers, feed, log, on_phase, on_progress):
+    def _run(engine, t, d, c, start, end, *, tickers, feed, dataset, log, on_phase, on_progress):
         on_phase("bars")
         on_progress(1, 1, 20)
         return {}
@@ -134,3 +141,11 @@ def test_ingest_worker_runs_job_and_records_progress(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(ingest_worker.ai, "run_ingest", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     assert ingest_worker.execute_ingest_job(_job()) == "RuntimeError: boom"
+
+
+def test_close_mode_backtest_also_needs_preclose_bars(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("api.routers.backtests.require_runnable", lambda aid: _algorithm(execution_mode="close"))
+    monkeypatch.setattr("api.coverage.coverage_gaps", lambda t, s, e, d: _GAPS if d == "preclose" else {})
+    body = {"alpha_id": "a1", "fin_ts": {"ticker_list": ["AAPL"], "start_date": "2020-01-01", "end_date": "2026-01-01"}}
+    r = client.post("/backtests", json=body)
+    assert r.status_code == 409 and r.json()["detail"]["fields"]["dataset"] == "preclose"

@@ -9,6 +9,7 @@ const job = (over: Partial<IngestJobOut>): IngestJobOut => ({
   start: '2024-01-02',
   end: '2024-01-31',
   feed: 'sip',
+  dataset: 'daily',
   phase: 'bars',
   total_symbols: 4,
   done_symbols: 1,

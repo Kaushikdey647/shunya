@@ -5,15 +5,19 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import TYPE_CHECKING, Callable, List, Optional, Protocol
+from typing import TYPE_CHECKING, Protocol
+from collections.abc import Callable, Collection
 from zoneinfo import ZoneInfo
 
-from shunya.enums import OrderSide
+from shunya.enums import ExecutionMode, OrderSide
 
 if TYPE_CHECKING:
     from alpaca.trading.client import TradingClient
 
     from shunya.live.store import Control
+
+# Largest page of ``/account/activities``.
+FILL_PAGE = 100
 
 _log = logging.getLogger(__name__)
 
@@ -67,8 +71,21 @@ class OrderView:
     qty: float
     status: str
     filled_qty: float
-    filled_avg_price: Optional[float]
+    filled_avg_price: float | None
     time_in_force: str
+
+
+@dataclass(frozen=True)
+class FillView:
+    """One execution of an order; ``id`` is Alpaca's activity id."""
+
+    id: str
+    alpaca_order_id: str
+    symbol: str
+    side: str
+    qty: float
+    price: float
+    filled_at: datetime
 
 
 class Broker(Protocol):
@@ -78,7 +95,7 @@ class Broker(Protocol):
         """Exchange clock snapshot."""
         ...
 
-    def sessions(self, start: date, end: date) -> List[Session]:
+    def sessions(self, start: date, end: date) -> list[Session]:
         """Trading days in ``[start, end]``."""
         ...
 
@@ -86,20 +103,42 @@ class Broker(Protocol):
         """Equity, cash, buying power."""
         ...
 
-    def positions(self) -> List[PositionView]:
+    def positions(self) -> list[PositionView]:
         """Open positions."""
         ...
 
-    def open_orders(self) -> List[OrderView]:
+    def open_orders(self) -> list[OrderView]:
         """Working orders."""
         ...
 
-    def order_by_client_id(self, client_order_id: str) -> Optional[OrderView]:
+    def shortable(self, symbols: Collection[str]) -> set[str]:
+        """Those of ``symbols`` that can be sold short today without a paid locate."""
+        ...
+
+    def tradable(self, symbols: Collection[str]) -> set[str]:
+        """Those of ``symbols`` that are active and tradable today."""
+        ...
+
+    def order_by_client_id(self, client_order_id: str) -> OrderView | None:
         """Order by our id, or ``None``."""
         ...
 
-    def submit_opg(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
-        """Submit a market-on-open order (must honour the kill switch)."""
+    def fills(self, since: datetime | None) -> list[FillView]:
+        """Every execution of the account after ``since`` (all when ``None``), oldest first."""
+        ...
+
+    def submit_auction(
+        self, mode: ExecutionMode, *, symbol: str, side: OrderSide, qty: int, client_order_id: str
+    ) -> OrderView:
+        """Submit a market-on-open or market-on-close order (must honour the kill switch)."""
+        ...
+
+    def submit_market(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
+        """Submit a market order for the running session (must honour the kill switch)."""
+        ...
+
+    def cancel(self, alpaca_id: str) -> None:
+        """Cancel one order."""
         ...
 
     def cancel_all(self) -> int:
@@ -116,6 +155,11 @@ def _f(v: object, default: float = 0.0) -> float:
         return float(v)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return default
+
+
+def _signed(v: object, side: object) -> float:
+    """Negative for short positions, whatever sign Alpaca reports."""
+    return -abs(_f(v)) if _enum_value(side) == "short" else _f(v)
 
 
 def _enum_value(v: object) -> str:
@@ -150,7 +194,7 @@ def _as_ny(d: date, v: object) -> datetime:
 class AlpacaBroker:
     """:class:`Broker` over ``alpaca-py``; ``control_fn`` is consulted before every submit."""
 
-    def __init__(self, client: "TradingClient", control_fn: Callable[[], "Control"]) -> None:
+    def __init__(self, client: TradingClient, control_fn: Callable[[], Control]) -> None:
         self._c = client
         self._control_fn = control_fn
 
@@ -164,11 +208,11 @@ class AlpacaBroker:
             "next_close": c.next_close.isoformat(),
         }
 
-    def sessions(self, start: date, end: date) -> List[Session]:
+    def sessions(self, start: date, end: date) -> list[Session]:
         """Trading days in ``[start, end]`` with real open/close (handles holidays and half-days)."""
         from alpaca.trading.requests import GetCalendarRequest
 
-        out: List[Session] = []
+        out: list[Session] = []
         for c in self._c.get_calendar(GetCalendarRequest(start=start, end=end)):
             d = c.date if isinstance(c.date, date) else date.fromisoformat(str(c.date))
             out.append(Session(day=d, open=_as_ny(d, c.open), close=_as_ny(d, c.close)))
@@ -186,20 +230,20 @@ class AlpacaBroker:
             status=_enum_value(a.status),
         )
 
-    def positions(self) -> List[PositionView]:
+    def positions(self) -> list[PositionView]:
         """All open positions."""
         return [
             PositionView(
                 symbol=p.symbol,
-                qty=_f(p.qty),
-                market_value=_f(p.market_value),
+                qty=_signed(p.qty, p.side),
+                market_value=_signed(p.market_value, p.side),
                 current_price=_f(p.current_price),
                 avg_entry_price=_f(p.avg_entry_price),
             )
             for p in self._c.get_all_positions()
         ]
 
-    def open_orders(self) -> List[OrderView]:
+    def open_orders(self) -> list[OrderView]:
         """Working (open) orders."""
         from alpaca.trading.enums import QueryOrderStatus
         from alpaca.trading.requests import GetOrdersRequest
@@ -207,7 +251,24 @@ class AlpacaBroker:
         orders = self._c.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, limit=500))
         return [_order_view(o) for o in orders]
 
-    def order_by_client_id(self, client_order_id: str) -> Optional[OrderView]:
+    def shortable(self, symbols: Collection[str]) -> set[str]:
+        """Easy-to-borrow names (no borrow fee); none when the account may not short."""
+        if not self._c.get_account().shorting_enabled:
+            return set()
+        # Raw call: alpaca-py drops ``borrow_status`` and rejects the whole list when an exchange is new to it.
+        assets = self._c.get("/assets", {"status": "active", "asset_class": "us_equity"})
+        return {
+            str(a["symbol"])
+            for a in assets
+            if a["symbol"] in symbols and a.get("shortable") and a.get("borrow_status") == "easy_to_borrow"
+        }
+
+    def tradable(self, symbols: Collection[str]) -> set[str]:
+        """Active, tradable names according to Alpaca's asset list."""
+        assets = self._c.get("/assets", {"status": "active", "asset_class": "us_equity"})
+        return {str(a["symbol"]) for a in assets if a["symbol"] in symbols and a.get("tradable")}
+
+    def order_by_client_id(self, client_order_id: str) -> OrderView | None:
         """Order by our id, ``None`` when Alpaca does not know it."""
         from alpaca.common.exceptions import APIError
 
@@ -218,8 +279,43 @@ class AlpacaBroker:
                 return None
             raise
 
-    def submit_opg(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
-        """Market-on-open order (whole shares). Duplicate ``client_order_id`` returns the existing order."""
+    def fills(self, since: datetime | None) -> list[FillView]:
+        """Executions from ``/v2/account/activities/FILL``, which alpaca-py does not wrap."""
+        params: dict[str, object] = {"direction": "asc", "page_size": FILL_PAGE}
+        if since is not None:
+            params["after"] = since.isoformat()
+        out: list[FillView] = []
+        while True:
+            page = self._c.get("/account/activities/FILL", params)
+            out += [
+                FillView(
+                    id=str(a["id"]),
+                    alpaca_order_id=str(a["order_id"]),
+                    symbol=str(a["symbol"]),
+                    side="buy" if str(a["side"]).startswith("buy") else "sell",  # short sales come as "sell_short"
+                    qty=float(a["qty"]),
+                    price=float(a["price"]),
+                    filled_at=datetime.fromisoformat(str(a["transaction_time"])),
+                )
+                for a in page
+            ]
+            if len(page) < FILL_PAGE:
+                return out
+            params["page_token"] = page[-1]["id"]
+
+    def submit_auction(
+        self, mode: ExecutionMode, *, symbol: str, side: OrderSide, qty: int, client_order_id: str
+    ) -> OrderView:
+        """Market order for the opening (``OPG``) or closing (``CLS``) auction, whole shares only."""
+        tif = "cls" if mode is ExecutionMode.CLOSE else "opg"
+        return self._submit(tif, symbol=symbol, side=side, qty=qty, client_order_id=client_order_id)
+
+    def submit_market(self, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
+        """Market order that works until the close (``DAY``), whole shares only."""
+        return self._submit("day", symbol=symbol, side=side, qty=qty, client_order_id=client_order_id)
+
+    def _submit(self, tif: str, *, symbol: str, side: OrderSide, qty: int, client_order_id: str) -> OrderView:
+        """Kill-switch check, then submit; a duplicate ``client_order_id`` returns the existing order."""
         from alpaca.common.exceptions import APIError
         from alpaca.trading.enums import OrderSide as AlpacaOrderSide, TimeInForce
         from alpaca.trading.requests import MarketOrderRequest
@@ -228,12 +324,12 @@ class AlpacaBroker:
         if ctl.halted:
             raise KillSwitchEngaged(f"kill switch {ctl.level or 'halt'}: {ctl.reason or ''}".strip())
         if qty <= 0 or int(qty) != qty:
-            raise ValueError(f"OPG orders need a positive whole share qty, got {qty!r}")
+            raise ValueError(f"orders need a positive whole share qty, got {qty!r}")
         req = MarketOrderRequest(
             symbol=symbol,
             qty=int(qty),
             side=AlpacaOrderSide(OrderSide(side).value),
-            time_in_force=TimeInForce.OPG,
+            time_in_force=TimeInForce(tif),
             client_order_id=client_order_id,
         )
         try:
@@ -245,6 +341,10 @@ class AlpacaBroker:
                     _log.info("order %s already submitted; reusing", client_order_id)
                     return existing
             raise
+
+    def cancel(self, alpaca_id: str) -> None:
+        """Ask Alpaca to cancel one order."""
+        self._c.cancel_order_by_id(alpaca_id)
 
     def cancel_all(self) -> int:
         """Cancel every open order; return how many cancel requests Alpaca accepted."""

@@ -1,8 +1,8 @@
-"""SEC sector / industry labels from ``symbol_reference`` for finTs / live constraints."""
+"""SEC sector / industry labels from ``symbol_reference`` for FinTs / live constraints."""
 
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import func, select
 
@@ -14,7 +14,7 @@ def load_classifications_for_tickers(ticker_list: Sequence[str]) -> Mapping[str,
     """
     Sector is the SEC owner org, industry the SIC description (``sync-reference``).
 
-    Maps DB lowercase columns to finTs keys ``Sector`` and ``Industry``.
+    Maps DB lowercase columns to FinTs keys ``Sector`` and ``Industry``.
     """
     if not ticker_list:
         return {}

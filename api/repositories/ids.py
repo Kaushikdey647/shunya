@@ -1,7 +1,6 @@
 """Id parsing and error classification shared by the repositories (path ids arrive as strings)."""
 from __future__ import annotations
 
-from typing import Optional
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -14,7 +13,7 @@ def is_unique_violation(exc: IntegrityError) -> bool:
     return getattr(exc.orig, "sqlstate", None) == _UNIQUE_VIOLATION
 
 
-def parse_uuid(value: object) -> Optional[UUID]:
+def parse_uuid(value: object) -> UUID | None:
     """``UUID`` for a valid id string (or UUID), else ``None``."""
     if isinstance(value, UUID):
         return value

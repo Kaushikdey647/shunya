@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,25 +10,25 @@ import pandas as pd
 import seaborn as sns
 
 from shunya.algorithm.finbt_results import FinBTResults
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 
 _OHLCV_EXCLUDE_CORR = frozenset({"Open", "High", "Low", "Close", "Adj Close", "Volume"})
 
 
-def _require_rows(fts: finTs) -> None:
+def _require_rows(fts: FinTs) -> None:
     if fts.df is None or fts.df.empty:
-        raise ValueError("finTs panel is empty; nothing to plot.")
+        raise ValueError("FinTs panel is empty; nothing to plot.")
 
 
-def plot_correlation_heatmap(
-    fts: finTs,
+def plot_correlation_heatmap(  # noqa: PLR0913
+    fts: FinTs,
     *,
-    columns: Optional[Sequence[str]] = None,
+    columns: Sequence[str] | None = None,
     title: str = "S&P 500 Universe — Stationary Feature Correlation Matrix",
-    save_path: Optional[str] = "chart_correlation_heatmap.png",
-    figsize: Tuple[float, float] = (11, 9),
+    save_path: str | None = "chart_correlation_heatmap.png",
+    figsize: tuple[float, float] = (11, 9),
     show: bool = True,
-) -> Tuple[plt.Figure, plt.Axes]:
+) -> tuple[plt.Figure, plt.Axes]:
     """Pearson correlation matrix as a masked seaborn heatmap; works in Jupyter."""
     _require_rows(fts)
 
@@ -78,16 +78,16 @@ def plot_correlation_heatmap(
         plt.show()
     return fig, ax
 
-def plot_component_returns(
-    fts: finTs,
+def plot_component_returns(  # noqa: C901, PLR0913
+    fts: FinTs,
     *,
     title: str = "Normalized close by component (start = 1)",
-    save_path: Optional[str] = None,
-    figsize: Tuple[float, float] = (12, 6),
+    save_path: str | None = None,
+    figsize: tuple[float, float] = (12, 6),
     show: bool = True,
     legend: bool = False,
-    ax: Optional[plt.Axes] = None,
-) -> Tuple[plt.Figure, plt.Axes]:
+    ax: plt.Axes | None = None,
+) -> tuple[plt.Figure, plt.Axes]:
     """
     Plot each ticker's Close / first Close on shared axes.
 

@@ -1,4 +1,4 @@
-"""Tests for finTs panel QA diagnostics."""
+"""Tests for FinTs panel QA diagnostics."""
 
 from __future__ import annotations
 

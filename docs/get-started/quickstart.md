@@ -19,10 +19,10 @@ export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/shunya
 
 ```python
 import jax.numpy as jnp
-from shunya import CostModel, FinBT, FinStrat, FinStratParams, FinTsConfig, TimescaleAlpacaProvider, finTs
+from shunya import CostModel, FinBT, FinStrat, FinStratParams, FinTsConfig, TimescaleAlpacaProvider, FinTs
 
 cfg = FinTsConfig(start_date="2023-01-01", end_date="2024-01-01", ticker_list=["AAPL", "MSFT", "NVDA"])
-fts = finTs(cfg, TimescaleAlpacaProvider())
+fts = FinTs(cfg, TimescaleAlpacaProvider())
 
 def alpha(ctx) -> jnp.ndarray:
     return ctx.cs.rank(ctx.close / ctx.ts.mean(ctx.close, 50))
@@ -86,8 +86,8 @@ curl -sSf http://127.0.0.1:8080/api/healthz
 
 ## First five minutes in the UI
 
-1. **Studio** (`/studio`): open an example alpha or create one.
-2. **Run backtest** from the workspace, or **Backtests → New**.
+1. **Studio** (`/studio`): open one of the example algorithms, or [add your own file](../how-to/write-algorithms.md).
+2. Press **Run backtest**.
 3. Open the job under **Backtests** when it succeeds.
 
 Walkthrough: [Backtest from the web UI](../how-to/backtest-from-ui.md).

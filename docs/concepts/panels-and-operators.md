@@ -1,8 +1,8 @@
 # Panels and operators
 
-## `finTs`: the panel
+## `FinTs`: the panel
 
-`finTs(config, market_data, ...)` loads daily bars from a `MarketDataProvider`. `config` is a `FinTsConfig` (dates, tickers, strict flags, `feature_mode`, fundamentals); the HTTP `fin_ts` payload is the same model plus `market_data_provider`. It builds one panel with a `(Ticker, Date)` MultiIndex. There is no implicit data source: pass `TimescaleAlpacaProvider()` for stored bars or `AlpacaHistoricalMarketDataProvider()` for a live fetch.
+`FinTs(config, market_data, ...)` loads daily bars from a `MarketDataProvider`. `config` is a `FinTsConfig` (dates, tickers, strict flags, `feature_mode`, fundamentals); the HTTP `fin_ts` payload is the same model plus `market_data_provider`. It builds one panel with a `(Ticker, Date)` MultiIndex. There is no implicit data source: pass `TimescaleAlpacaProvider()` for stored bars or `AlpacaHistoricalMarketDataProvider()` for a live fetch.
 
 Columns, in order:
 
@@ -34,7 +34,7 @@ An alpha is a function `alpha(ctx) -> scores` that returns one score per ticker 
 | `ctx.fun.<Name>` / `ctx.feature(name)` | Attached fundamentals and other extra columns. |
 | `ctx.n_tickers` | Universe width. |
 
-In Alpha Studio the body editor also injects `ts`, `cs`, `fun` and `jnp` as bare names; see [Write alphas in Alpha Studio](../how-to/write-alphas-in-studio.md).
+Algorithm files usually start with `ts, cs = ctx.ts, ctx.cs`; see [Write algorithms](../how-to/write-algorithms.md).
 
 ### `ctx.ts`: time series
 
@@ -53,7 +53,7 @@ The same operators exist as plain JAX functions for notebooks and modules:
 | Module | Functions |
 |--------|-----------|
 | `shunya.algorithm.cross_section` | `rank`, `zscore`, `scale`, `sign`, `winsorize`, `neutralize_market`, `neutralize_groups` |
-| `shunya.algorithm.time_series` | `tsdelay`, `tsdelta`, `tssum`, `tsmean`, `tsstddev`, `tszscore`, `tsrank`, `tsregression`, `humpdecay` |
+| `shunya.algorithm.time_series` | `tsdelay`, `tsdelta`, `tssum`, `tsmean`, `tsstd`, `tszscore`, `tsrank`, `tsregression`, `humpdecay` |
 | `shunya.algorithm.group_ops` | `group_rank`, `group_zscore`, `group_mean`, `group_neutralize` |
 | `shunya.algorithm.logical` | `trade_when(condition, alpha, otherwise, exit_condition=...)`, `if_else`, `logical_and`, `logical_or`, `logical_not` |
 

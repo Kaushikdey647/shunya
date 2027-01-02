@@ -13,6 +13,9 @@ import {
 import type { PerformanceOverlayRow } from '../../lib/backtestCharts'
 import type { BacktestChartTheme } from './useBacktestChartTheme'
 
+/** A daily-rebalanced portfolio trades hundreds of names a week: beyond this, arrows hide the curve. */
+const MAX_TRADE_MARKERS = 150
+
 function msToUtcTimestamp(ms: number): UTCTimestamp {
   return Math.floor(ms / 1000) as UTCTimestamp
 }
@@ -74,7 +77,7 @@ export function BacktestPerformanceLcPane({
       }))
 
     const tradeMarkers: SeriesMarker<UTCTimestamp>[] = []
-    for (const ev of tradeEvents) {
+    for (const ev of tradeEvents.length <= MAX_TRADE_MARKERS ? tradeEvents : []) {
       const rawTs = ev.ts
       if (typeof rawTs !== 'string') continue
       const ms = Date.parse(rawTs)
@@ -179,7 +182,7 @@ export function BacktestPerformanceLcPane({
             {benchLabel}
           </Text>
         </Group>
-        {tradeEvents.length > 0 && (
+        {tradeEvents.length > 0 && tradeEvents.length <= MAX_TRADE_MARKERS && (
           <Group gap={6}>
             <Box style={{ width: 12, height: 3, backgroundColor: upLegend, borderRadius: 1 }} />
             <Text size="xs" c="dimmed">

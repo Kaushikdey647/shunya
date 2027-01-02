@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal, Optional, Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from shunya.enums import Feed, JobStatus
+from shunya.enums import BarDataset, Feed, JobStatus
 from shunya.schemas import (
     FinTsRequest,
 )
@@ -21,6 +21,7 @@ class DownloadCreate(BaseModel):
     tickers: list[str] = Field(min_length=1, max_length=MAX_DOWNLOAD_TICKERS)
     start: date
     end: date
+    dataset: BarDataset = Field(default=BarDataset.DAILY, description="``preclose`` feeds close-mode alphas.")
 
     @field_validator("tickers")
     @classmethod
@@ -45,14 +46,15 @@ class IngestJobOut(BaseModel):
     start: date
     end: date
     feed: Feed
+    dataset: BarDataset = BarDataset.DAILY
     phase: str
     total_symbols: int
     done_symbols: int
     bars_written: int
-    error_message: Optional[str] = None
+    error_message: str | None = None
     created_at: datetime
-    started_at: Optional[datetime] = None
-    finished_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class CoverageOut(BaseModel):
@@ -63,7 +65,7 @@ class CoverageOut(BaseModel):
 
 class DataSummaryRequest(FinTsRequest):
     """Fin-ts window for NaN counts and per-ticker risk metrics."""
-    columns: Optional[list[str]] = Field(
+    columns: list[str] | None = Field(
         default=None,
         description="Subset of numeric columns for NaN counts; default all numeric columns.",
     )
@@ -84,11 +86,11 @@ class TickerNanRow(BaseModel):
 class TickerRiskRow(BaseModel):
     """Return and risk metrics for one ticker in a summary or dashboard."""
     ticker: str
-    return_pct: Optional[float]
-    log_return_pct: Optional[float] = None
-    risk_ann_pct: Optional[float]
-    sharpe: Optional[float]
-    sortino: Optional[float]
+    return_pct: float | None
+    log_return_pct: float | None = None
+    risk_ann_pct: float | None
+    sharpe: float | None
+    sortino: float | None
 
 
 class DataSummaryResponse(BaseModel):
@@ -117,17 +119,17 @@ class DashboardBucketMeta(BaseModel):
 class TickerDashboardRow(BaseModel):
     """Per-ticker coverage and risk row for the data dashboard."""
     ticker: str
-    first_ts: Optional[str] = None
-    last_ts: Optional[str] = None
+    first_ts: str | None = None
+    last_ts: str | None = None
     raw_bar_count: int = 0
     completeness_pct: float = 0.0
     longest_run_buckets: int = 0
     coverage: list[int] = Field(default_factory=list)
-    return_pct: Optional[float] = None
-    log_return_pct: Optional[float] = None
-    risk_ann_pct: Optional[float] = None
-    sharpe: Optional[float] = None
-    sortino: Optional[float] = None
+    return_pct: float | None = None
+    log_return_pct: float | None = None
+    risk_ann_pct: float | None = None
+    sharpe: float | None = None
+    sortino: float | None = None
 
 
 class ClassificationLabelCount(BaseModel):

@@ -75,7 +75,7 @@ def test_sec_client_sends_user_agent_and_pads_cik(monkeypatch: pytest.MonkeyPatc
     seen: list[Any] = []
 
     class _Resp:
-        def __enter__(self) -> "_Resp":
+        def __enter__(self) -> _Resp:
             return self
 
         def __exit__(self, *a: Any) -> None:
@@ -132,17 +132,18 @@ def test_sync_reference_order_and_failure_isolation() -> None:
         "alpaca_inactive": 0,
         "submissions": 1,
         "submissions_failed": 1,
+        "classification_changes": 0,
     }
     assert sec.fetched == ["0001045810", "0000000002"]
     # tickers pass, then the Alpaca flag, then per-CIK submissions
     kinds = [" ".join(sql.split(" ")[:3]) for _, sql, _ in conn.log]
     assert kinds.index("INSERT INTO sec_companies") < kinds.index("UPDATE symbols SET")
-    assert conn.commits == 4  # tickers, alpaca, CIK list, one successful submission
+    assert conn.commits == 5  # tickers, alpaca, CIK list, one successful submission, classifications
 
 
 def test_sync_reference_skips() -> None:
     conn = FakeEngine()
     sec = _Sec(fail=set())
     stats = rs.sync_reference(conn, sec=sec, skip_alpaca=True, skip_submissions=True, log=lambda m: None)
-    assert stats == {"sec_tickers": 1, "submissions": 0, "submissions_failed": 0}
+    assert stats == {"sec_tickers": 1, "submissions": 0, "submissions_failed": 0, "classification_changes": 0}
     assert sec.fetched == []

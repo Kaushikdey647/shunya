@@ -47,6 +47,7 @@ import {
   targetHistoryConcentration,
 } from '../lib/backtestCharts'
 import { tickDate } from '../lib/chartTimeTicks'
+import { SignedPctText } from '../lib/signedPct'
 import { useMantineTableDensity } from '../hooks/useMantineTableDensity'
 import MonthlyReturnsHeatmap from './MonthlyReturnsHeatmap'
 import { BacktestDrawdownChart } from './backtest/BacktestDrawdownChart'
@@ -89,6 +90,7 @@ function BenchmarkPanel({ benchmark }: { benchmark: Record<string, unknown> }) {
   const cor = benchmark.correlation
   const nOverlap = benchmark.n_overlap
   const benchTr = benchmark.benchmark_total_return_pct
+  const excess = benchmark.excess_return_pct
 
   return (
     <Stack gap="xs">
@@ -132,6 +134,14 @@ function BenchmarkPanel({ benchmark }: { benchmark: Record<string, unknown> }) {
             {typeof benchTr === 'number' && Number.isFinite(benchTr)
               ? `${benchTr.toFixed(2)}%`
               : '—'}
+          </Text>
+        </Stack>
+        <Stack gap={2}>
+          <Text size="xs" c="dimmed">
+            Strategy minus benchmark
+          </Text>
+          <Text size="sm">
+            <SignedPctText v={typeof excess === 'number' ? excess : null} />
           </Text>
         </Stack>
       </Group>
@@ -213,6 +223,75 @@ const STACK_PALETTE = [
   '#14b8a6',
 ]
 
+/** Return per calendar year, and the same signals under higher assumed costs. */
+function RobustnessTables({
+  data,
+  tableProps,
+}: {
+  data: BacktestResultPayload
+  tableProps: ReturnType<typeof useMantineTableDensity>
+}) {
+  const years = data.yearly_returns ?? []
+  const costs = data.cost_sensitivity ?? []
+  if (years.length === 0 && costs.length === 0) return null
+  return (
+    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+      {years.length > 0 && (
+        <Paper withBorder p="md" radius="md">
+          <Title order={4} size="h5" mb="sm">
+            Return by year
+          </Title>
+          <Table {...tableProps} striped>
+            <Table.Tbody>
+              {years.map((y) => (
+                <Table.Tr key={y.year}>
+                  <Table.Td>{y.year}</Table.Td>
+                  <Table.Td ta="right">
+                    <SignedPctText v={y.return_pct} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+      )}
+      {costs.length > 0 && (
+        <Paper withBorder p="md" radius="md">
+          <Title order={4} size="h5" mb="sm">
+            If trading costs were higher
+          </Title>
+          <Table {...tableProps} striped>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Costs</Table.Th>
+                <Table.Th ta="right">Total return</Table.Th>
+                <Table.Th ta="right">CAGR</Table.Th>
+                <Table.Th ta="right">Sharpe</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {costs.map((c) => (
+                <Table.Tr key={c.multiplier}>
+                  <Table.Td>{c.multiplier === 0 ? 'none' : `${c.multiplier}×`}</Table.Td>
+                  <Table.Td ta="right">
+                    <SignedPctText v={c.total_return_pct} />
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    <SignedPctText v={c.cagr_pct} />
+                  </Table.Td>
+                  <Table.Td ff="monospace" style={TD_NUM}>
+                    {formatMetricNumber(c.sharpe_ratio, 2)}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+      )}
+    </SimpleGrid>
+  )
+}
+
 export default function BacktestResultCharts({
   data,
   metricsStrip = false,
@@ -220,7 +299,7 @@ export default function BacktestResultCharts({
   show = 'all',
 }: {
   data: BacktestResultPayload
-  /** Single horizontal row of metric tiles (e.g. Alpha Studio). */
+  /** Single horizontal row of metric tiles (e.g. Studio). */
   metricsStrip?: boolean
   /** Place chart widgets in two balanced columns. */
   balancedChartColumns?: boolean
@@ -1021,6 +1100,8 @@ export default function BacktestResultCharts({
       )}
 
           </SimpleGrid>
+
+          <RobustnessTables data={data} tableProps={tableProps} />
 
           {equityPts.length === 0 && turnoverPts.length === 0 && targetStack.series.length === 0 && (
             <Text c="dimmed" size="sm">

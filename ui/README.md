@@ -6,7 +6,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 
-**React + Vite** front-end for [Shunya](https://github.com/Kaushikdey647/shunya): Alpha Studio (Monaco), backtests, universes, data coverage, instrument views and the daily live runner, backed by the repo’s FastAPI service (no backtest execution in the browser).
+**React + Vite** front-end for [Shunya](https://github.com/Kaushikdey647/shunya): Studio (runs algorithm files), backtests, universes, data coverage, instrument views and the daily live runner, backed by the repo’s FastAPI service (no backtest execution in the browser).
 
 **Documentation** (setup paths, API, web app overview, env and proxy notes):
 

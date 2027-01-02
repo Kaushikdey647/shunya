@@ -1,6 +1,6 @@
 # Use the web app
 
-The React + Vite app in `ui/` is the front end for the FastAPI service. The browser edits, configures and visualizes; backtests and alpha execution run on the server.
+The React + Vite app in `ui/` is the front end for the FastAPI service. The browser runs and visualizes; algorithms are files on the server, and backtests run there.
 
 ![Dashboard](../dashboard.png)
 
@@ -16,16 +16,17 @@ The React + Vite app in `ui/` is the front end for the FastAPI service. The brow
 | **Search** `/search` | ticker / name search over the symbol master (`GET /instruments/search`) |
 | **Instrument** `/instruments/:symbol` | chart from stored Alpaca bars (`GET /instruments/{symbol}/ohlcv`; daily bars, weekly / monthly for 5Y and All) and Alpaca news. If the period is not ingested, it offers a download instead of a partial chart. Equities can be added to a saved universe |
 | **Data summary** `/data` | coverage of `alpaca_bars_daily` (`GET /data/dashboard`): KPIs, sector/industry pies, risk vs log total return from adjusted closes (`100 · ln(c_last / c_first)`, scatter winsorized at 1–99%), completeness histogram, and the ten tickers with the largest gaps. Coverage buckets: `auto`, `day`, `week`, `month` |
-| **Downloads** `/downloads` | download / ingest jobs (`GET /downloads`) with a progress bar per job, polled every 2 s while a job is queued or running. Jobs start from the "Download missing data?" prompt on the instrument chart and on backtest submit. See [Load market data](load-market-data.md#download-from-the-ui) |
+| **Downloads** `/downloads` | download / ingest jobs (`GET /downloads`) with a progress bar per job, polled every 2 s while a job is queued or running. Jobs start from the "Download missing data?" prompt on the instrument chart and on a backtest run. See [Load market data](load-market-data.md#download-from-the-ui) |
 | **Settings** `/settings` | effective runtime tunables and their sources (`GET /settings/app`). Saving needs a database and, when `SHUNYA_API_ADMIN_TOKEN` is set on the API, that token |
 
 ### Studio
 
 | Page | What it shows |
 |------|---------------|
-| **Studio** `/studio`, `/studio/new`, `/studio/:alphaId` | alpha list, create form, editor workspace; see [Write alphas in Alpha Studio](write-alphas-in-studio.md). Old `/alphas/*` links redirect here |
+| **Studio** `/studio`, `/studio/:alphaId` | algorithms found in the folder with their status; one algorithm with its code, settings, Run button and latest results. See [Write algorithms](write-algorithms.md) |
+| **Models** `/models`, `/models/new`, `/models/:id` | experiments that train networks without code and compare them (`/models` API). See [Train and compare models](train-models.md) |
 | **Universes** `/universe`, `/universe/:id` | saved universes (`/universes` API) |
-| **Backtests** `/backtests`, `/backtests/new`, `/backtests/:jobId` | job list, new job, results; see [Backtest from the web UI](backtest-from-ui.md) |
+| **Backtests** `/backtests`, `/backtests/:jobId` | job list, results; see [Backtest from the web UI](backtest-from-ui.md) |
 
 **Universe detail** has two tabs:
 
@@ -68,7 +69,6 @@ The client calls `import.meta.env.VITE_API_BASE ?? '/api'` (`ui/src/api/client.t
 | Path | Role |
 |------|------|
 | `src/api/` | `apiFetch`, endpoints, DTO types |
-| `src/alphaEditor/` | Monaco completions and inline DSL hints |
-| `src/components/` | shell, charts, editors |
+| `src/components/` | shell, charts |
 | `src/pages/` | route screens (`App.tsx` holds the router) |
 | `src/mantine/theme.ts` | theme (dark terminal chrome, amber primary, IBM Plex Mono); tokens in [UI design tokens](../reference/ui-design-tokens.md) |

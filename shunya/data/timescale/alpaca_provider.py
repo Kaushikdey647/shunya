@@ -5,20 +5,25 @@ The panel is an **outer join on the Alpaca trading calendar**: a symbol without 
 (halt, pre-listing, delisted, thin name) gets a NaN row instead of removing that date for the whole
 universe. Bars are never filtered by current tradability (survivorship); symbols simply have rows
 where Alpaca served bars.
+
+``execution_mode="close"`` reads the pre-close bars instead (OHLCV as of 30 minutes before the close) and adds
+the official auction price of the same session as ``FillClose`` / ``FillHigh`` / ``FillLow``. Alphas never see
+those three columns.
 """
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Dict, List, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, and_, select
 
-from ...enums import Feed
+from ...enums import ExecutionMode, Feed
 from ...time.types import DateLike
 from ..adjustments import AdjustmentEvent, AdjustmentMode, adjust_bars
+from ..panel_tensors import FILL_COLUMNS
 from ..timeframes import (
     BarIndexPolicy,
     default_bar_index_policy,
@@ -27,7 +32,8 @@ from ..timeframes import (
 from ..market_data.settings import market_data_settings
 from shunya.db.engine import connect, database_url
 from shunya.db.models import (
-    AlpacaBarDaily as B,
+    AlpacaBarDaily,
+    AlpacaBarPreclose,
     AlpacaCorporateAction as A,
     MarketSession as MS,
     Symbol,
@@ -37,16 +43,30 @@ from shunya.db.models import (
 _COLUMNS = ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"]
 
 
-def read_raw(
-    conn: Connection, tickers: Sequence[str], feed: Feed, d0: date, d1: date
-) -> tuple[pd.DataFrame, Dict[str, List[AdjustmentEvent]], Dict[str, date], pd.DatetimeIndex]:
+def read_raw(  # noqa: PLR0913
+    conn: Connection,
+    tickers: Sequence[str],
+    feed: Feed,
+    d0: date,
+    d1: date,
+    mode: ExecutionMode = ExecutionMode.OPEN,
+) -> tuple[pd.DataFrame, dict[str, list[AdjustmentEvent]], dict[str, date], pd.DatetimeIndex]:
     """Stored inputs of :func:`assemble_panel` for ``[d0, d1)``: raw bars, factor events, last sessions, calendar."""
-    bars_stmt = (
-        select(Symbol.ticker, B.session_date, B.open, B.high, B.low, B.close, B.volume, B.vwap, B.trade_count)
-        .join(Symbol, Symbol.id == B.symbol_id)
-        .where(Symbol.ticker.in_(tickers), B.feed == feed, B.session_date >= d0, B.session_date < d1)
-        .order_by(B.session_date)
-    )
+    D = AlpacaBarDaily
+    B = AlpacaBarPreclose if mode is ExecutionMode.CLOSE else D
+    columns = [Symbol.ticker, B.session_date, B.open, B.high, B.low, B.close, B.volume, B.vwap, B.trade_count]
+    names = ["ticker", "session_date", *_COLUMNS]
+    if mode is ExecutionMode.CLOSE:
+        columns += [D.close, D.high, D.low]
+        names += FILL_COLUMNS
+    bars_stmt = select(*columns).select_from(B).join(Symbol, Symbol.id == B.symbol_id)
+    if mode is ExecutionMode.CLOSE:
+        bars_stmt = bars_stmt.outerjoin(
+            D, and_(D.symbol_id == B.symbol_id, D.session_date == B.session_date, D.feed == B.feed)
+        )
+    bars_stmt = bars_stmt.where(
+        Symbol.ticker.in_(tickers), B.feed == feed, B.session_date >= d0, B.session_date < d1
+    ).order_by(B.session_date)
     events_stmt = (
         select(Symbol.ticker, A.ex_date, A.action_type, A.price_factor, A.volume_factor)
         .join(Symbol, Symbol.id == A.symbol_id)
@@ -62,8 +82,8 @@ def read_raw(
     cal_stmt = (
         select(MS.session_date).where(MS.session_date >= d0, MS.session_date < d1).order_by(MS.session_date)
     )
-    bars = pd.DataFrame(conn.execute(bars_stmt).all(), columns=["ticker", "session_date"] + _COLUMNS)
-    events: Dict[str, List[AdjustmentEvent]] = {}
+    bars = pd.DataFrame(conn.execute(bars_stmt).all(), columns=names)
+    events: dict[str, list[AdjustmentEvent]] = {}
     for t, ex, atype, pf, vf in conn.execute(events_stmt).all():
         events.setdefault(str(t), []).append(AdjustmentEvent(ex, str(atype), float(pf), float(vf)))
     last = {str(t): ls for t, ls in conn.execute(last_stmt).all()}
@@ -82,7 +102,7 @@ def _blank_invalid_rows(p: pd.DataFrame) -> pd.DataFrame:
     return p
 
 
-def assemble_panel(
+def assemble_panel(  # noqa: PLR0913
     bars: pd.DataFrame,
     events: Mapping[str, Sequence[AdjustmentEvent]],
     last_session: Mapping[str, date],
@@ -93,6 +113,8 @@ def assemble_panel(
 ) -> pd.DataFrame:
     """Raw long ``bars`` (``ticker``, ``session_date`` + ``_COLUMNS``) → adjusted wide panel on ``calendar``.
 
+    ``RawClose`` keeps the unadjusted close, the price level that was known on the day.
+
     Events with an ex date after a symbol's last stored bar are ignored, so the latest stored close
     is never scaled. Dates with bars outside ``calendar`` are kept (calendar ∪ observed). Tickers
     without any bar are omitted. A single ticker returns flat columns, several a ``(Ticker, field)``
@@ -102,14 +124,18 @@ def assemble_panel(
         return pd.DataFrame()
     bars = bars.assign(session_date=pd.to_datetime(bars["session_date"]))
     grid = pd.DatetimeIndex(calendar).union(pd.DatetimeIndex(bars["session_date"].unique())).sort_values()
-    parts: Dict[str, pd.DataFrame] = {}
+    parts: dict[str, pd.DataFrame] = {}
+    rows = bars.groupby("ticker", sort=False).indices
     for t in tickers:
-        sub = bars.loc[bars["ticker"] == t]
-        if sub.empty:
+        if t not in rows:
             continue
-        p = sub.set_index("session_date")[_COLUMNS].astype(float).sort_index()
+        sub = bars.take(rows[t])
+        fields = [c for c in (*_COLUMNS, *FILL_COLUMNS) if c in sub.columns]
+        p = sub.set_index("session_date")[fields].astype(float).sort_index()
         p = _blank_invalid_rows(p)
-        cutoff = pd.Timestamp(last_session.get(t, p.index.max()))
+        p["RawClose"] = p["Close"]
+        # Today's pre-close bar is newer than the last daily bar, and may already trade ex-dividend.
+        cutoff = max(pd.Timestamp(last_session.get(t, p.index.max())), p.index.max())
         evs = [e for e in events.get(t, ()) if pd.Timestamp(e.ex_date) <= cutoff]
         parts[t] = adjust_bars(p, evs, adjustment).reindex(grid)
     if not parts:
@@ -126,17 +152,20 @@ class TimescaleAlpacaProvider:
 
     Daily bars only. ``end`` is exclusive. ``feed`` selects which
     stored feed to read (default :attr:`MarketDataSettings.stored_feed <shunya.data.market_data.settings.MarketDataSettings>`).
-    ``adjustment``: ``all`` (splits + cash dividends), ``split`` or ``raw``.
+    ``adjustment``: ``all`` (splits, cash dividends, spin-offs), ``split`` or ``raw``.
+    ``execution_mode`` picks the bars the signal may see (see the module docstring).
     Requires ``DATABASE_URL`` and the ``timescale`` extra. Never calls an external API.
     """
 
     def __init__(
         self,
         *,
-        dsn: Optional[str] = None,
-        feed: Optional[Feed | str] = None,
+        dsn: str | None = None,
+        feed: Feed | str | None = None,
         adjustment: AdjustmentMode = "all",
+        execution_mode: ExecutionMode = ExecutionMode.OPEN,
     ) -> None:
+        self._execution_mode = ExecutionMode(execution_mode)
         try:
             self._feed = Feed(feed) if feed else market_data_settings().stored_feed
         except ValueError:
@@ -146,11 +175,11 @@ class TimescaleAlpacaProvider:
 
     def download(
         self,
-        ticker_list: List[str],
+        ticker_list: list[str],
         start: DateLike,
         end: DateLike,
         *,
-        bar_index_policy: Optional[BarIndexPolicy] = None,
+        bar_index_policy: BarIndexPolicy | None = None,
     ) -> pd.DataFrame:
         """Adjusted daily panel on the Alpaca calendar; NaN rows mark symbol-sessions without a bar."""
         policy = bar_index_policy if bar_index_policy is not None else default_bar_index_policy()
@@ -160,7 +189,7 @@ class TimescaleAlpacaProvider:
         d0, d1 = pd.Timestamp(start).date(), pd.Timestamp(end).date()
 
         with connect(self._dsn) as conn:
-            bars, events, last, cal = read_raw(conn, tickers, self._feed, d0, d1)
+            bars, events, last, cal = read_raw(conn, tickers, self._feed, d0, d1, self._execution_mode)
         out = assemble_panel(bars, events, last, cal, tickers, adjustment=self._adjustment)
         if out.empty:
             return out

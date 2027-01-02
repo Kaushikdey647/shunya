@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,20 +12,20 @@ from pydantic import BaseModel, Field, field_validator
 class UniverseCreate(BaseModel):
     """POST body to create a named user universe."""
     name: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9 _-]+$")
-    description: Optional[str] = Field(default=None, max_length=2048)
+    description: str | None = Field(default=None, max_length=2048)
 
 
 class UniversePatch(BaseModel):
     """PATCH body for universe name or description."""
-    name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9 _-]+$")
-    description: Optional[str] = Field(default=None, max_length=2048)
+    name: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9 _-]+$")
+    description: str | None = Field(default=None, max_length=2048)
 
 
 class UniverseOut(BaseModel):
     """User universe metadata including member_count."""
     id: str
     name: str
-    description: Optional[str]
+    description: str | None
     member_count: int = 0
     created_at: datetime
     updated_at: datetime
@@ -34,9 +34,9 @@ class UniverseOut(BaseModel):
 class UniverseMemberOut(BaseModel):
     """One universe member with optional sector/industry labels."""
     ticker: str
-    long_name: Optional[str] = None
-    sector_disp: Optional[str] = None
-    industry_disp: Optional[str] = None
+    long_name: str | None = None
+    sector_disp: str | None = None
+    industry_disp: str | None = None
 
 
 class UniverseMembersMutationOut(BaseModel):
@@ -105,7 +105,7 @@ class UniverseSummaryOut(BaseModel):
     sector_breakdown: list[UniverseBreakdownSlice] = Field(default_factory=list)
     industry_breakdown: list[UniverseBreakdownSlice] = Field(default_factory=list)
     market_cap_coverage_count: int = 0
-    median_market_cap: Optional[float] = None
+    median_market_cap: float | None = None
 
 
 class UniverseTickerWeight(BaseModel):

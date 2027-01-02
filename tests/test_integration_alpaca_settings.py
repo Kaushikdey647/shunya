@@ -71,3 +71,38 @@ def test_build_stock_historical_data_client_shunya_tls_zero_sets_verify_false(
     c = build_stock_historical_data_client(s)
     assert c._session.verify is False
 
+
+
+def test_bulk_clients_share_one_request_pace(monkeypatch) -> None:
+    from shunya.integration import alpaca_settings as mod
+
+    waits: list[float] = []
+    monkeypatch.setattr(mod.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(mod.time, "sleep", waits.append)
+    monkeypatch.setattr(mod.HTTPAdapter, "send", lambda self, *a, **k: "sent")
+    monkeypatch.setattr(mod._PacedAdapter, "_next", 0.0)
+    first, second = mod._PacedAdapter(), mod._PacedAdapter()
+    assert [first.send(), second.send(), first.send()] == ["sent"] * 3
+    assert waits == pytest.approx([0.0, 60 / 190, 120 / 190])
+
+
+def test_bulk_client_retries_dropped_connections_then_gives_up(monkeypatch) -> None:
+    from requests.exceptions import ConnectionError as Dropped
+
+    from shunya.integration import alpaca_settings as mod
+
+    failures = [2]
+
+    def send(self, *a, **k):
+        if failures[0]:
+            failures[0] -= 1
+            raise Dropped("Remote end closed connection")
+        return "sent"
+
+    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(mod.HTTPAdapter, "send", send)
+    assert mod._PacedAdapter().send() == "sent"
+    failures[0] = 99
+    with pytest.raises(Dropped):
+        mod._PacedAdapter().send()
+    assert failures[0] == 99 - 5

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pandas as pd
 import pytest
@@ -48,7 +48,7 @@ def test_alpaca_provider_multi_ticker_shape_and_normalized_index(monkeypatch):
                             99.0,
                             100.5,
                             1_000_000,
-                            pd.Timestamp(datetime(2024, 1, 2, 21, 0, tzinfo=timezone.utc)),
+                            pd.Timestamp(datetime(2024, 1, 2, 21, 0, tzinfo=UTC)),
                         )
                     ],
                     "MSFT": [
@@ -58,7 +58,7 @@ def test_alpaca_provider_multi_ticker_shape_and_normalized_index(monkeypatch):
                             199.0,
                             201.0,
                             2_000_000,
-                            pd.Timestamp(datetime(2024, 1, 2, 21, 0, tzinfo=timezone.utc)),
+                            pd.Timestamp(datetime(2024, 1, 2, 21, 0, tzinfo=UTC)),
                         )
                     ],
                 }

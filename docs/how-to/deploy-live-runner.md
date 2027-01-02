@@ -1,24 +1,51 @@
 # Deploy the daily live runner
 
-Run deployed alphas on an Alpaca **paper** account once a day: a hosted service holds the books and the kill switch, a cron job trades, and your local UI manages it. How the runner decides and trades: [Daily live trading](../concepts/live-trading.md).
+Run deployed alphas on an Alpaca **paper** account every trading day. Three parts work together: a **live service** holds the books and the kill switch, a **scheduler** trades and updates bars, and your UI manages both through the local API. How the runner decides and trades: [Daily live trading](../concepts/live-trading.md).
+
+## Option A: everything on your machine
+
+```bash
+cp .env.example .env      # APCA_* paper keys, SHUNYA_ALPACA_PAPER=1, SHUNYA_API_ADMIN_TOKEN, SHUNYA_LIVE_TOKEN
+docker compose up --build
+```
+
+Compose starts the database, the research API, the UI (<http://localhost:8080>), the `live` service and the `scheduler`. The machine must be awake at the times below; missed windows are not made up.
+
+Without Docker, run the same three processes:
+
+```bash
+uv run uvicorn api.live_main:app --port 8001    # live service
+uv run shunya-live run                          # scheduler
+SHUNYA_LIVE_URL=http://localhost:8001 uv run uvicorn api.main:app --port 8000
+```
+
+| ET (normal day) | What must be running |
+|---|---|
+| 20:15 – 09:22 | `open` mode: market-on-open orders |
+| 15:45 – 15:49 | `close` mode: market-on-close orders |
+| 19:30 | daily bar update |
+
+Skip to [step 3](#3-create-a-book-and-deploy-a-sleeve).
+
+## Option B: Railway
 
 ```
 Local machine                                   Railway
 UI ─► local API ─(SHUNYA_LIVE_URL + token)────► live web: api.live_main (status / books / kill)
-        │                                       live cron: shunya-live tick (every 15 min)
-        └─ fallback kill with local APCA_* keys   Postgres (live_* tables) ─► Alpaca
+        │                                       scheduler: shunya-live run
+        └─ fallback kill with local APCA_* keys   Postgres + TimescaleDB ─► Alpaca
 ```
 
-## 1. Railway services
+### 1. Railway services
 
-Create a Railway project with a **Postgres** database and two services from this repo:
+Create a project with a Postgres database that has the **TimescaleDB** extension (the scheduler stores bars) and two services from this repo:
 
-| Service | Config-as-code path | Start command | Schedule |
-|---------|--------------------|---------------|----------|
-| live web | `deploy/railway/live-web.toml` | `uvicorn api.live_main:app --port $PORT` (health check `/healthz`) | always on |
-| live cron | `deploy/railway/live-cron.toml` | `shunya-live tick` | `*/15 * * * *` (UTC is fine: windows come from Alpaca's calendar) |
+| Service | Config-as-code path | Start command |
+|---------|--------------------|---------------|
+| live web | `deploy/railway/live-web.toml` | `uvicorn api.live_main:app --port $PORT` (health check `/healthz`) |
+| scheduler | `deploy/railway/live-scheduler.toml` | `shunya-live run`, always on, one instance |
 
-Both build with `uv sync --frozen --extra api --extra timescale --no-dev`.
+Both build with `uv sync --frozen --extra api --extra timescale --no-dev`. The Railway setup has not been run end to end yet.
 
 Set these variables on **both** services:
 
@@ -29,6 +56,7 @@ Set these variables on **both** services:
 | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | Alpaca **paper** keys |
 | `SHUNYA_ALPACA_PAPER` | `1` |
 | `SHUNYA_LIVE_HEARTBEAT_URL` | optional dead-man's switch pinged after each tick (e.g. healthchecks.io) |
+| `SHUNYA_LIVE_ALERT_URL` | optional webhook for errors, halts and position drift (Slack-compatible) |
 
 Real-money keys are refused unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
 
@@ -36,7 +64,7 @@ The web service upgrades the schema (Alembic `upgrade head`, which includes the 
 
 The repo-root `railway.toml` is the separate **research API** service (`uvicorn api.main:app`, health check `/healthz`); it needs `DATABASE_URL`, a one-off `shunya-timescale migrate`, and `SHUNYA_CORS_ORIGINS` if the UI is hosted elsewhere. The live runner does not depend on it.
 
-## 2. Connect your local API
+### 2. Connect your local API
 
 In the repo-root `.env` of the API you run locally:
 
@@ -60,7 +88,7 @@ Restart the API. In the UI open **Live** (`/live`) and enter the admin token (ke
    shunya-live status                    # kill switch, heartbeat, account, books, ledger drift
    ```
 
-From then on the cron tick submits market-on-open orders after the close and reconciles fills after the next open.
+From then on the scheduler submits each sleeve's orders in its own window and reconciles fills after the auction. Deploy a `close`-mode sleeve at least an hour before the close, so its pre-close history can load.
 
 ## 4. Operate
 
@@ -75,11 +103,17 @@ From then on the cron tick submits market-on-open orders after the close and rec
 
 If the hosted service is unreachable, the UI kill falls back to cancelling or flattening directly at Alpaca with the local keys (needs `SHUNYA_API_ALPACA_ENABLED=1`).
 
-## What is still manual
+## Runbook
 
-- **Research data:** the cron does not run `shunya-timescale update-daily`; keep stored bars current yourself if backtests should track live (cron services for ingest are [issue #14](https://github.com/Kaushikdey647/shunya/issues/14)).
-- **Paper verification:** the end-to-end checklist is [issue #15](https://github.com/Kaushikdey647/shunya/issues/15).
-- **Execution modes:** only market-on-open; market-on-close and per-alpha modes are on the [Roadmap](../roadmap.md).
+| Symptom | What happened | What to do |
+|---|---|---|
+| **Missed window** (heartbeat alert, no run for a session) | the scheduler was down or the machine asleep | Nothing to repair: positions stay as they were and the next window trades the difference. Restart it and check `shunya-live status`. |
+| **Many rejected orders**, automatic halt | more than `max_rejections` orders refused, for example no buying power or a halted stock | Read the reasons in the run detail. Fix the cause, then `shunya-live resume --reason "..."`. |
+| **Low fill rate** | auction orders expire when the auction does not fill them | Expected on paper, where OPG fills are partial. The next run trades the rest. If it persists, use more liquid names. |
+| **Position drift** | someone traded in the account, or a split changed share counts | Compare `mismatches` in `shunya-live status`. Undo the manual trade, or drain the sleeve and deploy it again. |
+| **Stale or missing bars** | Alpaca had no bars yet, or an ingest failed | `shunya-timescale update-daily`, then `shunya-live plan --book ID` to check. In close mode the runner retries inside the window. |
+| **Bars look wrong** | late correction or missing corporate action | `shunya-timescale ingest-bars --symbols "X" --start ... --end ...` overwrites them; `ingest-corporate-actions` recomputes the factors. |
+| **Drawdown halt** | equity fell more than `max_drawdown` below its peak | A human decision. `resume` re-arms trading; `--level flatten` closes everything. |
 
 ## See also
 

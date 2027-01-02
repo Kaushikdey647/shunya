@@ -1,4 +1,3 @@
-import './monacoSetup'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
 import { StrictMode } from 'react'

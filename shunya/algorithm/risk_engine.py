@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Mapping, Sequence
 
-from .targets import broker_deltas, scale_signed_targets_to_gross_cap
+from .targets import scale_signed_targets_to_gross_cap
 
 
 @dataclass
@@ -16,10 +16,10 @@ class RiskVetConfig:
     """Gross book ``sum|target|`` capped at this times ``equity_usd``."""
 
     max_single_name_fraction: float | None = None
-    """Cap ``max_i |target_i|`` at this times ``equity_usd`` via a global scalar on targets."""
+    """Cap each ``|target_i|`` at this times ``equity_usd``; what it cuts stays in cash."""
 
     buying_power_buffer: float = 0.98
-    """Fraction of ``buying_power_usd`` applied to incremental buy notional cap."""
+    """Fraction of ``buying_power_usd`` available for new long and short exposure."""
 
     def __post_init__(self) -> None:
         if not (0.0 < float(self.buying_power_buffer) <= 1.0):
@@ -47,9 +47,9 @@ class PortfolioRiskEngine:
     USD targets -> vetted USD targets. Checks run in order:
 
     1. Gross cap at ``max_gross_fraction_of_equity * equity``.
-    2. Per-name concentration: scale every target so ``max |t| <= max_single_name_fraction * equity``.
-    3. Buying power: scale positive deltas vs ``current_usd`` so their sum fits
-       ``buying_power_usd * buying_power_buffer``.
+    2. Per-name concentration: cut each target to ``max_single_name_fraction * equity``; the others stay as they are.
+    3. Buying power: scale new exposure vs ``current_usd``, bought or sold short, so its sum fits
+       ``buying_power_usd * buying_power_buffer``. Closing a position needs none.
     """
 
     def __init__(self, config: RiskVetConfig) -> None:
@@ -86,24 +86,24 @@ class PortfolioRiskEngine:
 
         if cfg.max_single_name_fraction is not None and eq > 0:
             cap = float(cfg.max_single_name_fraction) * eq
-            m = max((abs(v) for v in t.values()), default=0.0)
-            if m > cap > 0:
-                k = cap / m
-                t = {s: v * k for s, v in t.items()}
+            over = sorted(s for s, v in t.items() if abs(v) > cap + 1e-9)
+            if over and cap > 0:
+                t |= {s: cap if t[s] > 0 else -cap for s in over}
                 flags.append("single_name")
-                messages.append(f"single_name_scale:k={k:.6f}")
+                messages.append(f"single_name_cap:{cap:.2f}:{','.join(over)}")
 
         if buying_power_usd is not None:
             bp = float(buying_power_usd) * float(cfg.buying_power_buffer)
-            deltas = broker_deltas(t, current_usd, uni)
-            pos_sum = sum(max(0.0, float(d)) for d in deltas.values())
-            if bp > 0 and pos_sum > bp + 1e-9:
-                k = bp / pos_sum
+            # What stays of a position; a target on the other side of zero keeps nothing.
+            kept = {s: float(current_usd.get(s, 0.0)) for s in uni}
+            kept = {s: c if c * t.get(s, 0.0) > 0 else 0.0 for s, c in kept.items()}
+            new = {s: max(0.0, abs(t.get(s, 0.0)) - abs(c)) for s, c in kept.items()}
+            total = sum(new.values())
+            if bp > 0 and total > bp + 1e-9:
+                k = bp / total
                 for sym in uni:
-                    cur = float(current_usd.get(sym, 0.0))
-                    d = t.get(sym, 0.0) - cur
-                    if d > 0:
-                        t[sym] = cur + d * k
+                    if new[sym] > 0:
+                        t[sym] = kept[sym] + (t[sym] - kept[sym]) * k
                 flags.append("buying_power")
                 messages.append(f"buying_power_scale:k={k:.6f}")
 

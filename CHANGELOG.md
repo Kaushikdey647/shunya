@@ -6,6 +6,37 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- **Models page:** train neural networks without code. Choose stocks, features, networks and loss functions; every network is trained with every loss and scored only on unseen years. Shows architecture, dataset, loss curves, IC, accuracy and a full backtest per model ([guide](docs/how-to/train-models.md)).
+- **Backtests without survivorship bias:** `"tier": "top200"` in `BACKTEST` trades the most traded companies of each month, chosen from earlier bars only, instead of today's index members ([guide](docs/how-to/write-algorithms.md)).
+- **Single-name cap:** it now cuts only the stock above the cap. One large position used to shrink every other position of the book too.
+- **Holding cash:** `"exposure": "signal"` in `CONFIG` reads scores as portfolio fractions, so an algorithm can invest less than all its money. Until now every algorithm was always fully invested. `ctx.column("SPY")` finds a named asset.
+- **Risk limit for the whole portfolio:** `"target_volatility"` in `CONFIG` shrinks all positions when the held stocks together move more than that, in backtests and live.
+- **Complete baskets, further:** what an auction leaves unfilled is sent again up to three times, from 5 instead of 15 minutes after the open. Money for a stock Alpaca does not trade goes to the others, and an incomplete basket sends an alert.
+- **`core_vol_target_open`:** SPY and gold, sized by their joint volatility ([research](docs/research/core-vol-target.md)).
+- **Algorithms are files:** every `.py` file in `algorithms/` that defines `alpha(ctx)` is an algorithm, with its settings in `CONFIG` and `BACKTEST`. Studio finds new files by itself, shows what is wrong with broken ones, and runs them ([guide](docs/how-to/write-algorithms.md)).
+- **Execution modes:** an alpha declares `execution_mode`. `open` fills at the next opening auction; `close` signals on pre-close bars (`alpaca_bars_preclose`, `ingest-bars --dataset preclose`) and fills at the same session's close, in backtests and live (CLS orders). Alembic `0005`.
+- **Scenario suites:** `/scenario-suites` and the Scenarios page run an alpha on 12 market events with a point-in-time liquidity tier.
+- **`shunya-live run`:** a scheduler loop that trades both auctions, ingests bars after each session, loads close-mode history ahead of the window and alerts on position drift (`SHUNYA_LIVE_ALERT_URL`). Docker Compose starts it with a local live service; `deploy/railway/live-scheduler.toml` replaces `live-cron.toml`.
+- **Realistic costs:** SEC and FINRA fees by date, square-root market impact, a cost-sensitivity table; API default `ALPACA_COST_MODEL`.
+- **`long_only`** in FinStrat, forced for live. **`report_start`** for backtests. Yearly returns, excess return and run info in results.
+- **`ingest-bars --scope assets --top N`** for survivorship-free universes, and `sync-factors` for Fama-French factors.
+- **Data sources by environment** page and an operations runbook.
+- **Local `.env` for `shunya-live` and `shunya-timescale`**, and `shunya-live plan --now` to preview any session.
+- **Fundamentals:** the fourth quarter of income fields is the full year minus nine months instead of the full-year figure; fields follow companies that switch SEC concepts; a restatement no longer hides the value first reported.
+- **Short selling:** `"long_only": False` in an algorithm's `CONFIG` now also works live: only easy-to-borrow stocks, reversals in two steps, Backtests charge a borrow fee (`borrow_rate`). Deploying needs `long_only` to be set; versions already deployed stay buy only.
+- **New listings:** `ts.regression` and `ts.rank` need data on 80% of the window. A stock listed two days ago used to get a "one-year" beta.
+- **Scenario suites:** sending the same suite again while it is still running returns it instead of starting a second one.
+- **Fundamentals:** `Total_Debt` and `Debt_To_Equity` are missing instead of 0 when a filing states no debt. When a filing gives a figure in several currencies, US dollars are used; before, it depended on the order of the database rows.
+- **Faster panels:** a panel of 500 stocks over nine years loads in under half the time, and fundamentals in about a fifth. `finta` is no longer needed.
+- **Missing scores:** `nan_policy="zero_fill"` gives a stock without a score no position. It used to get the score 0, which counts as a real score when other scores do not centre on 0. `cs.rank` gives missing values the middle rank, so algorithms that end in a rank were hardly affected.
+- **SEC filings** load in batches of 2,000 rows per statement.
+- **Whole-share backtests:** `"finbt": {"whole_shares": True}` in `BACKTEST` holds whole shares chosen as in live trading, so a small `cash` shows what a book of that size can really hold.
+- **Best whole-share positions:** each live run chooses the whole shares that follow the ideal portfolio most closely for the book's capital, instead of rounding every stock on its own. Runs report the result as `position_fit`.
+- **Complete baskets:** orders the opening auction leaves unfilled are sent once more as day market orders 15 minutes after the open. Share rounding now keeps names just below a full share instead of dropping them. A connection error while reconciling no longer blocks the book.
+- **Trade log:** every Alpaca fill is stored in `live_fills` (Alembic `0009`) and checked against our orders: `shunya-live trades`, `GET /live/trades`, and the new **Alpaca account** section of the Live page, which also shows total value, cash and holdings with their gain or loss. Manual trades and kill-switch liquidations are included.
+- **Dated classifications:** `symbol_classifications` keeps name and SIC changes, so liquidity tiers judge funds as of their date. Alembic `0008`.
+- **Lint for the whole repo:** `ruff check .` now covers every package, with pyflakes rules; existing size findings carry a `noqa`.
+
 - **Index baseline for bar ingest:** `shunya-timescale ingest-bars --index SP500` (members from `sync-index-memberships`); the Docker bootstrap ingests S&P 500 by default (`SHUNYA_COMPOSE_BOOTSTRAP_INDEX`, `all` = every tradable symbol).
 - **Typed live boundaries (#38, partial):** `/live` routes and the local bridge return Pydantic models from `api/schemas/live.py` (same JSON shape); the live store returns `TypedDict` rows (`VersionMeta`, `AuditRow`, `Heartbeat`, `SleeveTargetRow`, `SnapshotRow`).
 - **Live FinBT constraints (#37):** `live_strategy_versions.constraints` (JSONB, Alembic `0003_live_strategy_constraints`) stores `ConstraintsConfig`. Deploy (`POST /live/deploy`, `POST /live/strategy-versions`) accepts optional `constraints`; `plan_book` applies `apply_constraints_config` per active sleeve (group caps / turnover / ADV) before book risk vetting. Live panel loads Sector/Industry when `DATABASE_URL` is set. UI Deploy panel has an optional constraints JSON field.
@@ -16,6 +47,21 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- **Backtests stopped at 2026-12-31:** the end date was fixed. It now follows the calendar, and ends one session earlier until the evening's bars are stored, instead of refusing every backtest after the close.
+- **Index members that Alpaca no longer trades** stay in the daily bar update; one such member blocked every backtest of its index after each new session.
+- **The database, API and web app come back after a reboot** (`restart: unless-stopped`), like the scheduler already did.
+- **The Docker stack did not build:** `ui/package-lock.json` lacked entries that `npm ci` needs on Linux.
+- **Slow backtests:** the cost-sensitivity table rebuilt every chart and trade list per cost level. A 100-stock, 7-year run takes 13 s instead of 33 s under the profiler, with the same numbers.
+- **Scheduler restarts** no longer re-ingest a session that is already complete.
+- **Reused tickers kept the old company's name** after `sync-reference`.
+
+- **Close-mode sleeves with a short look-back missed the auction:** the live loader now always asks for at least 320 days, enough for the panel features, and waiting for late pre-close bars no longer uses up a run's three attempts.
+- **Most splits were missing.** `CorporateActionsRequest` stops after 1,000 actions in total, so each 90-day window lost everything after its first page: splits such as GOOG 2022 and CMG 2024 stayed unadjusted. Re-run `ingest-corporate-actions` on existing databases.
+- **Stock dividends were over-adjusted:** Alpaca files the share multiplier (10% is 1.1), not the extra shares, and often repeats it as a cash dividend. Spin-offs are now adjusted too.
+- **Bulk downloads:** paced to 190 calls a minute instead of stalling on rejected requests; dropped connections are retried, and a rerun of a pre-close load skips finished sessions.
+- **A hung backtest no longer blocks the queue:** jobs run in their own process with a timeout.
+- **Dark mode contrast** of tables and inputs; trade arrows no longer cover the performance chart.
+
 - **Backtests accept partial histories:** one IPO, halt or delisting no longer fails the run (`missing OHLCV ... on common calendar`). Names without a bar are held at their last close; delisted positions close at the last close and are flagged (`TradeEvent.delisted`, `delisted_exits` in API results). Results for full-history universes are unchanged.
 - **Index members use Alpaca symbols:** `sync-index-memberships` stored preferreds, foreign lines and retired tickers (`GS-PK`, `BRK-B`, `ASMLF`, `BLL`) and never removed old members. It now stores the primary symbol (`GS`, `BRK.B`, `ASML`, `BALL`) and replaces each index list; re-run it on existing databases.
 - **One invalid symbol no longer fails a download:** bar ingest skips symbols Alpaca rejects, logs them, and lists them under `invalid`. Backtests with "skip members" can then run without them.
@@ -23,6 +69,11 @@ All notable changes to this project are documented in this file.
 - **Backtests can be queued again:** `POST /backtests` returned `500` because `api_backtest_jobs.result_payload` / `result_summary` were `NOT NULL`. Alembic `0004_nullable_backtest_results` makes them nullable; run `shunya-timescale migrate` on existing databases.
 
 ### Changed
+
+- **Removed, breaking:** the web editor and its strategy and backtest forms, `POST`/`PATCH`/`DELETE /alphas`, `/alphas/lint-body` and `/alphas/assist-body`. `GET /alphas` returns `{folder, algorithms}`. Alembic `0007` drops `api_alphas.default_universe_id`.
+- **Renames, breaking:** `finTs` is `FinTs`; `sector_gross_cap_fraction`, `sector_cap_mode`, `sector_group_column` are `group_gross_cap_fraction`, `group_gross_cap_mode`, `group_column` (Alembic `0006` updates stored configs); `portfolio_manager` is `sleeve_netting`; `tsstddev` is `tsstd`.
+- **The live runner reads bars from the database** through the same provider as backtests, after topping them up from Alpaca.
+- **Unknown fields in API requests are rejected**, and alpha source is validated when saved.
 
 - **Index catalog US-only (#30):** `equity_indexes` / `sync-index-memberships` keep DOWJONES, NASDAQ100, SP100, SP500, SP600. Alembic `0002_drop_non_us_equity_indexes` deletes legacy non-US rows (memberships cascade). Backtest UI and docs warn that index memberships are current constituents, not point-in-time.
 - **One database URL and engine, breaking:** `shunya.db.engine` is the only place the DSN is resolved (`database_url()`: `DATABASE_URL`, then `SHUNYA_DATABASE_URL`; raises `RuntimeError` when unset). It also owns the process-wide SQLAlchemy engine (`get_engine()`, `pool_pre_ping`) and the `connect()` / `session_scope()` transaction helpers. Removed: `api/db.py` (`resolve_database_url`, `cursor_dict`), `shunya.data.timescale.dbutil` (`get_database_url`, also dropped from `shunya` / `shunya.data` exports), `shunya.live.store.live_database_url`, `SHUNYA_API_DATABASE_URL` (the `database_url` API setting) and `SHUNYA_LIVE_DATABASE_URL`. The `shunya-timescale` and `shunya-live` CLIs resolve the URL through it too (`--database-url` only sets `DATABASE_URL`).

@@ -10,8 +10,10 @@
 **Shunya** is a Python stack for systematic US equity research and daily trading on **Alpaca**.
 
 - **Data:** Alpaca SIP daily bars in TimescaleDB (stored raw, adjusted for corporate actions at read time), a symbol master from SEC + Alpaca assets, and point-in-time fundamentals (`fun.*`) from SEC XBRL.
-- **Research:** `finTs` panels, JAX alphas on `AlphaContext`, **FinStrat** targets and **FinBT** backtests against a cap-weighted universe benchmark.
-- **Trading:** a daily cron runner (`shunya-live tick`) that sends market-on-open orders for deployed alphas. No intraday or streaming trading.
+- **Research:** `FinTs` panels, JAX alphas on `AlphaContext`, **FinStrat** targets and **FinBT** backtests against a cap-weighted universe benchmark.
+- **Algorithms are files:** every `.py` file in `algorithms/` is an algorithm with its settings inside ([guide](docs/how-to/write-algorithms.md)).
+- **Machine learning without code:** the Models page trains networks against different loss functions and compares them on unseen years ([guide](docs/how-to/train-models.md)).
+- **Trading:** a daily scheduler (`shunya-live run`, or `shunya-live tick` from cron) that sends market-on-open and market-on-close orders for deployed algorithms. No intraday or streaming trading.
 - **Apps:** a FastAPI service (`api/`) and a React web app (`ui/`).
 
 📖 **Documentation:** [kaushikdey647.github.io/shunya](https://kaushikdey647.github.io/shunya/) — start with the [Quickstart](https://kaushikdey647.github.io/shunya/get-started/quickstart/).

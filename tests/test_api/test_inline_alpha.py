@@ -4,12 +4,11 @@ import pytest
 
 from shunya.algorithm.inline_alpha import resolve_alpha_from_source
 from shunya.algorithm.alpha_context import AlphaContext
-from shunya.algorithm.alpha_source_wrap import wrap_alpha_body
 import jax.numpy as jnp
 
 
 def test_resolve_from_wrapped_canonical() -> None:
-    src = wrap_alpha_body("return cs.rank(ctx.close)")
+    src = "def alpha(ctx):\n    return ctx.cs.rank(ctx.close)\n"
     fn = resolve_alpha_from_source(src)
     n = 3
     t = 5

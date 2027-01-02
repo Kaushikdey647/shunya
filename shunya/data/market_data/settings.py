@@ -17,7 +17,7 @@ _E = TypeVar("_E", bound=Enum)
 LIVE_FEEDS = (DataFeed.SIP, DataFeed.IEX, DataFeed.DELAYED_SIP)
 
 
-def _env_choice(name: str, default: str, choices: tuple[_E, ...]) -> _E:
+def _env_choice[E: Enum](name: str, default: str, choices: tuple[_E, ...]) -> _E:
     """Member of ``choices`` whose value matches env ``name`` (case-insensitive), else ``ValueError``."""
     raw = (os.environ.get(name) or default).strip().lower()
     for c in choices:
@@ -36,7 +36,7 @@ class MarketDataSettings:
       4:1 split reads as a -75% bar. Adjustments anchor at the latest bar, so the last close stays
       the tradable price.
     - ``stored_feed`` (``SHUNYA_STORED_BAR_FEED``): ``alpaca_bars_daily.feed`` that Timescale-backed
-      finTs, backtests and dashboards read.
+      FinTs, backtests and dashboards read.
     """
 
     live_feed: DataFeed = DataFeed.SIP

@@ -2,16 +2,18 @@
 
 Design locks (issue #17):
 - Period identity from ``period_start`` / ``period_end`` only (ignore ``fy`` / ``fp``).
-- Prefer 3-month duration facts for income concepts; cash-flow quarters via YTD differencing.
+- Prefer 3-month duration facts for income concepts, with Q4 = FY − 9M; cash-flow quarters via YTD differencing.
+- A period takes its value from the first concept in the chain that reports it.
 - First-known: earliest ``filed`` per (concept, unit, start, end, val); later different val = restatement.
 - Visibility: first trading session strictly after ``filed`` (``BDay(1)``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 from datetime import date
-from typing import Mapping, Optional, Sequence
+from functools import lru_cache
+from typing import NamedTuple
 
 import pandas as pd
 
@@ -72,32 +74,30 @@ INSTANT_FIELDS: frozenset[str] = frozenset(
 )
 
 
-@dataclass(frozen=True)
-class RawFact:
+class RawFact(NamedTuple):
     """Minimal fact used by derivation (CIK already resolved to ticker upstream)."""
 
     ticker: str
     taxonomy: str
     concept: str
     unit: str
-    period_start: Optional[date]
+    period_start: date | None
     period_end: date
     val: float
     filed: date
 
 
-@dataclass(frozen=True)
-class VersionedValue:
+class VersionedValue(NamedTuple):
     """One value-version for a fiscal period after first-known collapse."""
 
-    period_start: Optional[date]
+    period_start: date | None
     period_end: date
     val: float
     first_filed: date
-    bucket: Optional[DurationBucket]
+    bucket: DurationBucket | None
 
 
-def duration_bucket(period_start: Optional[date], period_end: date) -> Optional[DurationBucket]:
+def duration_bucket(period_start: date | None, period_end: date) -> DurationBucket | None:
     """Label duration from start/end only (not fy/fp). None for instants or odd lengths."""
     if period_start is None:
         return None
@@ -113,6 +113,7 @@ def duration_bucket(period_start: Optional[date], period_end: date) -> Optional[
     return None
 
 
+@lru_cache(maxsize=65_536)
 def next_session_after(filed: DateLike) -> pd.Timestamp:
     """First business session strictly after ``filed`` (safe rule when ``filed`` is date-only)."""
     d = to_session_date(filed)
@@ -126,7 +127,7 @@ def first_known_versions(facts: Sequence[RawFact]) -> list[VersionedValue]:
     Input facts must already share the same (ticker, taxonomy, concept, unit).
     """
     # (start, end, val) -> min filed
-    earliest: dict[tuple[Optional[date], date, float], date] = {}
+    earliest: dict[tuple[date | None, date, float], date] = {}
     for f in facts:
         key = (f.period_start, f.period_end, float(f.val))
         prev = earliest.get(key)
@@ -150,28 +151,75 @@ def _pick_concept_facts(
     facts: Sequence[RawFact],
     concept_chain: Sequence[tuple[str, str]],
 ) -> list[RawFact]:
-    """Return facts for the first concept in the chain that has any rows."""
+    """Facts of each period from the first concept in the chain that reports it (companies switch concepts)."""
     by_concept: dict[tuple[str, str], list[RawFact]] = {}
     for f in facts:
         by_concept.setdefault((f.taxonomy, f.concept), []).append(f)
+    out: list[RawFact] = []
+    covered: set[tuple[date | None, date]] = set()
     for key in concept_chain:
-        rows = by_concept.get(key)
-        if rows:
-            return rows
-    return []
+        rows = [f for f in by_concept.get(key, []) if (f.period_start, f.period_end) not in covered]
+        covered.update((f.period_start, f.period_end) for f in rows)
+        out += rows
+    return out
+
+
+def _known_at(versions: Sequence[VersionedValue], filed: date) -> dict[date, VersionedValue]:
+    """Latest version per period end among those filed by ``filed``."""
+    out: dict[date, VersionedValue] = {}
+    for v in sorted((v for v in versions if v.first_filed <= filed), key=lambda v: v.first_filed):
+        out[v.period_end] = v
+    return out
+
+
+def _fourth_quarter(
+    fy: VersionedValue, quarters: Sequence[VersionedValue], ytd9: Sequence[VersionedValue]
+) -> VersionedValue | None:
+    """Full year minus the first nine months as known when the annual report came out; ``None`` when unknown.
+
+    Annual reports state no fourth quarter, and the full-year figure must never pass for one.
+    """
+    if fy.period_start is None:
+        return None
+    nine = list(_known_at([v for v in ytd9 if v.period_start == fy.period_start], fy.first_filed).values())
+    if nine:
+        start, first_nine = nine[-1].period_end, nine[-1].val
+    else:
+        in_year = [v for v in quarters if v.period_start and v.period_start >= fy.period_start and v.period_end < fy.period_end]
+        three = _known_at(in_year, fy.first_filed)
+        if len(three) != 3:
+            return None
+        start, first_nine = max(three), sum(v.val for v in three.values())
+    return VersionedValue(start, fy.period_end, fy.val - first_nine, fy.first_filed, DurationBucket.Q)
+
+
+def _quarters_with_fourth(versions: Sequence[VersionedValue]) -> list[VersionedValue]:
+    """Every version of each reported quarter, plus the fourth quarters derived from annual figures."""
+    quarters = [v for v in versions if v.bucket is DurationBucket.Q]
+    ytd9 = [v for v in versions if v.bucket is DurationBucket.YTD9]
+    out = list(quarters)
+    for fy in (v for v in versions if v.bucket is DurationBucket.FY):
+        if fy.period_end in _known_at(quarters, fy.first_filed):
+            continue
+        q4 = _fourth_quarter(fy, quarters, ytd9)
+        if q4 is not None:
+            out.append(q4)
+    return sorted(out, key=lambda v: (v.period_end, v.first_filed))
 
 
 def _quarter_series_from_versions(versions: Sequence[VersionedValue]) -> list[VersionedValue]:
     """
-    Build one value per fiscal quarter end.
+    Quarterly values of an income field.
 
-    Prefer explicit 3-month (Q) rows. For YTD-difference fields (and when only YTD exists),
+    With reported 3-month (Q) rows: those, plus derived fourth quarters. When only YTD exists,
     derive Q2/Q3 from successive YTD and Q4 = FY − YTD9 (same start).
     """
+    if any(v.bucket is DurationBucket.Q for v in versions):
+        return _quarters_with_fourth(versions)
     # Prefer latest restatement per (start, end, bucket) by first_filed — caller usually
     # passes all versions; for derivation we want the chronologically latest known value
     # per period key when building the fiscal series structure. Visibility is applied later.
-    by_key: dict[tuple[Optional[date], date, Optional[DurationBucket]], VersionedValue] = {}
+    by_key: dict[tuple[date | None, date, DurationBucket | None], VersionedValue] = {}
     for v in versions:
         key = (v.period_start, v.period_end, v.bucket)
         prev = by_key.get(key)
@@ -179,54 +227,47 @@ def _quarter_series_from_versions(versions: Sequence[VersionedValue]) -> list[Ve
             by_key[key] = v
     rows = list(by_key.values())
 
-    q_rows = [v for v in rows if v.bucket is DurationBucket.Q]
     ytd6 = [v for v in rows if v.bucket is DurationBucket.YTD6]
     ytd9 = [v for v in rows if v.bucket is DurationBucket.YTD9]
     fy = [v for v in rows if v.bucket is DurationBucket.FY]
 
-    by_end: dict[date, VersionedValue] = {v.period_end: v for v in q_rows}
-
-    if not q_rows:
-        # No explicit quarters: keep YTD6 as H1 points and difference YTD9/FY.
-        for v in ytd6:
-            by_end[v.period_end] = v
-        ytd6_by_start = {v.period_start: v for v in ytd6 if v.period_start is not None}
-        for v9 in ytd9:
-            v6 = ytd6_by_start.get(v9.period_start) if v9.period_start else None
-            if v6 is None:
-                by_end[v9.period_end] = v9
-                continue
-            by_end[v9.period_end] = VersionedValue(
-                period_start=v6.period_end,
-                period_end=v9.period_end,
-                val=v9.val - v6.val,
-                first_filed=max(v9.first_filed, v6.first_filed),
-                bucket=DurationBucket.Q,
-            )
-        ytd9_by_start = {v.period_start: v for v in ytd9 if v.period_start is not None}
-        for vf in fy:
-            v9 = ytd9_by_start.get(vf.period_start) if vf.period_start else None
-            if v9 is None:
-                by_end.setdefault(vf.period_end, vf)
-                continue
-            by_end[vf.period_end] = VersionedValue(
-                period_start=v9.period_end,
-                period_end=vf.period_end,
-                val=vf.val - v9.val,
-                first_filed=max(vf.first_filed, v9.first_filed),
-                bucket=DurationBucket.Q,
-            )
-    else:
-        # Prefer Q; still keep FY (and prior-year) annual points whose end is not already a Q.
-        for vf in fy:
+    by_end: dict[date, VersionedValue] = {}
+    # Keep YTD6 as H1 points and difference YTD9/FY.
+    for v in ytd6:
+        by_end[v.period_end] = v
+    ytd6_by_start = {v.period_start: v for v in ytd6 if v.period_start is not None}
+    for v9 in ytd9:
+        v6 = ytd6_by_start.get(v9.period_start) if v9.period_start else None
+        if v6 is None:
+            by_end[v9.period_end] = v9
+            continue
+        by_end[v9.period_end] = VersionedValue(
+            period_start=v6.period_end,
+            period_end=v9.period_end,
+            val=v9.val - v6.val,
+            first_filed=max(v9.first_filed, v6.first_filed),
+            bucket=DurationBucket.Q,
+        )
+    ytd9_by_start = {v.period_start: v for v in ytd9 if v.period_start is not None}
+    for vf in fy:
+        v9 = ytd9_by_start.get(vf.period_start) if vf.period_start else None
+        if v9 is None:
             by_end.setdefault(vf.period_end, vf)
+            continue
+        by_end[vf.period_end] = VersionedValue(
+            period_start=v9.period_end,
+            period_end=vf.period_end,
+            val=vf.val - v9.val,
+            first_filed=max(vf.first_filed, v9.first_filed),
+            bucket=DurationBucket.Q,
+        )
 
     return sorted(by_end.values(), key=lambda x: x.period_end)
 
 
-def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[VersionedValue]:
+def _difference_ytd_quarters(versions: Sequence[VersionedValue]) -> list[VersionedValue]:  # noqa: C901
     """Force YTD differencing for cash-flow-like fields (ignore any spurious Q rows)."""
-    by_key: dict[tuple[Optional[date], date, Optional[DurationBucket]], VersionedValue] = {}
+    by_key: dict[tuple[date | None, date, DurationBucket | None], VersionedValue] = {}
     for v in versions:
         key = (v.period_start, v.period_end, v.bucket)
         prev = by_key.get(key)
@@ -314,13 +355,7 @@ def derive_field_quarters(
         return []
     versions = first_known_versions(picked)
     if field in INSTANT_FIELDS:
-        # One version per period_end (instant); ignore duration buckets
-        by_end: dict[date, VersionedValue] = {}
-        for v in versions:
-            prev = by_end.get(v.period_end)
-            if prev is None or v.first_filed >= prev.first_filed:
-                by_end[v.period_end] = v
-        return sorted(by_end.values(), key=lambda x: x.period_end)
+        return sorted(versions, key=lambda v: (v.period_end, v.first_filed))
     if field in YTD_DIFFERENCE_FIELDS:
         return _difference_ytd_quarters(versions)
     return _quarter_series_from_versions(versions)
@@ -342,12 +377,16 @@ def build_periodic_panel(
     Sparse ``(Ticker, Date)`` frame where ``Date`` is visibility (next session after filed).
 
     When multiple fiscal periods share a visibility date, keep the latest ``period_end``.
-    Restatements appear as later dates with updated values for ffill.
+    Restatements appear as later dates with updated values for ffill, unless a newer period is already out.
     """
     records: list[dict[str, object]] = []
     for ticker, facts in facts_by_ticker.items():
+        by_concept: dict[tuple[str, str], list[RawFact]] = {}
+        for f in facts:
+            by_concept.setdefault((f.taxonomy, f.concept), []).append(f)
         for field in fields:
-            versions = derive_field_quarters(facts, field)
+            own = [f for key in SEC_FIELD_CONCEPTS.get(field, ()) for f in by_concept.get(key, ())]
+            versions = derive_field_quarters(own, field)
             # Emit each version at its visibility date; for same (ticker, date, field),
             # prefer latest period_end then latest first_filed (already in versions).
             scored: dict[pd.Timestamp, tuple[date, date, float]] = {}
@@ -356,7 +395,11 @@ def build_periodic_panel(
                 prev = scored.get(vis)
                 if prev is None or (v.period_end, v.first_filed) >= (prev[0], prev[1]):
                     scored[vis] = (v.period_end, v.first_filed, float(v.val))
-            for vis, (_pe, _ff, val) in scored.items():
+            newest = date.min
+            for vis, (period_end, _ff, val) in sorted(scored.items()):
+                if period_end < newest:
+                    continue
+                newest = period_end
                 records.append({"Ticker": ticker, "Date": vis, "field": field, "val": val})
 
     if not records:
@@ -391,9 +434,8 @@ def derive_ratio_columns(panel: pd.DataFrame) -> pd.DataFrame:
         out["Current_Ratio"] = out["Assets_Current"] / out["Liabilities_Current"]
     debt = None
     if "Long_Term_Debt" in out.columns or "Short_Term_Debt" in out.columns:
-        ltd = out["Long_Term_Debt"] if "Long_Term_Debt" in out.columns else 0.0
-        std = out["Short_Term_Debt"] if "Short_Term_Debt" in out.columns else 0.0
-        debt = ltd.fillna(0.0) + std.fillna(0.0)
+        # Missing when neither part is reported: unknown debt is not zero debt.
+        debt = out.reindex(columns=["Long_Term_Debt", "Short_Term_Debt"]).sum(axis=1, min_count=1)
         out["Total_Debt"] = debt
     if debt is not None and "Total_Equity" in out.columns:
         out["Debt_To_Equity"] = debt / out["Total_Equity"]

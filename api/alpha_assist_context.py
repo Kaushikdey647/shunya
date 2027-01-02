@@ -23,8 +23,7 @@ def build_shared_user_context(
     *,
     alpha_name: str | None,
     alpha_description: str | None,
-    source_body: str,
-    wrapped_source: str,
+    source_code: str,
     extra_sections: dict[str, str] | None = None,
 ) -> str:
     """Assemble user-side prompt blocks (static docs + alpha state)."""
@@ -34,8 +33,7 @@ def build_shared_user_context(
         "### Static: backtest pipeline\n" + _read(_PIPELINE),
         "### Alpha metadata\n"
         + json.dumps({"name": alpha_name, "description": alpha_description}, indent=2),
-        "### Wrapped module\n```python\n" + wrapped_source.strip() + "\n```",
-        "### Body only (line anchors refer to this)\n```python\n" + source_body.strip() + "\n```",
+        "### Algorithm source\n```python\n" + source_code.strip() + "\n```",
     ]
     if extra_sections:
         for title, body in extra_sections.items():

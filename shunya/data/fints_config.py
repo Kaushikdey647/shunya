@@ -1,13 +1,13 @@
-"""Validated load settings for :class:`~shunya.data.fints.finTs`."""
+"""Validated load settings for :class:`~shunya.data.fints.FinTs`."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any
 
 import pandas as pd
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from ..enums import FeatureMode, TradingAxisMode
+from ..enums import ExecutionMode, FeatureMode, TradingAxisMode
 from ..time.types import DateRange
 
 
@@ -21,12 +21,15 @@ SessionDate = Annotated[str, BeforeValidator(_iso_date)]
 
 class FinTsConfig(BaseModel):
     """
-    What :class:`~shunya.data.fints.finTs` loads and how strictly it validates it.
+    What :class:`~shunya.data.fints.FinTs` loads and how strictly it validates it.
 
     **Strict loading (defaults on):** ``strict_provider_universe`` fails if any requested ticker
     is missing from the provider frame; ``strict_ohlcv`` fails on partially non-finite or
     invalid OHLCV rows (not on gap rows); ``strict_empty`` fails on an empty download when
     symbols were requested.
+
+    **Execution mode:** ``close`` loads bars as of the pre-close cutoff plus the closing-auction fill
+    prices; ``open`` loads full daily bars. It must match the strategy's ``execution_mode``.
 
     **Features:** ``feature_mode='full'`` adds rolling indicators (needs **≥200** bars per
     series for ``SMA_200`` unless ``require_history_bars`` is set lower); ``'ohlcv_only'``
@@ -37,16 +40,17 @@ class FinTsConfig(BaseModel):
     ``*_Annual`` columns.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     start_date: SessionDate
     end_date: SessionDate
     ticker_list: list[str] = Field(default_factory=list)
+    execution_mode: ExecutionMode = ExecutionMode.OPEN
     attach_fundamentals: bool = False
     attach_fundamentals_annual: bool = False
-    fundamental_fields: Optional[list[str]] = None
+    fundamental_fields: list[str] | None = None
     feature_mode: FeatureMode = FeatureMode.FULL
-    require_history_bars: Optional[int] = Field(default=None, ge=1)
+    require_history_bars: int | None = Field(default=None, ge=1)
     trading_axis_mode: TradingAxisMode = TradingAxisMode.OBSERVED
     strict_trading_grid: bool = False
     strict_provider_universe: bool = True

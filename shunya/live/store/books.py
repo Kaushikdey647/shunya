@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Sequence, cast
+from typing import Any, cast
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -33,7 +34,7 @@ _SLEEVE_SELECT = select(
 class BooksStoreMixin(LiveStoreBase):
     """Strategy versions, books and sleeves."""
 
-    def create_version(
+    def create_version(  # noqa: PLR0913
         self,
         *,
         name: str,
@@ -100,7 +101,7 @@ class BooksStoreMixin(LiveStoreBase):
             stmt = stmt.where(LiveBook.status == BookStatus.ACTIVE)
         return [book_from_row(r) for r in self._execute(stmt)]
 
-    def get_book(self, book_id: str) -> Optional[Book]:
+    def get_book(self, book_id: str) -> Book | None:
         """One book or ``None``."""
         r = self._first(select(LiveBook.__table__).where(LiveBook.id == as_uuid(book_id)))
         return book_from_row(r) if r else None

@@ -1,4 +1,4 @@
-"""Tests for classification attachment in finTs (explicit mapping; the API loads it from the DB)."""
+"""Tests for classification attachment in FinTs (explicit mapping; the API loads it from the DB)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 from shunya.data.fints_config import FinTsConfig
 from shunya.utils import indicators
 
@@ -32,7 +32,7 @@ class _StubMarketData:
 
 
 def test_fints_attaches_classification_columns():
-    fts = finTs(
+    fts = FinTs(
         FinTsConfig(
             start_date="2024-01-01",
             end_date="2024-01-10",
@@ -54,7 +54,7 @@ def test_fints_attaches_classification_columns():
 
 
 def test_fints_uses_unknown_fallbacks_when_missing():
-    fts = finTs(
+    fts = FinTs(
         FinTsConfig(
             start_date="2024-01-01",
             end_date="2024-01-10",
@@ -84,7 +84,7 @@ def test_fints_rejects_provider_missing_required_ohlcv_columns():
             )
 
     with pytest.raises(ValueError, match="Volume"):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-01-01",
                 end_date="2024-01-10",

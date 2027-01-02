@@ -8,7 +8,7 @@ from __future__ import annotations
 import hmac
 import os
 from dataclasses import asdict
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -17,13 +17,11 @@ from api.schemas.live import (
     AuditOut,
     BookOut,
     IdOut,
-    OrderOut,
     ResumeOut,
     RunDetailOut,
     RunOut,
-    SleeveOut,
     SleevePatchOut,
-    TargetOut,
+    TradeLogOut,
     VersionOut,
 )
 from shunya.algorithm.targets import constraints_from_mapping, constraints_to_mapping
@@ -33,12 +31,13 @@ from shunya.live.signals import UnsupportedForLive, validate_live_strategy
 from shunya.live.status import build_status
 from shunya.live.store import PostgresLiveStore
 from shunya.live.broker import Broker
+from shunya.live.trades import trade_report
 
 LIVE_TOKEN_HEADER = "X-Shunya-Live-Token"
 
 
 def require_live_token(
-    x_shunya_live_token: Annotated[Optional[str], Header(alias=LIVE_TOKEN_HEADER)] = None,
+    x_shunya_live_token: Annotated[str | None, Header(alias=LIVE_TOKEN_HEADER)] = None,
 ) -> None:
     """503 when the server has no token configured; 401 on missing / wrong token."""
     expected = os.environ.get("SHUNYA_LIVE_TOKEN", "").strip()
@@ -79,10 +78,10 @@ class StrategyVersionIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     alpha_source: str = Field(min_length=1)
-    finstrat_config: Dict[str, Any] = Field(default_factory=dict)
-    tickers: List[str] = Field(min_length=1, max_length=3000)
+    finstrat_config: dict[str, Any] = Field(default_factory=dict)
+    tickers: list[str] = Field(min_length=1, max_length=3000)
     lookback_days: int = Field(default=400, ge=30, le=3650)
-    constraints: Dict[str, Any] = Field(default_factory=dict)
+    constraints: dict[str, Any] = Field(default_factory=dict)
 
 
 class BookIn(BaseModel):
@@ -90,17 +89,17 @@ class BookIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     capital_fraction: float = Field(default=1.0, gt=0, le=1)
-    risk_config: Dict[str, Any] = Field(default_factory=dict)
+    risk_config: dict[str, Any] = Field(default_factory=dict)
     status: BookStatus = BookStatus.ACTIVE
 
 
 class BookPatch(BaseModel):
     """Book update."""
 
-    name: Optional[str] = None
-    capital_fraction: Optional[float] = Field(default=None, gt=0, le=1)
-    risk_config: Optional[Dict[str, Any]] = None
-    status: Optional[BookStatus] = None
+    name: str | None = None
+    capital_fraction: float | None = Field(default=None, gt=0, le=1)
+    risk_config: dict[str, Any] | None = None
+    status: BookStatus | None = None
 
 
 class SleeveIn(BaseModel):
@@ -114,25 +113,25 @@ class SleeveIn(BaseModel):
 class SleevePatch(BaseModel):
     """Sleeve update."""
 
-    weight: Optional[float] = Field(default=None, ge=0, le=1)
-    status: Optional[SleeveStatus] = None
-    ramp_days: Optional[int] = Field(default=None, ge=1, le=60)
+    weight: float | None = Field(default=None, ge=0, le=1)
+    status: SleeveStatus | None = None
+    ramp_days: int | None = Field(default=None, ge=1, le=60)
 
 
-def _check_weights(store: PostgresLiveStore, book_id: str, *, sleeve_id: Optional[str], new_weight: float) -> None:
+def _check_weights(store: PostgresLiveStore, book_id: str, *, sleeve_id: str | None, new_weight: float) -> None:
     others = sum(s.weight for s in store.list_sleeves(book_id) if s.id != sleeve_id and s.status is not SleeveStatus.DRAINING)
     if others + new_weight > 1.0 + 1e-9:
         raise HTTPException(status_code=422, detail=f"sleeve weights would sum to {others + new_weight:.3f} > 1")
 
 
 @router.get("/status")
-def live_status(request: Request) -> Dict[str, Any]:
+def live_status(request: Request) -> dict[str, Any]:
     """Kill state, heartbeat, Alpaca clock/account/positions/orders, books, ledger drift."""
     return build_status(_store(request), _broker(request))
 
 
 @router.post("/kill")
-def live_kill(body: KillIn, request: Request) -> Dict[str, Any]:
+def live_kill(body: KillIn, request: Request) -> dict[str, Any]:
     """Set the sticky halt flag, then cancel orders / flatten per ``level``."""
     return engage_kill(_store(request), _broker(request), level=body.level, reason=body.reason, actor=body.actor)
 
@@ -145,13 +144,13 @@ def live_resume(body: ResumeIn, request: Request) -> ResumeOut:
 
 
 @router.get("/audit")
-def live_audit(request: Request, limit: int = Query(50, ge=1, le=500)) -> List[AuditOut]:
+def live_audit(request: Request, limit: int = Query(50, ge=1, le=500)) -> list[AuditOut]:
     """Kill / resume / auto-halt history."""
     return _store(request).list_audit(limit)
 
 
 @router.get("/strategy-versions")
-def list_versions(request: Request) -> List[VersionOut]:
+def list_versions(request: Request) -> list[VersionOut]:
     """Deployed snapshots (metadata only)."""
     return _store(request).list_versions()
 
@@ -176,7 +175,7 @@ def create_version(body: StrategyVersionIn, request: Request) -> IdOut:
 
 
 @router.get("/books")
-def list_books(request: Request) -> List[BookOut]:
+def list_books(request: Request) -> list[BookOut]:
     """Books with their sleeves."""
     store = _store(request)
     out = []
@@ -237,10 +236,16 @@ def patch_sleeve(book_id: str, sleeve_id: str, body: SleevePatch, request: Reque
 
 @router.get("/runs")
 def list_runs(
-    request: Request, book_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200)
-) -> List[RunOut]:
+    request: Request, book_id: str | None = None, limit: int = Query(30, ge=1, le=200)
+) -> list[RunOut]:
     """Recent runs, newest first."""
     return [asdict(r) for r in _store(request).list_runs(book_id=book_id, limit=limit)]
+
+
+@router.get("/trades")
+def list_trades(request: Request, limit: int = Query(200, ge=1, le=1000)) -> TradeLogOut:
+    """Fills reported by Alpaca, checked against our orders. The scheduler adds new ones on every tick."""
+    return trade_report(_store(request), limit=limit)
 
 
 @router.get("/runs/{run_id}")

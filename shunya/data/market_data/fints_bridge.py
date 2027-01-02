@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 from shunya.data.market_data.context import MarketDataRouteContext
 from shunya.data.market_data.errors import (
@@ -12,6 +12,7 @@ from shunya.data.market_data.errors import (
 from shunya.data.market_data.resolve import resolve_market_route
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.providers import AlpacaHistoricalMarketDataProvider, MarketDataProvider
+from shunya.enums import ExecutionMode
 from shunya.errors import ErrorCode, FinTsConfigurationError
 
 
@@ -29,7 +30,9 @@ def _route_mode_for_fints(provider: str) -> str:
     return p
 
 
-def resolve_market_data_provider(mode: str, tickers: Sequence[str]) -> MarketDataProvider:
+def resolve_market_data_provider(
+    mode: str, tickers: Sequence[str], execution_mode: ExecutionMode = ExecutionMode.OPEN
+) -> MarketDataProvider:
     """
     Same eligibility as HTTP OHLCV routing (:func:`resolve_market_route`), then pick the
     primary :class:`~shunya.data.providers.MarketDataProvider` (v1: no manifest TTL / writeback).
@@ -66,7 +69,7 @@ def resolve_market_data_provider(mode: str, tickers: Sequence[str]) -> MarketDat
             status_code=503,
         ) from exc
     try:
-        return TimescaleAlpacaProvider()
+        return TimescaleAlpacaProvider(execution_mode=execution_mode)
     except RuntimeError as exc:
         raise FinTsConfigurationError(
             "Timescale provider requires DATABASE_URL or SHUNYA_DATABASE_URL.",

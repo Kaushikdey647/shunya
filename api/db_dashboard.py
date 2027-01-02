@@ -185,7 +185,7 @@ def _bucket_meta_from_starts(bucket_starts: list[pd.Timestamp], gran: Literal["d
     return meta
 
 
-def compute_data_dashboard(
+def compute_data_dashboard(  # noqa: C901
     *,
     feed: Feed,
     bucket: BucketLiteral = "auto",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Query, status
 
@@ -15,6 +15,7 @@ from api.index_universe import constituent_tickers as index_tickers
 from api.universe_resolve import resolve_universe_backtest_if_needed
 from api.repositories import alphas as alphas_repo
 from api.repositories import backtests as jobs_repo
+from api.services.algorithms import require_runnable
 from api.repositories import universes as universes_repo
 from api.schemas import (
     BacktestCreate,
@@ -23,8 +24,9 @@ from api.schemas import (
     BacktestJobsDeleteBatchRequest,
     BacktestLogLineOut,
 )
-from shunya.enums import JobStatus
+from shunya.enums import ExecutionMode, JobStatus
 from shunya.errors import ErrorCode, ShunyaError
+from shunya.schemas import finstrat_params
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
 
@@ -41,28 +43,34 @@ def _requested_tickers(body: BacktestCreate) -> list[str]:
     return tickers + [bench] if bench else tickers
 
 
-@router.post("", response_model=BacktestJobOut, status_code=status.HTTP_201_CREATED)
-def enqueue_backtest(body: BacktestCreate) -> BacktestJobOut:
-    """Checks stored-bar coverage (DATA_INCOMPLETE), resolves universe/index, inserts a queued job."""
-    if alphas_repo.get_alpha_raw(body.alpha_id) is None:
-        raise ShunyaError("Alpha not found.", code=ErrorCode.ALPHA_NOT_FOUND, http_status=404)
+def resolve_request(body: BacktestCreate, mode: ExecutionMode) -> BacktestCreate:
+    """Fix the window, check that the bars are stored (DATA_INCOMPLETE) and look up universe or index members."""
     body = normalize_backtest_create(body)
     tickers = _requested_tickers(body)
     if tickers:
         require_coverage(
-            tickers, date.fromisoformat(body.fin_ts.start_date), date.fromisoformat(body.fin_ts.end_date)
+            tickers, date.fromisoformat(body.fin_ts.start_date), date.fromisoformat(body.fin_ts.end_date), mode=mode
         )
-    resolved = resolve_universe_backtest_if_needed(resolve_index_backtest_if_needed(body))
-    out = jobs_repo.insert_job(resolved)
-    return out
+    return resolve_universe_backtest_if_needed(resolve_index_backtest_if_needed(body))
+
+
+@router.post("", response_model=BacktestJobOut, status_code=status.HTTP_201_CREATED)
+def enqueue_backtest(body: BacktestCreate) -> BacktestJobOut:
+    """Checks stored-bar coverage (DATA_INCOMPLETE), resolves universe/index, inserts a queued job.
+
+    Repeating a request that is still queued or running returns that job.
+    """
+    alpha = require_runnable(body.alpha_id).model_dump()
+    mode = finstrat_params(alpha["finstrat_config"], body.finstrat_override).execution_mode
+    return jobs_repo.insert_job(resolve_request(body, mode), alphas_repo.snapshot(alpha))
 
 
 @router.get("", response_model=list[BacktestJobOut])
 def list_backtests(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    alpha_id: Optional[str] = None,
-    status_filter: Optional[str] = Query(default=None, alias="status"),
+    alpha_id: str | None = None,
+    status_filter: str | None = Query(default=None, alias="status"),
 ) -> list[BacktestJobOut]:
     """Lists jobs; invalid status filter raises INVALID_STATUS_FILTER."""
     if status_filter is not None and status_filter not in tuple(JobStatus):

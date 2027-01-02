@@ -6,7 +6,6 @@ import {
   isEditableTarget,
   isInsideAppTickerSearch,
   isInsideAriaModal,
-  isInsideMonaco,
 } from '../keyboard/domGuards'
 import { FLAT_PRIMARY_NAV, findPrimaryNavIndex } from '../nav/primaryNav'
 
@@ -18,7 +17,7 @@ type Options = {
 
 /**
  * Global shortcuts: **⌘/Ctrl+K** palette; **Shift+Space** ticker (avoids macOS Spotlight ⌘Space);
- * **Shift+↑/↓** primary nav. Plain arrows stay free for Monaco and fields.
+ * **Shift+↑/↓** primary nav. Plain arrows stay free for fields.
  */
 export function useGlobalAppShortcuts({
   commandPaletteOpen,
@@ -49,7 +48,6 @@ export function useGlobalAppShortcuts({
         if (isInsideAriaModal(t)) return
         if (isInsideAppTickerSearch(t)) return
         if (isEditableTarget(t)) return
-        if (isInsideMonaco(t)) return
         e.preventDefault()
         tickerSearchRef.current?.focusAndOpen()
         return
@@ -66,7 +64,6 @@ export function useGlobalAppShortcuts({
         if (isInsideAriaModal(t)) return
         if (isInsideAppTickerSearch(t)) return
         if (isEditableTarget(t)) return
-        if (isInsideMonaco(t)) return
         e.preventDefault()
         const n = FLAT_PRIMARY_NAV.length
         const idx = findPrimaryNavIndex(pathname)

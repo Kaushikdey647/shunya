@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-from typing import Any, Mapping, Optional, Sequence, cast
+from datetime import date, datetime, timedelta
+from dataclasses import asdict
+from typing import Any, cast
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import Integer, and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from shunya.db.engine import connect
 from shunya.db.models import (
+    LiveFill,
     LiveOrder,
     LiveRun,
     LiveSleeve,
@@ -17,17 +20,21 @@ from shunya.db.models import (
     LiveSleeveSnapshot,
     LiveSleeveTarget,
 )
-from shunya.enums import RunStatus
+from shunya.enums import ExecutionMode, RunStatus
+
+from shunya.live.broker import FillView
 
 from .base import LiveStoreBase
-from .types import OrderRow, Run, SleeveTargetRow, SnapshotRow, as_uuid, merge_jsonb, order_from_row, run_from_row
+from .types import FillMismatch, OrderRow, Run, SleeveTargetRow, SnapshotRow, TradeRow, as_uuid, merge_jsonb, order_from_row, run_from_row
 
 
 class LedgerStoreMixin(LiveStoreBase):
     """Runs, sleeve targets, broker orders and sleeve positions/snapshots."""
 
-    def claim_run(self, *, book_id: str, session_date: date, signal_date: date) -> Optional[str]:
-        """Insert a ``running`` row; ``None`` when this book/session is already claimed.
+    def claim_run(
+        self, *, book_id: str, session_date: date, signal_date: date, mode: ExecutionMode = ExecutionMode.OPEN
+    ) -> str | None:
+        """Insert a ``running`` row; ``None`` when this book/session/mode is already claimed.
 
         A ``failed`` run is re-claimed (max 3 attempts), as is a ``running`` row untouched for
         30 minutes (crashed process). Re-submission is safe: deltas net out working orders and
@@ -39,11 +46,12 @@ class LedgerStoreMixin(LiveStoreBase):
             book_id=as_uuid(book_id),
             session_date=session_date,
             signal_date=signal_date,
+            mode=mode,
             status=RunStatus.RUNNING,
             detail={"attempts": 1},
         )
         stmt = stmt.on_conflict_do_update(
-            index_elements=[R.book_id, R.session_date],
+            index_elements=[R.book_id, R.session_date, R.mode],
             set_={
                 "status": RunStatus.RUNNING,
                 "error": None,
@@ -74,9 +82,9 @@ class LedgerStoreMixin(LiveStoreBase):
         run_id: str,
         *,
         status: RunStatus,
-        error: Optional[str] = None,
-        equity: Optional[float] = None,
-        detail: Optional[Mapping[str, Any]] = None,
+        error: str | None = None,
+        equity: float | None = None,
+        detail: Mapping[str, Any] | None = None,
     ) -> None:
         """Set status and merge ``detail``."""
         R = LiveRun
@@ -87,12 +95,12 @@ class LedgerStoreMixin(LiveStoreBase):
             values["equity"] = equity
         self._execute(update(R).where(R.id == as_uuid(run_id)).values(**values))
 
-    def get_run(self, run_id: str) -> Optional[Run]:
+    def get_run(self, run_id: str) -> Run | None:
         """One run or ``None``."""
         r = self._first(select(LiveRun.__table__).where(LiveRun.id == as_uuid(run_id)))
         return run_from_row(r) if r else None
 
-    def list_runs(self, *, book_id: Optional[str] = None, status: Optional[RunStatus] = None, limit: int = 30) -> list[Run]:
+    def list_runs(self, *, book_id: str | None = None, status: RunStatus | None = None, limit: int = 30) -> list[Run]:
         """Newest first, optional filters."""
         R = LiveRun
         stmt = select(R.__table__).order_by(R.session_date.desc(), R.created_at.desc()).limit(limit)
@@ -148,6 +156,7 @@ class LedgerStoreMixin(LiveStoreBase):
             filled_qty=o.filled_qty,
             filled_avg_price=o.filled_avg_price,
             error=o.error,
+            signal_price=o.signal_price,
         )
         self._execute(
             stmt.on_conflict_do_update(
@@ -168,6 +177,50 @@ class LedgerStoreMixin(LiveStoreBase):
                 select(LiveOrder.__table__).where(LiveOrder.run_id == as_uuid(run_id)).order_by(LiveOrder.symbol)
             )
         ]
+
+    def last_fill_at(self) -> datetime | None:
+        """Time of the newest stored fill."""
+        row = self._first(select(func.max(LiveFill.filled_at).label("at")))
+        return row["at"] if row else None
+
+    def insert_fills(self, fills: Sequence[FillView]) -> list[FillView]:
+        """Append fills; returns those that were not stored yet."""
+        if not fills:
+            return []
+        stmt = insert(LiveFill).values([asdict(f) for f in fills])
+        stmt = stmt.on_conflict_do_nothing(index_elements=[LiveFill.id]).returning(LiveFill.id)
+        new = {r["id"] for r in self._execute(stmt)}
+        return [f for f in fills if f.id in new]
+
+    def list_trades(self, limit: int = 200) -> list[TradeRow]:
+        """Fills, newest first, with the order and run they belong to."""
+        F, O = LiveFill, LiveOrder
+        stmt = (
+            select(
+                F.id, F.filled_at, F.symbol, F.side, F.qty, F.price, F.alpaca_order_id,
+                O.client_order_id, O.run_id, O.signal_price,
+            )
+            .outerjoin(O, O.alpaca_id == F.alpaca_order_id)
+            .order_by(F.filled_at.desc(), F.id)
+            .limit(limit)
+        )
+        rows = [dict(r, run_id=str(r["run_id"]) if r["run_id"] else None) for r in self._execute(stmt)]
+        return cast(list[TradeRow], rows)
+
+    def fill_mismatches(self) -> list[FillMismatch]:
+        """Orders of reconciled runs whose recorded quantity is not the sum of their fills."""
+        O, F = LiveOrder, LiveFill
+        filled = func.coalesce(func.sum(F.qty), 0.0)
+        stmt = (
+            select(O.client_order_id, O.symbol, O.filled_qty.label("recorded_qty"), filled.label("alpaca_qty"))
+            .join(LiveRun, LiveRun.id == O.run_id)
+            .outerjoin(F, F.alpaca_order_id == O.alpaca_id)
+            .where(LiveRun.status == RunStatus.RECONCILED)
+            .group_by(O.id)
+            .having(func.abs(filled - O.filled_qty) > 1e-6)
+            .order_by(O.client_order_id)
+        )
+        return cast(list[FillMismatch], [dict(r) for r in self._execute(stmt)])
 
     def get_sleeve_positions(self, book_id: str) -> dict[str, dict[str, float]]:
         """``sleeve_id -> symbol -> shares`` for a book."""

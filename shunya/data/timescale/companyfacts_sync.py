@@ -14,7 +14,8 @@ import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -52,6 +53,10 @@ SEC_CONCEPT_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+# Rows per upsert; Postgres allows 65,535 parameters in one statement.
+UPSERT_ROWS = 2000
+
+
 @dataclass(frozen=True)
 class SecFactRow:
     """One companyfacts unit entry ready for ``sec_facts``."""
@@ -60,12 +65,12 @@ class SecFactRow:
     taxonomy: str
     concept: str
     unit: str
-    period_start: Optional[date]
+    period_start: date | None
     period_end: date
     val: float
-    fy: Optional[int]
-    fp: Optional[str]
-    form: Optional[str]
+    fy: int | None
+    fp: str | None
+    form: str | None
     filed: date
     accn: str
 
@@ -87,7 +92,7 @@ class SecFactRow:
         }
 
 
-def _parse_date(value: Any) -> Optional[date]:
+def _parse_date(value: Any) -> date | None:
     if value is None or value == "":
         return None
     if isinstance(value, date) and not isinstance(value, datetime):
@@ -95,7 +100,7 @@ def _parse_date(value: Any) -> Optional[date]:
     return date.fromisoformat(str(value)[:10])
 
 
-def parse_companyfacts(
+def parse_companyfacts(  # noqa: C901
     doc: Mapping[str, Any],
     *,
     allowlist: frozenset[tuple[str, str]] = SEC_CONCEPT_ALLOWLIST,
@@ -157,19 +162,25 @@ def parse_companyfacts(
 
 
 def upsert_sec_facts(conn: Connection, rows: Sequence[SecFactRow]) -> int:
-    """Upsert fact rows; return count of rows submitted."""
-    if not rows:
-        return 0
-    stmt = insert(SecFact)
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_sec_facts_fact",
-        set_={**{c: stmt.excluded[c] for c in ("val", "fy", "fp", "form", "filed")}, "ingested_at": func.now()},
+    """Upsert fact rows, :data:`UPSERT_ROWS` per statement; return count of distinct facts submitted."""
+    # A statement may touch each fact once, and a filing can repeat one: the last entry counts.
+    distinct = list(
+        {(r.cik, r.taxonomy, r.concept, r.unit, r.period_start, r.period_end, r.accn): r for r in rows}.values()
     )
-    conn.execute(stmt, [r.as_params() for r in rows])
-    return len(rows)
+    for i in range(0, len(distinct), UPSERT_ROWS):
+        stmt = insert(SecFact).values([r.as_params() for r in distinct[i : i + UPSERT_ROWS]])
+        conn.execute(
+            stmt.on_conflict_do_update(
+                constraint="uq_sec_facts_fact",
+                set_={
+                    **{c: stmt.excluded[c] for c in ("val", "fy", "fp", "form", "filed")}, "ingested_at": func.now()
+                },
+            )
+        )
+    return len(distinct)
 
 
-def tradable_ciks(conn: Connection, *, limit: Optional[int] = None) -> list[str]:
+def tradable_ciks(conn: Connection, *, limit: int | None = None) -> list[str]:
     """Distinct CIKs for Alpaca-tradable symbols that have a CIK."""
     stmt = (
         select(Symbol.cik)
@@ -207,7 +218,7 @@ def iter_companyfacts_zip(path_or_bytes: Path | bytes | str) -> Iterator[tuple[s
             yield cik, doc
 
 
-def download_companyfacts_zip(sec: SecClient, *, dest: Optional[Path] = None) -> Path:
+def download_companyfacts_zip(sec: SecClient, *, dest: Path | None = None) -> Path:
     """Download the bulk zip (throttled via SecClient); return local path.
 
     ``needs-paper-verification``: full-universe load against live SEC.
@@ -223,7 +234,7 @@ def ingest_companyfacts_for_ciks(
     engine: Engine,
     ciks: Sequence[str],
     *,
-    sec: Optional[SecClient] = None,
+    sec: SecClient | None = None,
     allowlist: frozenset[tuple[str, str]] = SEC_CONCEPT_ALLOWLIST,
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
@@ -234,7 +245,7 @@ def ingest_companyfacts_for_ciks(
         try:
             doc = fetch_companyfacts_doc(sec, cik)
             rows = parse_companyfacts(doc, allowlist=allowlist)
-        except Exception as exc:  # one bad CIK must not stop the batch
+        except Exception as exc:  # noqa: BLE001 — one bad CIK must not stop the batch
             stats["failed"] += 1
             log(f"companyfacts {cik} failed: {exc}")
             continue
@@ -247,11 +258,11 @@ def ingest_companyfacts_for_ciks(
     return stats
 
 
-def ingest_companyfacts_zip(
+def ingest_companyfacts_zip(  # noqa: PLR0913
     engine: Engine,
     zip_path: Path | str,
     *,
-    ciks: Optional[Iterable[str]] = None,
+    ciks: Iterable[str] | None = None,
     allowlist: frozenset[tuple[str, str]] = SEC_CONCEPT_ALLOWLIST,
     log: Callable[[str], None] = print,
     batch_size: int = 5000,

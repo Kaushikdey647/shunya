@@ -155,11 +155,11 @@ def _reference_weights(fts, algo, *, neutralization="market", decay=0.0, decay_m
             last = cal[t]
         if decay_mode == "ema" and decay > 0:
             d = decay ** g
-            x = np.array([(1 - d) * v + d * ema[j] if j in ema else v for j, v in zip(names, x)])
-            ema.update(zip(names, x))
+            x = np.array([(1 - d) * v + d * ema[j] if j in ema else v for j, v in zip(names, x, strict=False)])
+            ema.update(zip(names, x, strict=False))
         elif decay_mode == "linear" and decay_window > 1:
             sm = []
-            for j, v in zip(names, x):
+            for j, v in zip(names, x, strict=False):
                 h = hist.setdefault(j, [])
                 h.extend([v] * g)
                 del h[:-decay_window]
@@ -207,3 +207,17 @@ def test_finstrat_params_are_frozen_hashable_and_parsed() -> None:
         p.decay = 0.2  # type: ignore[misc]
     with pytest.raises(ValueError, match="truncation"):
         FinStratParams(truncation=0.5)
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_a_name_without_a_score_gets_no_position_and_does_not_move_the_others(sign: float) -> None:
+    dates = pd.bdate_range("2024-01-01", periods=4)
+    params = FinStratParams(nan_policy="zero_fill", max_single_weight=0.9)
+
+    def scores(ctx) -> jnp.ndarray:
+        row = jnp.asarray([1.0, jnp.nan, 2.0, 3.0]) * sign
+        return ctx.cs.rank(jnp.broadcast_to(row, ctx.close.shape)) * sign
+
+    w = FinStrat(make_stub_fints(["A", "B", "C", "D"], dates), scores, params).weights().weights
+    np.testing.assert_allclose(w[:, 1], 0.0)
+    np.testing.assert_allclose(w[-1], [-0.5, 0.0, 0.0, 0.5], atol=1e-6)

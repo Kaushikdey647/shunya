@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import zipfile
-from functools import lru_cache
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -50,37 +49,22 @@ def _parse_ff_daily_csv(text: str) -> pd.DataFrame:
     return df[["Mkt-RF", "SMB", "HML", "RF"]].dropna(how="any")
 
 
-def fetch_ff_factors_daily(*, url: str = _FF_DAILY_ZIP_URL) -> pd.DataFrame:
+def fetch_ff_factors_daily() -> pd.DataFrame:
     """
     Download and parse daily Fama–French 3 factors + RF (returns as decimals, e.g. 0.01 = 1%).
 
-    Cached in-process per URL after the first successful load.
+    Used by the ``sync-factors`` job only; backtests read the ``ff_factors_daily`` table.
     """
-    return _fetch_cached(url).copy()
-
-
-@lru_cache(maxsize=4)
-def _fetch_cached(url: str) -> pd.DataFrame:
-    _assert_allowed_url(url)
-    req = Request(url, headers={"User-Agent": "shunya-finbt/1.0"})
+    _assert_allowed_url(_FF_DAILY_ZIP_URL)
+    req = Request(_FF_DAILY_ZIP_URL, headers={"User-Agent": "Mozilla/5.0"})
     with urlopen(req, timeout=60) as resp:  # noqa: S310 — URL is fixed allow-list
-        raw = resp.read()
-    zf = zipfile.ZipFile(io.BytesIO(raw))
-    names = zf.namelist()
-    inner = next((n for n in names if n.endswith(".CSV") or n.endswith(".csv")), names[0])
-    text = zf.read(inner).decode("utf-8", errors="replace")
-    return _parse_ff_daily_csv(text)
+        return load_ff_factors_daily_from_zip_bytes(resp.read())
 
 
 def load_ff_factors_daily_from_zip_bytes(data: bytes) -> pd.DataFrame:
-    """Parse factor CSV from zip bytes (tests / offline fixtures)."""
+    """Parse factor CSV from zip bytes (one CSV inside)."""
     zf = zipfile.ZipFile(io.BytesIO(data))
     names = zf.namelist()
     inner = next((n for n in names if n.endswith(".CSV") or n.endswith(".csv")), names[0])
     text = zf.read(inner).decode("utf-8", errors="replace")
     return _parse_ff_daily_csv(text)
-
-
-def clear_ff_factors_cache() -> None:
-    """Clear the in-process Fama–French factor cache."""
-    _fetch_cached.cache_clear()

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,7 +19,7 @@ from api.routers import live
 _log = logging.getLogger(__name__)
 
 
-def create_live_app(*, store: Optional[Any] = None, broker: Optional[Any] = None) -> FastAPI:
+def create_live_app(*, store: Any | None = None, broker: Any | None = None) -> FastAPI:
     """Build the hosted app; ``store`` / ``broker`` injection is for tests."""
 
     @asynccontextmanager

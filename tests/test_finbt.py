@@ -13,6 +13,7 @@ from shunya.algorithm.backtest_config import ConstraintsConfig, CostModel
 from shunya.algorithm.finbt import FinBT
 from shunya.algorithm.finbt_results import FinBTResults
 from shunya.algorithm.finstrat import FinStrat, FinStratParams
+from shunya.algorithm.lot_sizing import WholeShareSizer
 from shunya.algorithm.simulator import simulate
 
 from tests.conftest import make_stub_fints
@@ -33,7 +34,7 @@ def test_finbt_runs_and_returns_metrics():
     )
     bt = FinBT(fs, cash=50_000.0)
     with pytest.raises(RuntimeError):
-        bt.results
+        _ = bt.results
     res = bt.run()
     assert isinstance(res, FinBTResults)
     assert bt.results is res
@@ -49,7 +50,7 @@ def test_finbt_runs_and_returns_metrics():
     assert isinstance(out["trade_events"], list)
     assert "return_quantiles" in out
     assert "tearsheet_summary" in out
-    assert "ff_single_factor" in out
+    assert "yearly_returns" in out
 
 
 def test_finbt_sector_neutralization_uses_sector_column():
@@ -167,7 +168,7 @@ def _run_sim(close: np.ndarray, weights: np.ndarray, **kw):
         open_=o, high=np.fmax(o, close), low=np.fmin(o, close), close=close, volume=np.where(np.isfinite(close), 1e6, np.nan),
         weights=weights, active=kw.pop("active", np.isfinite(close)), rebalance=np.ones(len(close), bool),
         codes=np.zeros(close.shape, np.int32), num_groups=1, cash=1000.0,
-        costs=kw.pop("costs", CostModel(0.0, 0.0)), constraints=ConstraintsConfig(),
+        costs=kw.pop("costs", CostModel(0.0, 0.0)), constraints=ConstraintsConfig(), **kw,
     )
 
 
@@ -258,3 +259,46 @@ def test_finbt_rejects_a_ticker_without_any_bar() -> None:
     fs = FinStrat(fts, _close_algo, FinStratParams(neutralization="none"))
     with pytest.raises(ValueError, match="no OHLCV bars for .*NONE"):
         FinBT(fs).run()
+
+
+def _walk(days: int = 60) -> np.ndarray:
+    rng = np.random.default_rng(4)
+    steps = rng.normal(0, 0.01, (days, 1)) + rng.normal(0, 0.01, (days, 4))
+    return np.array([20.0, 45.0, 90.0, 700.0]) * np.exp(np.cumsum(steps, axis=0))
+
+
+def test_whole_share_backtest_holds_whole_shares_at_raw_prices() -> None:
+    close = _walk()
+    ratio = np.full_like(close, 1.0)
+    ratio[:30, 0] = 2.0  # a 2:1 split on bar 30: one raw share was worth two adjusted ones
+    sizer = WholeShareSizer(close, ratio)
+    out = _run_sim(close, np.full(close.shape, 0.25), raw_ratio=ratio, sizer=sizer.fit)
+    raw = np.cumsum(out.fill_size, axis=0) / ratio
+    np.testing.assert_allclose(raw[1:], np.round(raw[1:]), atol=1e-3)
+    assert (raw[1:, 3] == 0).all()  # 700 a share does not fit into 1,000
+    assert (raw[1:, :3].sum(axis=1) > 0).all()
+    used = np.abs(out.targets).sum(axis=1) / out.equity
+    assert used.max() <= 1.0011 and used.mean() > 0.8
+
+
+def test_replay_makes_the_same_trades_at_other_costs() -> None:
+    close, weights = _walk(), np.full((60, 4), 0.25)
+    sizer = WholeShareSizer(close, np.ones_like(close))
+    base = _run_sim(close, weights, sizer=sizer.fit)
+    again = _run_sim(close, weights, sizer=sizer.replay, costs=CostModel(0.01, 0.0))
+    np.testing.assert_allclose(again.fill_size, base.fill_size, atol=1e-4)
+    assert again.equity[-1] < base.equity[-1]
+
+
+@pytest.mark.parametrize("cash", [1_000.0, 1_000_000.0])
+def test_finbt_whole_shares_matter_for_small_books_only(cash: float) -> None:
+    fts, _ = _fts_with_ipo_and_delisting()
+    fs = FinStrat(fts, _close_algo, FinStratParams(neutralization="none"))
+    bt = FinBT(fs, cash=cash, whole_shares=True)
+    res = bt.run()
+    sizes = np.array([e.size for e in res.raw_trade_events])
+    np.testing.assert_allclose(sizes, np.round(sizes), atol=1e-3)
+    ideal = FinBT(fs, cash=cash).run()
+    gap = abs(res.raw_exposure_history[-1][1] - ideal.raw_exposure_history[-1][1])
+    assert gap < (0.2 if cash < 10_000 else 0.001)
+    assert len(bt.cost_sensitivity()) == 5

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
-from functools import lru_cache
-from typing import Iterator
+from functools import cache
+from collections.abc import Iterator
 
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ def sqlalchemy_url(url: str) -> str:
     return url
 
 
-@lru_cache(maxsize=None)
+@cache
 def _engine(url: str) -> Engine:
     try:
         return create_engine(url, pool_pre_ping=True)

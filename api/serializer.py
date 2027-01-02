@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 
-def _json_scalar(x: Any) -> Any:
+def _json_scalar(x: Any) -> Any:  # noqa: C901
     """Coerce numpy/pandas scalars to JSON-friendly values, dropping non-finite floats."""
     if x is None:
         return None
@@ -192,6 +192,8 @@ def serialize_backtest_result(
         "delisted_exits": delisted_exits,
         "return_quantiles": _json_scalar(raw.get("return_quantiles")),
         "tearsheet_summary": _json_scalar(raw.get("tearsheet_summary")),
+        "yearly_returns": _json_scalar(raw.get("yearly_returns")),
+        "cost_sensitivity": _json_scalar(raw.get("cost_sensitivity")),
         "ff_single_factor": _json_scalar(raw.get("ff_single_factor")),
     }
 

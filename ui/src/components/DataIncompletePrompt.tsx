@@ -21,7 +21,7 @@ export default function DataIncompletePrompt({ error }: { error: unknown }) {
 
   const mut = useMutation({
     mutationFn: () =>
-      startDownload({ tickers: fields!.tickers, start: fields!.start, end: fields!.end }),
+      startDownload({ tickers: fields!.tickers, start: fields!.start, end: fields!.end, dataset: fields!.dataset }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['downloads'] })
       void navigate('/downloads')
@@ -40,7 +40,7 @@ export default function DataIncompletePrompt({ error }: { error: unknown }) {
       centered
     >
       <Text size="sm" mb="sm">
-        Stored bars do not cover {fields.start} to {fields.end} for {n} ticker{n === 1 ? '' : 's'}.
+        Stored {fields.dataset === 'preclose' ? 'pre-close ' : ''}bars do not cover {fields.start} to {fields.end} for {n} ticker{n === 1 ? '' : 's'}.
         Download them from Alpaca now?
       </Text>
       <List size="sm" mb="md">

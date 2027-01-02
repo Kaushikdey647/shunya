@@ -20,10 +20,10 @@ TICKERS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"]
 SECTORS = {"AAA": "Tech", "BBB": "Tech", "CCC": "Energy", "DDD": "Energy", "EEE": "Health", "FFF": "Health"}
 
 EXPECTED = {
-    "end_value": 89583.46875,
-    "total_return_pct": -10.416531250000006,
-    "max_drawdown_pct": 11.107453125,
-    "avg_turnover_pct": 39.51245190480519,
+    "end_value": 89849.9140625,
+    "total_return_pct": -10.150085937499998,
+    "max_drawdown_pct": 10.841546874999997,
+    "avg_turnover_pct": 41.12501935618683,
     "n_trade_events": 390,
 }
 

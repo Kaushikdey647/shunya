@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 from sqlalchemy import Engine, delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -11,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from shunya.data.timescale.ingest_lib import ensure_symbols
 from shunya.db.models import ApiUniverse, ApiUniverseMember, Symbol, SymbolIndexMembership as M
 
-_LOG = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 # US indexes only (Alpaca bars). ``display_name`` must match
 # ``pytickersymbols.PyTickerSymbols.get_stocks_by_index`` exactly.
@@ -116,4 +117,4 @@ def sync_symbol_index_memberships(
             .from_select(["universe_id", "symbol_id"], sp100)
             .on_conflict_do_nothing(index_elements=[ApiUniverseMember.universe_id, ApiUniverseMember.symbol_id])
         )
-    _LOG.info("Synced symbol_index_membership for %d tickers", len(tickers_list))
+    _log.info("Synced symbol_index_membership for %d tickers", len(tickers_list))

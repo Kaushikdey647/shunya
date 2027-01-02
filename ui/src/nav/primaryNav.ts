@@ -14,8 +14,10 @@ export const PRIMARY_NAV_RESEARCH: PrimaryNavItem[] = [
 
 export const PRIMARY_NAV_STUDIO: PrimaryNavItem[] = [
   { to: '/studio', label: 'Studio', end: false },
+  { to: '/models', label: 'Models', end: false },
   { to: '/universe', label: 'Universes', end: false },
   { to: '/backtests', label: 'Backtests', end: false },
+  { to: '/scenarios', label: 'Scenarios', end: false },
 ]
 
 export const PRIMARY_NAV_TRADE: PrimaryNavItem[] = [

@@ -1,11 +1,3 @@
-/** Wrapper set on Monaco host in `AlphaSourceEditor`. */
-export const MONACO_ROOT_ATTR = 'data-app-monaco-root'
-
-export function isInsideMonaco(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof Element)) return false
-  return Boolean(target.closest(`[${MONACO_ROOT_ATTR}]`))
-}
-
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof Element)) return false
   const el = target as HTMLElement

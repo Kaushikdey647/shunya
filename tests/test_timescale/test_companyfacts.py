@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from shunya.data.companyfacts_derive import (
     RawFact,
@@ -168,12 +169,53 @@ def test_revenue_prefers_quarter_over_ytd() -> None:
         if r.concept == "Revenues"
     ]
     q = derive_field_quarters(facts, "Revenue")
-    # 3-month row kept for 2023-06-30; FY rows labeled by their own period_end (not fy=2023)
+    # 3-month row kept; fiscal 2023 yields its fourth quarter. The two earlier years have no nine-month figure,
+    # and a full year must not pass for a quarter.
     ends = {v.period_end: v.val for v in q}
     assert ends[date(2023, 6, 30)] == 81_0
-    assert date(2022, 9, 30) in ends
-    assert date(2021, 9, 30) in ends
-    assert ends[date(2022, 9, 30)] == 394_0
+    assert ends == {date(2023, 6, 30): 81_0, date(2023, 9, 30): 383_0 - 300_0}
+
+
+def _income(start: date, end: date, val: float, filed: date) -> RawFact:
+    return RawFact("T", "us-gaap", "NetIncomeLoss", "USD", start, end, val, filed)
+
+
+def _year(*, nine_months: bool) -> list[RawFact]:
+    jan = date(2022, 1, 1)
+    rows = [
+        _income(jan, date(2022, 3, 31), 10.0, date(2022, 5, 1)),
+        _income(date(2022, 4, 1), date(2022, 6, 30), 20.0, date(2022, 8, 1)),
+        _income(date(2022, 7, 1), date(2022, 9, 30), 30.0, date(2022, 11, 1)),
+        _income(jan, date(2022, 12, 31), 100.0, date(2023, 2, 1)),
+    ]
+    return [*rows, _income(jan, date(2022, 9, 30), 60.0, date(2022, 11, 1))] if nine_months else rows
+
+
+@pytest.mark.parametrize("nine_months", [True, False])
+def test_fourth_quarter_income_is_the_year_minus_nine_months(nine_months: bool) -> None:
+    q = derive_field_quarters(_year(nine_months=nine_months), "Net_Income")
+    assert [v.val for v in q] == [10.0, 20.0, 30.0, 40.0]
+    assert q[-1].first_filed == date(2023, 2, 1)
+
+
+def test_a_company_that_switches_concepts_keeps_reporting() -> None:
+    def row(concept: str, start: date, end: date, val: float) -> RawFact:
+        return RawFact("T", "us-gaap", concept, "USD", start, end, val, end)
+
+    q1, q2 = (date(2014, 1, 1), date(2014, 3, 31)), (date(2014, 4, 1), date(2014, 6, 30))
+    facts = [row("NetIncomeLoss", *q1, 10.0), row("ProfitLoss", *q1, 11.0), row("ProfitLoss", *q2, 20.0)]
+    assert [v.val for v in derive_field_quarters(facts, "Net_Income")] == [10.0, 20.0]
+
+
+def test_restatement_neither_hides_the_first_value_nor_replaces_a_newer_quarter() -> None:
+    q1_start, q1_end = date(2022, 1, 1), date(2022, 3, 31)
+    facts = [
+        *_year(nine_months=True),
+        _income(q1_start, q1_end, 12.0, date(2022, 6, 1)),  # before the next quarter is out: used
+        _income(q1_start, q1_end, 15.0, date(2022, 9, 1)),  # after it: too old to matter
+    ]
+    panel = build_periodic_panel({"T": facts}, ["Net_Income"])["Net_Income"]
+    assert list(panel) == [10.0, 12.0, 20.0, 30.0, 40.0]
 
 
 def test_ocf_ytd_differencing_q3_and_q4() -> None:

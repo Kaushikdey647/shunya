@@ -35,6 +35,8 @@ def test_run_backtest_from_payload_success(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr("api.runner.resolve_alpha_from_source", lambda *_a, **_k: (lambda ctx: 0.0))
     monkeypatch.setattr("api.runner.FinStrat", MagicMock(return_value=MagicMock()))
     monkeypatch.setattr("api.runner._default_backtest_engine", mock_engine)
+    monkeypatch.setattr("api.runner.load_factors", lambda start, end: pd.DataFrame())
+    monkeypatch.setattr("api.runner._universe_benchmark_close", MagicMock(side_effect=ValueError("no shares")))
 
     payload = {
         "alpha_id": "00000000-0000-0000-0000-000000000001",

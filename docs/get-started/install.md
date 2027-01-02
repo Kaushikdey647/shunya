@@ -31,7 +31,7 @@ The `shunya-live` CLI (daily runner) is always installed; it needs `timescale` f
 git clone https://github.com/Kaushikdey647/shunya.git
 cd shunya
 cp .env.example .env   # optional; ./scripts/local-dev-all.sh creates it
-uv sync --extra dev --extra api --extra timescale
+uv sync --extra dev --extra api --extra timescale --extra ml
 ```
 
 Use `uv run …` so the project venv is picked up (`uv run pytest`, `uv run shunya-timescale --help`).

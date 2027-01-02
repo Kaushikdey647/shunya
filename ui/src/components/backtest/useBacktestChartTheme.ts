@@ -33,11 +33,11 @@ export function useBacktestChartTheme(): BacktestChartTheme {
 
   return useMemo(() => {
     const turnoverBar =
-      colorScheme === 'dark' ? theme.colors.dark[5] : theme.colors.gray[3]
+      colorScheme === 'dark' ? theme.colors.dark[3] : theme.colors.gray[3]
     const turnoverBarStroke =
-      colorScheme === 'dark' ? theme.colors.dark[4] : theme.colors.gray[5]
+      colorScheme === 'dark' ? theme.colors.dark[2] : theme.colors.gray[5]
     const turnoverLine =
-      colorScheme === 'dark' ? theme.colors.dark[3] : theme.colors.gray[7]
+      colorScheme === 'dark' ? theme.colors.dark[0] : theme.colors.gray[7]
     const ddStroke = theme.colors.red[6]!
     const ddFill =
       colorScheme === 'dark' ? theme.colors.red[9]! : theme.colors.red[1]!

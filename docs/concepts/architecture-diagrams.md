@@ -17,7 +17,7 @@ uv run python scripts/diagrams/generate.py
 
 ## Data layer
 
-`finTs`, market and fundamentals providers, tensor bundle and panel QA.
+`FinTs`, market and fundamentals providers, tensor bundle and panel QA.
 
 ![Data layer](../diagrams/data-layer.svg)
 

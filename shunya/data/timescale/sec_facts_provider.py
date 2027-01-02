@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import pandas as pd
-from sqlalchemy import Connection, select, true
+from sqlalchemy import Connection, func, select, true
 
 from ...enums import Feed
 from ...time.types import DateLike, to_session_date
@@ -39,33 +38,23 @@ def _load_raw_facts(
     *,
     tickers: Sequence[str],
 ) -> dict[str, list[RawFact]]:
-    """Load allow-listed concepts for tickers that have a CIK."""
+    """Load allow-listed concepts for tickers that have a CIK, each figure once with its first filing date.
+
+    The order is fixed because the last of several figures for the same period and filing date wins: US dollars do.
+    """
     concepts = sorted({c for chain in SEC_FIELD_CONCEPTS.values() for _, c in chain})
+    figure = (Symbol.ticker, F.taxonomy, F.concept, F.unit, F.period_start, F.period_end, F.val)
+    filed = func.min(F.filed)
     stmt = (
-        select(Symbol.ticker, F.taxonomy, F.concept, F.unit, F.period_start, F.period_end, F.val, F.filed)
+        select(*figure, filed)
         .join(Symbol, Symbol.cik == F.cik)
         .where(Symbol.ticker.in_([str(t) for t in tickers]), F.concept.in_(concepts))
+        .group_by(*figure)
+        .order_by(Symbol.ticker, F.concept, F.unit.like("USD%"), filed, F.period_end, F.period_start, F.val)
     )
     out: dict[str, list[RawFact]] = {str(t): [] for t in tickers}
-    for ticker, taxonomy, concept, unit, pstart, pend, val, filed in conn.execute(stmt).all():
-        t = str(ticker)
-        if t not in out:
-            out[t] = []
-        ps = pstart if isinstance(pstart, date) else (date.fromisoformat(str(pstart)) if pstart else None)
-        pe = pend if isinstance(pend, date) else date.fromisoformat(str(pend)[:10])
-        fd = filed if isinstance(filed, date) else date.fromisoformat(str(filed)[:10])
-        out[t].append(
-            RawFact(
-                ticker=t,
-                taxonomy=str(taxonomy),
-                concept=str(concept),
-                unit=str(unit),
-                period_start=ps,
-                period_end=pe,
-                val=float(val),
-                filed=fd,
-            )
-        )
+    for ticker, taxonomy, concept, unit, start, end, val, first_filed in conn.execute(stmt):
+        out[ticker].append(RawFact(ticker, taxonomy, concept, unit, start, end, float(val), first_filed))
     return out
 
 
@@ -77,7 +66,7 @@ class SecCompanyfactsFundamentalProvider:
     :func:`~shunya.data.fundamentals.align_fundamental_panel_to_panel_index` to ffill onto bars.
     """
 
-    def __init__(self, *, dsn: Optional[str] = None) -> None:
+    def __init__(self, *, dsn: str | None = None) -> None:
         self._dsn = dsn or database_url()
 
     def fetch(
@@ -86,7 +75,7 @@ class SecCompanyfactsFundamentalProvider:
         start: DateLike,
         end: DateLike,
         *,
-        fields: Optional[Sequence[str]] = None,
+        fields: Sequence[str] | None = None,
         quarterly: bool = True,
     ) -> pd.DataFrame:
         """Load, derive quarters, and return a visibility-dated fundamental panel."""

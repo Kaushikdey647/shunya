@@ -8,7 +8,7 @@ from typing import Final
 
 import urllib3
 
-_LOG = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 _TRUTHY: Final = frozenset({"1", "true", "yes", "on"})
 _FALSY: Final = frozenset({"0", "false", "no", "off"})
@@ -33,7 +33,7 @@ def tls_certificate_verification_enabled() -> bool:
         return False
     if v in _TRUTHY:
         return True
-    _LOG.warning(
+    _log.warning(
         "SHUNYA_TLS_VERIFY=%r is not a recognized value; defaulting to TLS verification enabled",
         raw,
     )

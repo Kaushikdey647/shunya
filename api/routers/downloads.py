@@ -11,6 +11,7 @@ from api.coverage import coverage_gaps
 from api.repositories import ingest_jobs as repo
 from api.schemas import CoverageOut, DownloadCreate, IngestJobOut
 from shunya.data.market_data.settings import market_data_settings
+from shunya.enums import BarDataset
 from shunya.errors import ErrorCode, ShunyaError
 
 router = APIRouter(tags=["downloads"])
@@ -21,12 +22,13 @@ async def get_coverage(
     tickers: str = Query(..., description="Comma separated tickers"),
     start: date = Query(..., description="YYYY-MM-DD, inclusive"),
     end: date = Query(..., description="YYYY-MM-DD, inclusive"),
+    dataset: BarDataset = BarDataset.DAILY,
 ) -> CoverageOut:
     """Uncovered ranges per ticker: what ingest has not attempted yet (closed sessions, SIP era)."""
     syms = sorted({t.strip().upper() for t in tickers.split(",") if t.strip()})
     if not syms:
         raise ShunyaError("tickers must be non-empty", code=ErrorCode.VALIDATION_ERROR, http_status=400)
-    gaps = await asyncio.to_thread(coverage_gaps, syms, start, end)
+    gaps = await asyncio.to_thread(coverage_gaps, syms, start, end, dataset)
     return CoverageOut(
         complete=not gaps,
         missing={t: [[a.isoformat(), b.isoformat()] for a, b in g] for t, g in gaps.items()},
@@ -37,10 +39,10 @@ async def get_coverage(
 def create_download(body: DownloadCreate) -> IngestJobOut:
     """Queue a download, or return the queued / running job that already covers the request."""
     feed = market_data_settings().stored_feed
-    existing = repo.find_active_job(body.tickers, body.start, body.end, feed)
+    existing = repo.find_active_job(body.tickers, body.start, body.end, feed, body.dataset)
     if existing is not None:
         return existing
-    return repo.insert_job(body.tickers, body.start, body.end, feed)
+    return repo.insert_job(body.tickers, body.start, body.end, feed, body.dataset)
 
 
 @router.get("/downloads", response_model=list[IngestJobOut])

@@ -24,7 +24,6 @@ import {
   createLiveBook,
   getLiveRun,
   getLiveStatus,
-  listAlphas,
   listLiveRuns,
   listUniverses,
   liveDeploy,
@@ -32,38 +31,24 @@ import {
   liveResume,
   patchLiveSleeve,
 } from '../api/endpoints'
-import type { ConstraintsConfig, LiveBook, LiveKillLevel, LiveKillResult, LiveSleeve } from '../api/types'
+import type { LiveRun, ConstraintsConfig, LiveBook, LiveKillLevel, LiveKillResult, LiveSleeve } from '../api/types'
 import ApiErrorAlert from '../components/ApiErrorAlert'
+import AlpacaAccountPanel from '../components/live/AlpacaAccountPanel'
+import Stat from '../components/live/Stat'
 import PageScaffold from '../components/PageScaffold'
 import { useAdminToken } from '../hooks/useAdminToken'
+import { useRunnableAlgorithms } from '../hooks/useAlgorithms'
+import { describeFit, fmtBps, fmtUsd } from '../lib/liveAccount'
 
 const POLL_MS = 15_000
 /** Cron fires every 15 min; older than this means the runner stopped ticking. */
 const HEARTBEAT_STALE_S = 20 * 60
-
-function fmtUsd(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return '—'
-  return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
-}
 
 function fmtAge(s: number | null | undefined): string {
   if (s == null) return 'never'
   if (s < 90) return `${Math.round(s)}s ago`
   if (s < 5400) return `${Math.round(s / 60)}m ago`
   return `${(s / 3600).toFixed(1)}h ago`
-}
-
-function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <Paper withBorder p="sm" radius="md">
-      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
-        {label}
-      </Text>
-      <Text size="md" fw={600} ff="monospace" c={color} style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {value}
-      </Text>
-    </Paper>
-  )
 }
 
 function KillPanel({ token, halted }: { token: string; halted: boolean }) {
@@ -158,7 +143,15 @@ function SleeveRow({ token, book, s }: { token: string; book: LiveBook; s: LiveS
   })
   return (
     <Table.Tr>
-      <Table.Td>{s.name}</Table.Td>
+      <Table.Td>
+        {s.name}{' '}
+        {!s.long_only && (
+          <Badge color="orange" variant="light">
+            Sells short
+          </Badge>
+        )}
+      </Table.Td>
+      <Table.Td>{s.execution_mode === 'close' ? 'Close auction' : 'Open auction'}</Table.Td>
       <Table.Td>{s.n_tickers}</Table.Td>
       <Table.Td w={110}>
         <NumberInput
@@ -199,7 +192,7 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
   const [weight, setWeight] = useState<number>(0.5)
   const [lookback, setLookback] = useState<number>(400)
   const [constraintsJson, setConstraintsJson] = useState('')
-  const alphasQ = useQuery({ queryKey: ['alphas', 'all'], queryFn: () => listAlphas({ limit: 200 }) })
+  const algorithms = useRunnableAlgorithms()
   const universesQ = useQuery({ queryKey: ['universes', 'all'], queryFn: () => listUniverses({ limit: 200 }) })
   const deploy = useMutation({
     mutationFn: () => {
@@ -234,7 +227,7 @@ function DeployPanel({ token, book }: { token: string; book: LiveBook | undefine
             searchable
             value={alphaId}
             onChange={setAlphaId}
-            data={(alphasQ.data ?? []).map((a) => ({ value: a.id, label: a.name }))}
+            data={algorithms.options}
           />
           <Select
             label="Universe"
@@ -301,6 +294,17 @@ function CreateBookPanel({ token }: { token: string }) {
   )
 }
 
+type ExecutionQuality = { orders?: number; fill_rate?: number | null; auction_fill_rate?: number | null; slippage_bps?: number | null }
+
+/** Fill statistics written by reconcile; ``undefined`` until the auction is over. */
+function execution(r: LiveRun): ExecutionQuality | undefined {
+  return r.detail?.execution as ExecutionQuality | undefined
+}
+
+function fmtFill(v: number | null | undefined): string {
+  return v == null ? '—' : `${(v * 100).toFixed(0)}%`
+}
+
 function RunsPanel({ token, bookId }: { token: string; bookId: string | undefined }) {
   const [openRun, setOpenRun] = useState<string | null>(null)
   const runsQ = useQuery({
@@ -325,8 +329,11 @@ function RunsPanel({ token, bookId }: { token: string; bookId: string | undefine
               <Table.Tr>
                 <Table.Th>Session</Table.Th>
                 <Table.Th>Signal</Table.Th>
+                <Table.Th>Auction</Table.Th>
                 <Table.Th>Status</Table.Th>
                 <Table.Th>Orders</Table.Th>
+                <Table.Th>Filled</Table.Th>
+                <Table.Th>Slippage</Table.Th>
                 <Table.Th>Equity</Table.Th>
                 <Table.Th>Error</Table.Th>
               </Table.Tr>
@@ -336,10 +343,16 @@ function RunsPanel({ token, bookId }: { token: string; bookId: string | undefine
                 <Table.Tr key={r.id} onClick={() => setOpenRun(r.id)} style={{ cursor: 'pointer' }}>
                   <Table.Td>{r.session_date}</Table.Td>
                   <Table.Td>{r.signal_date}</Table.Td>
+                  <Table.Td>{r.mode}</Table.Td>
                   <Table.Td>
                     <Badge color={r.status === 'failed' ? 'red' : r.status === 'reconciled' ? 'green' : 'blue'}>{r.status}</Badge>
                   </Table.Td>
-                  <Table.Td>{String(r.detail?.n_orders ?? '—')}</Table.Td>
+                  <Table.Td>{execution(r)?.orders ?? '—'}</Table.Td>
+                  <Table.Td>
+                    {fmtFill(execution(r)?.fill_rate)}
+                    {execution(r)?.auction_fill_rate != null && ` (${fmtFill(execution(r)?.auction_fill_rate)} in the auction)`}
+                  </Table.Td>
+                  <Table.Td>{fmtBps(execution(r)?.slippage_bps)}</Table.Td>
                   <Table.Td ff="monospace">{fmtUsd(r.equity)}</Table.Td>
                   <Table.Td>
                     <Text size="xs" c="red" lineClamp={2}>
@@ -354,6 +367,9 @@ function RunsPanel({ token, bookId }: { token: string; bookId: string | undefine
       </Stack>
       <Modal opened={Boolean(openRun)} onClose={() => setOpenRun(null)} title="Run orders" size="xl">
         <ApiErrorAlert error={runQ.error} />
+        <Text size="sm" mb="sm">
+          {describeFit(runQ.data?.detail)}
+        </Text>
         <Table striped>
           <Table.Thead>
             <Table.Tr>
@@ -403,7 +419,7 @@ export default function LivePage() {
     <PageScaffold>
       <Title order={2}>Live</Title>
       <Text size="sm" c="dimmed">
-        Daily market-on-open runner on the hosted service. This page polls it every {POLL_MS / 1000}s through the local
+        Trades each sleeve once a day in its auction (open or close). This page polls it every {POLL_MS / 1000}s through the local
         API.
       </Text>
 
@@ -444,7 +460,7 @@ export default function LivePage() {
       )}
 
       {st && (
-        <SimpleGrid cols={{ base: 2, md: 6 }} spacing="sm">
+        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
           <Stat
             label="Trading"
             value={st.control ? (halted ? `HALTED (${st.control.level ?? 'halt'})` : 'ARMED') : '—'}
@@ -455,8 +471,6 @@ export default function LivePage() {
             label="Market"
             value={st.clock ? (st.clock.is_open ? 'OPEN' : `opens ${new Date(st.clock.next_open).toLocaleString()}`) : '—'}
           />
-          <Stat label="Equity" value={fmtUsd(st.account?.equity)} />
-          <Stat label="Buying power" value={fmtUsd(st.account?.buying_power)} />
           <Stat label="Open orders" value={String(st.open_orders?.length ?? 0)} />
         </SimpleGrid>
       )}
@@ -465,6 +479,8 @@ export default function LivePage() {
           Halted by {st.control.actor ?? '?'}: {st.control.reason}
         </Text>
       )}
+
+      {st?.account && <AlpacaAccountPanel token={appliedToken} status={st} pollMs={POLL_MS * 4} />}
 
       {appliedToken && <KillPanel token={appliedToken} halted={halted} />}
 
@@ -484,6 +500,7 @@ export default function LivePage() {
                     <Table.Thead>
                       <Table.Tr>
                         <Table.Th>Sleeve</Table.Th>
+                        <Table.Th>Trades at</Table.Th>
                         <Table.Th>Tickers</Table.Th>
                         <Table.Th>Weight</Table.Th>
                         <Table.Th>Status</Table.Th>
@@ -507,38 +524,6 @@ export default function LivePage() {
           <DeployPanel token={appliedToken} book={activeBook} />
           <RunsPanel token={appliedToken} bookId={activeBook?.id} />
         </>
-      )}
-
-      {st?.positions && st.positions.length > 0 && (
-        <Paper withBorder p="md" radius="md">
-          <Title order={4} mb="sm">
-            Alpaca positions
-          </Title>
-          <ScrollArea>
-            <Table striped>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Symbol</Table.Th>
-                  <Table.Th>Qty</Table.Th>
-                  <Table.Th>Price</Table.Th>
-                  <Table.Th>Market value</Table.Th>
-                  <Table.Th>Avg entry</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {st.positions.map((p) => (
-                  <Table.Tr key={p.symbol}>
-                    <Table.Td>{p.symbol}</Table.Td>
-                    <Table.Td>{p.qty}</Table.Td>
-                    <Table.Td ff="monospace">{p.current_price.toFixed(2)}</Table.Td>
-                    <Table.Td ff="monospace">{fmtUsd(p.market_value)}</Table.Td>
-                    <Table.Td ff="monospace">{p.avg_entry_price.toFixed(2)}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </ScrollArea>
-        </Paper>
       )}
     </PageScaffold>
   )

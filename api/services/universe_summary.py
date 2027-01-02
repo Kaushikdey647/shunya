@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import statistics
-from typing import Optional
 
 from api.repositories.universes import UniverseSummaryInputs, fetch_universe_summary_inputs
 from api.schemas import UniverseBreakdownSlice, UniverseSummaryOut
 
 
-def _counted_label(label: Optional[str], key: Optional[str]) -> bool:
+def _counted_label(label: str | None, key: str | None) -> bool:
     """A classification counts in a breakdown unless its key is blank or its label is a placeholder."""
     if not (key or "").strip():
         return False
@@ -58,7 +57,7 @@ def build_universe_summary(raw: UniverseSummaryInputs) -> UniverseSummaryOut:
     )
 
 
-def compute_universe_summary(universe_id: str) -> Optional[UniverseSummaryOut]:
+def compute_universe_summary(universe_id: str) -> UniverseSummaryOut | None:
     """Load summary inputs from the repository and build the response DTO."""
     raw = fetch_universe_summary_inputs(universe_id)
     if raw is None:

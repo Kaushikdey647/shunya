@@ -1,0 +1,12 @@
+# Always-on scheduler: `shunya-live run` ticks when something can be due, polls every 15 s inside the four-minute
+# close-mode window (too short for a cron trigger) and ingests bars after each session. Windows come from Alpaca's
+# calendar, so DST, holidays and half-days need no changes. Same variables as live-web.toml. Run one instance.
+
+[build]
+builder = "RAILPACK"
+buildCommand = "curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH=\"$HOME/.local/bin:$PATH\" && uv sync --frozen --extra api --extra timescale --no-dev"
+
+[deploy]
+startCommand = ".venv/bin/shunya-live run"
+numReplicas = 1
+restartPolicyType = "ALWAYS"

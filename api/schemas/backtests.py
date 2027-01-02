@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Optional, Self
+from datetime import date, datetime
+from typing import Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from shunya.enums import JobStatus
+from shunya.enums import JobStatus, LiquidityTier
 from shunya.schemas import (
     FinBtConfig,
     FinTsRequest,
@@ -18,15 +18,20 @@ from shunya.schemas import (
 
 class BacktestCreate(BaseModel):
     """POST body to queue a backtest (index, universe, or explicit tickers)."""
+    model_config = ConfigDict(extra="forbid")
+
     alpha_id: str
-    index_code: Optional[str] = Field(default=None, max_length=64)
-    universe_id: Optional[str] = Field(default=None, max_length=64)
+    index_code: str | None = Field(default=None, max_length=64)
+    universe_id: str | None = Field(default=None, max_length=64)
+    tier: LiquidityTier | None = Field(
+        default=None, description="Most traded companies of each month; the members are looked up when the job runs."
+    )
     fin_ts: FinTsRequest
-    finstrat_override: Optional[dict[str, Any]] = Field(
+    finstrat_override: dict[str, Any] | None = Field(
         default=None, description="Partial FinStrat params layered over the alpha's stored config."
     )
     finbt: FinBtConfig = Field(default_factory=FinBtConfig)
-    benchmark_ticker: Optional[str] = Field(
+    benchmark_ticker: str | None = Field(
         default=None,
         max_length=32,
         description="Explicit benchmark (e.g. SPY). Omitted: cap-weighted total return of the backtest's members.",
@@ -34,6 +39,9 @@ class BacktestCreate(BaseModel):
     include_test_period_in_results: bool = Field(
         default=False,
         description="If false, stored metrics and series exclude the test window (2025-01-01 onward).",
+    )
+    report_start: date | None = Field(
+        default=None, description="Stay in cash before this session; earlier bars only feed look-backs."
     )
     omit_index_members_missing_ohlcv: bool = Field(
         default=False,
@@ -61,8 +69,12 @@ class BacktestCreate(BaseModel):
     def _tickers_index_or_universe(self) -> Self:
         ic = (self.index_code or "").strip()
         uid = (self.universe_id or "").strip()
-        if ic and uid:
-            raise ValueError("Set at most one of index_code and universe_id.")
+        if sum(map(bool, (ic, uid, self.tier))) > 1:
+            raise ValueError("Set at most one of index_code, universe_id and tier.")
+        if self.tier:
+            if not (self.benchmark_ticker or "").strip():
+                raise ValueError("benchmark_ticker is required with tier: its members change every month.")
+            return self
         if ic:
             return self
         if uid:
@@ -79,7 +91,7 @@ class BacktestCreate(BaseModel):
 
     @field_validator("finstrat_override")
     @classmethod
-    def _override_is_valid(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def _override_is_valid(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         if v is not None:
             finstrat_params({}, v)
         return v
@@ -89,17 +101,19 @@ class BacktestJobOut(BaseModel):
     """Backtest job status row from Postgres."""
     id: str
     alpha_id: str
-    alpha_name: Optional[str] = None
-    index_code: Optional[str] = None
-    universe_id: Optional[str] = None
+    alpha_name: str | None = None
+    index_code: str | None = None
+    universe_id: str | None = None
     include_test_period_in_results: bool = False
     status: JobStatus
-    error_message: Optional[str] = None
-    error_code: Optional[str] = None
-    result_summary: Optional[dict[str, Any]] = None
+    error_message: str | None = None
+    error_code: str | None = None
+    result_summary: dict[str, Any] | None = None
+    suite_id: str | None = None
+    scenario_key: str | None = None
     created_at: datetime
-    started_at: Optional[datetime] = None
-    finished_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class BacktestLogLineOut(BaseModel):
@@ -125,4 +139,4 @@ class BacktestResultOut(BaseModel):
     metrics: dict[str, Any]
     equity_curve: list[dict[str, Any]]
     turnover_history: list[dict[str, Any]]
-    benchmark: Optional[dict[str, Any]] = None
+    benchmark: dict[str, Any] | None = None

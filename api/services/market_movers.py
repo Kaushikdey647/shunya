@@ -18,7 +18,7 @@ from shunya.integration.alpaca_settings import (
 _log = logging.getLogger(__name__)
 
 
-def fetch_movers(
+def fetch_movers(  # noqa: C901
     kind: Literal["gainers", "losers", "active"],
     limit: int,
     *,

@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import pandas as pd
 import pytest
 
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 from shunya.data.market_data.settings import market_data_settings
 from shunya.data.timeframes import default_bar_index_policy
 
 
 def make_stub_fints(
     ticker_list: Sequence[str],
-    dates: Sequence[Union[str, pd.Timestamp]],
+    dates: Sequence[str | pd.Timestamp],
     *,
     base_price: float = 100.0,
     volume: float = 1e6,
-) -> finTs:
-    """Minimal ``finTs`` stub with MultiIndex OHLCV rows only."""
+) -> FinTs:
+    """Minimal ``FinTs`` stub with MultiIndex OHLCV rows only."""
     rows = [(t, pd.Timestamp(d).normalize()) for t in ticker_list for d in dates]
     idx = pd.MultiIndex.from_tuples(rows, names=["Ticker", "Date"])
     n = len(rows)
@@ -33,7 +33,7 @@ def make_stub_fints(
         },
         index=idx,
     )
-    stub = object.__new__(finTs)
+    stub = object.__new__(FinTs)
     stub.start_date = dates[0]
     stub.end_date = dates[-1]
     stub.session = None

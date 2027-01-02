@@ -1,5 +1,11 @@
 import { ApiError, apiFetch } from './client'
 import type {
+  Experiment,
+  ExperimentOut,
+  ModelCatalog,
+  ScenarioFeasibility,
+  ScenarioSuite,
+  ScenarioSuiteCreate,
   AppRuntimeTunables,
   AppSettingsResponse,
   LiveDeployBody,
@@ -7,17 +13,14 @@ import type {
   LiveKillResult,
   LiveRun,
   LiveRunDetail,
+  LiveTradeLog,
   LiveSleeve,
   LiveStatus,
   MarketClockResponse,
   AlphaAssistBacktestReviewRequest,
   AlphaAssistBacktestReviewResponse,
-  AlphaAssistBodyResponse,
-  AlphaCreate,
-  AlphaLintBodyResponse,
+  AlphaListOut,
   AlphaOut,
-  AlphaPatch,
-  BacktestCreate,
   BacktestJobOut,
   BacktestLogLine,
   BacktestResultPayload,
@@ -237,64 +240,17 @@ export async function replaceUniverseMembers(
   )
 }
 
-export async function listAlphas(params: {
-  limit?: number
-  offset?: number
-}): Promise<AlphaOut[]> {
-  const sp = new URLSearchParams()
-  if (params.limit != null) sp.set('limit', String(params.limit))
-  if (params.offset != null) sp.set('offset', String(params.offset))
-  const q = sp.toString()
-  return apiFetch<AlphaOut[]>(`/alphas${q ? `?${q}` : ''}`, { method: 'GET' })
+export async function listAlphas(): Promise<AlphaListOut> {
+  return apiFetch<AlphaListOut>('/alphas', { method: 'GET' })
 }
 
 export async function getAlpha(alphaId: string): Promise<AlphaOut> {
-  return apiFetch<AlphaOut>(`/alphas/${encodeURIComponent(alphaId)}`, {
-    method: 'GET',
-  })
+  return apiFetch<AlphaOut>(`/alphas/${encodeURIComponent(alphaId)}`, { method: 'GET' })
 }
 
-export async function createAlpha(body: AlphaCreate): Promise<AlphaOut> {
-  return apiFetch<AlphaOut>('/alphas', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export async function patchAlpha(
-  alphaId: string,
-  body: AlphaPatch,
-): Promise<AlphaOut> {
-  return apiFetch<AlphaOut>(`/alphas/${encodeURIComponent(alphaId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  })
-}
-
-export async function deleteAlpha(alphaId: string): Promise<void> {
-  await apiFetch<void>(`/alphas/${encodeURIComponent(alphaId)}`, {
-    method: 'DELETE',
-  })
-}
-
-export async function postAlphaLintBody(body: {
-  source_body: string
-}): Promise<AlphaLintBodyResponse> {
-  return apiFetch<AlphaLintBodyResponse>('/alphas/lint-body', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export async function postAlphaAssistBody(body: {
-  source_body: string
-  alpha_name?: string | null
-  alpha_description?: string | null
-}): Promise<AlphaAssistBodyResponse> {
-  return apiFetch<AlphaAssistBodyResponse>('/alphas/assist-body', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
+/** Queue the backtest described in the algorithm's file. */
+export async function runAlphaBacktest(alphaId: string): Promise<BacktestJobOut> {
+  return apiFetch<BacktestJobOut>(`/alphas/${encodeURIComponent(alphaId)}/backtest`, { method: 'POST' })
 }
 
 export async function postAlphaAssistBacktestReview(
@@ -365,13 +321,26 @@ export async function getBacktestResult(
   )
 }
 
-export async function enqueueBacktest(
-  body: BacktestCreate,
-): Promise<BacktestJobOut> {
-  return apiFetch<BacktestJobOut>('/backtests', {
+export async function checkScenarios(body: ScenarioSuiteCreate): Promise<ScenarioFeasibility[]> {
+  return apiFetch<ScenarioFeasibility[]>('/scenario-suites/check', {
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+export async function createScenarioSuite(body: ScenarioSuiteCreate): Promise<ScenarioSuite> {
+  return apiFetch<ScenarioSuite>('/scenario-suites', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function listScenarioSuites(): Promise<ScenarioSuite[]> {
+  return apiFetch<ScenarioSuite[]>('/scenario-suites', { method: 'GET' })
+}
+
+export async function getScenarioSuite(id: string): Promise<ScenarioSuite> {
+  return apiFetch<ScenarioSuite>(`/scenario-suites/${encodeURIComponent(id)}`, { method: 'GET' })
 }
 
 export async function postDataSummary(
@@ -470,6 +439,10 @@ export async function listLiveRuns(adminToken: string, bookId?: string): Promise
   return apiFetch<LiveRun[]>(`/live/runs${q}`, { method: 'GET', headers: adminHeaders(adminToken) })
 }
 
+export async function getLiveTrades(adminToken: string): Promise<LiveTradeLog> {
+  return apiFetch<LiveTradeLog>('/live/trades', { method: 'GET', headers: adminHeaders(adminToken) })
+}
+
 export async function getLiveRun(adminToken: string, runId: string): Promise<LiveRunDetail> {
   return apiFetch<LiveRunDetail>(`/live/runs/${encodeURIComponent(runId)}`, {
     method: 'GET',
@@ -521,4 +494,24 @@ export async function startDownload(body: DownloadCreate): Promise<IngestJobOut>
 
 export async function listDownloads(limit = 50): Promise<IngestJobOut[]> {
   return apiFetch<IngestJobOut[]>(`/downloads?limit=${limit}`, { method: 'GET' })
+}
+
+export async function getModelCatalog(): Promise<ModelCatalog> {
+  return apiFetch<ModelCatalog>('/models/catalog', { method: 'GET' })
+}
+
+export async function listExperiments(): Promise<ExperimentOut[]> {
+  return apiFetch<ExperimentOut[]>('/models/experiments', { method: 'GET' })
+}
+
+export async function getExperiment(id: string): Promise<ExperimentOut> {
+  return apiFetch<ExperimentOut>(`/models/experiments/${encodeURIComponent(id)}`, { method: 'GET' })
+}
+
+export async function createExperiment(body: Experiment): Promise<ExperimentOut> {
+  return apiFetch<ExperimentOut>('/models/experiments', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export async function deleteExperiment(id: string): Promise<void> {
+  await apiFetch<void>(`/models/experiments/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

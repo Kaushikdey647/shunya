@@ -109,7 +109,7 @@ export default function LandingPage() {
           </p>
           <ul className={styles.features}>
             <li>Research dashboard — movers, headlines, watchlist, and recent simulations at a glance.</li>
-            <li>Alpha Studio — Monaco editor, lint, optional assist, enqueue backtests from the browser.</li>
+            <li>Studio — finds the algorithm files in your folder, checks them and runs their backtests.</li>
             <li>Universes and jobs — saved equity sets, membership, and backtest history with rich detail pages.</li>
             <li>Data integrity — interval coverage and risk versus log total return from stored closes.</li>
             <li>Trade — live cockpit: books, sleeves, runs and the kill switch.</li>

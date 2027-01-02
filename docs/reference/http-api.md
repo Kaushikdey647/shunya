@@ -1,6 +1,6 @@
 # HTTP API
 
-The `api` package is a [FastAPI](https://fastapi.tiangolo.com/) service shipped in the `shunya-py` wheel. Install the server extras with `pip install "shunya-py[api,timescale]"` (or `uv sync --extra api --extra timescale` from a clone).
+The `api` package is a [FastAPI](https://fastapi.tiangolo.com/) service shipped in the `shunya-py` wheel. Install the server extras with `pip install "shunya-py[api,timescale]"` (or `uv sync --extra api --extra timescale --extra ml` from a clone).
 
 There are two ASGI apps:
 
@@ -22,13 +22,9 @@ Request and response schemas are in the running server's OpenAPI: `/docs` (Swagg
 
 | Route | Purpose |
 |-------|---------|
-| `POST /alphas` | Create an alpha: inline `source_code` (required) plus stored `finstrat_config`. |
-| `GET /alphas` | List alphas. |
-| `GET /alphas/{alpha_id}` | One alpha. |
-| `PATCH /alphas/{alpha_id}` | Update fields. |
-| `DELETE /alphas/{alpha_id}` | Delete (fails while backtest jobs reference it). |
-| `POST /alphas/lint-body` | Static checks on an alpha body. |
-| `POST /alphas/assist-body` | Ollama-backed edit suggestions (needs `SHUNYA_API_OLLAMA_HOST`; empty markers otherwise). |
+| `GET /alphas` | Scan the algorithms folder: every file with `alpha`, its settings, and `error` when it cannot run. |
+| `GET /alphas/{alpha_id}` | One algorithm as its file is now; the last stored version when the file is gone. |
+| `POST /alphas/{alpha_id}/backtest` | Queue the backtest described in the file. 422 when the file is broken, gone or has no `BACKTEST`. |
 | `POST /alphas/assist-backtest-review` | Ollama review of a finished backtest. |
 
 ## Backtests: `/backtests`
@@ -50,6 +46,24 @@ Behaviour of `POST /backtests`:
 - **Universe:** exactly one of `index_code` (members from `symbol_index_membership`), `universe_id` (members from `api_universe_members`), or an explicit `fin_ts.ticker_list`. Index and universe jobs force the Timescale provider and check that every member has daily bars in the window; `omit_index_members_missing_ohlcv` / `omit_universe_members_missing_ohlcv` drop members that have no bars after a download was attempted, instead of failing. Members are never filtered by current tradability.
 - **Benchmark:** with `benchmark_ticker` (e.g. `SPY`) the result's `benchmark` block uses that ticker's bars (`kind: "ticker"`). Without it, the benchmark is the **cap-weighted total return of the job's own members** (`kind: "cap_weighted_universe"`): previous-session weights from point-in-time SEC `Shares_Outstanding` × close, adjusted-close returns. The block carries `label`, `correlation`, `n_overlap`, `benchmark_total_return_pct`, `benchmark_equity_curve`, and for the synthetic benchmark a `coverage` object; on failure it carries `error`.
 - **Execution:** the default worker is an asyncio task inside the uvicorn process. It claims queued rows with `FOR UPDATE SKIP LOCKED`, runs `FinBTBacktestEngine` (which calls `FinBT`), and stores `result_summary` and `result_payload`. A second uvicorn worker process does not share in-process state.
+
+## Models: `/models`
+
+| Route | What it does |
+| --- | --- |
+| `GET /models/catalog` | Features, networks, losses and default settings. |
+| `POST /models/experiments` | Queue one training job per network and loss. 409 `EXPERIMENT_NAME_TAKEN` for a used name. |
+| `GET /models/experiments`, `GET /models/experiments/{id}` | Experiments with their models and metrics. The full report is in `training` of `GET /backtests/{id}/result`. |
+| `DELETE /models/experiments/{id}` | Delete an experiment, its models and results. |
+
+## Scenario suites: `/scenario-suites`
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /scenario-suites/check` | Which scenarios the alpha can run on with the stored data; queues nothing. |
+| `POST /scenario-suites` | Queue one backtest per feasible scenario (`alpha_id`, `tier` = `top100`/`top200`/`top500`/`top1000`, `warmup_days`, `finbt`, `include_test_period`). |
+| `GET /scenario-suites`, `GET /scenario-suites/{id}` | Suites with per-scenario results and a summary. |
+| `DELETE /scenario-suites/{id}` | Delete a suite and its jobs. |
 
 ## Universes: `/universes`
 
@@ -82,7 +96,7 @@ The response's `alignment` string records the window, counts and thresholds used
 
 | Route | Purpose |
 |-------|---------|
-| `POST /data` | Panel diagnostics for a `finTs` request (NaNs, volatility, Sharpe, Sortino). `409 DATA_INCOMPLETE` if stored bars do not cover the window. |
+| `POST /data` | Panel diagnostics for a `FinTs` request (NaNs, volatility, Sharpe, Sortino). `409 DATA_INCOMPLETE` if stored bars do not cover the window. |
 | `GET /data/dashboard` | Database-wide coverage heatmap and risk metrics from `alpaca_bars_daily`. |
 | `GET /data/coverage?tickers=A,B&start=&end=` | `{complete, missing}`: per ticker, the inclusive date ranges ingest has not attempted yet. |
 
@@ -104,7 +118,7 @@ Downloads run the same ingest as `shunya-timescale ingest-bars --symbols …`: c
 
 | Route | Purpose |
 |-------|---------|
-| `POST /downloads` | `{tickers, start, end}` (inclusive dates). Queues a job (`201`). If a queued or running job already covers the request, that job is returned instead. |
+| `POST /downloads` | `{tickers, start, end}` (inclusive dates). Queues a job (`201`); `dataset: "preclose"` loads the bars of `close`-mode alphas. If a queued or running job already covers the request, that job is returned instead. |
 | `GET /downloads` | Recent jobs, newest first (`limit`, default 50). |
 | `GET /downloads/{job_id}` | One job; unknown ids return `404 INGEST_JOB_NOT_FOUND`. |
 
@@ -145,6 +159,7 @@ Every route needs header `X-Shunya-Live-Token` equal to `SHUNYA_LIVE_TOKEN` (`50
 | `GET`, `POST /live/books`; `PATCH /live/books/{book_id}` | Books. |
 | `POST /live/books/{book_id}/sleeves`; `PATCH /live/books/{book_id}/sleeves/{sleeve_id}` | Sleeves. |
 | `GET /live/runs`, `GET /live/runs/{run_id}` | Run history and detail. |
+| `GET /live/trades` | Trade log: every fill from Alpaca with its order and slippage, plus orders whose recorded quantity differs. |
 
 ### Local bridge (`api.main:app`)
 
@@ -156,11 +171,11 @@ The research API proxies to the hosted runner at `SHUNYA_LIVE_URL` with `SHUNYA_
 | `POST /live/kill`, `POST /live/resume` | Forwarded; with `SHUNYA_API_ALPACA_ENABLED`, kill falls back to cancelling/flattening at Alpaca directly with local keys when the runner is unreachable. |
 | `POST /live/deploy` | Validate an alpha for live use, freeze its source, FinStrat config, optional FinBT `constraints` and tradable tickers as a strategy version, optionally attach it as a sleeve. |
 | `GET`, `POST /live/books`; `PATCH /live/books/{book_id}`; `PATCH /live/books/{book_id}/sleeves/{sleeve_id}` | Books and sleeves. |
-| `GET /live/strategy-versions`, `GET /live/runs`, `GET /live/runs/{run_id}`, `GET /live/audit` | Read-through. |
+| `GET /live/strategy-versions`, `GET /live/runs`, `GET /live/runs/{run_id}`, `GET /live/trades`, `GET /live/audit` | Read-through. |
 
 ## Errors
 
-Domain errors return `{"detail": {"code": ..., "message": ..., "fields": ...}}` with an `ErrorCode` string. `DATA_INCOMPLETE` (409) `fields` are `{tickers, start, end, missing}`: `tickers`, `start` and `end` form the `POST /downloads` body that fills every gap, and `missing` maps each ticker to its uncovered `[start, end]` ranges. See see [HTTP settings and errors](python/http-settings-errors.md).
+Domain errors return `{"detail": {"code": ..., "message": ..., "fields": ...}}` with an `ErrorCode` string. `DATA_INCOMPLETE` (409) `fields` are `{tickers, start, end, missing}`: `tickers`, `start` and `end` form the `POST /downloads` body that fills every gap, and `missing` maps each ticker to its uncovered `[start, end]` ranges. See [HTTP settings and errors](python/http-settings-errors.md).
 
 ## Source layout
 

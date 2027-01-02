@@ -95,8 +95,9 @@ nav:
   - How-to guides:
       - "Local development": how-to/local-dev.md
       - "Load market and reference data": how-to/load-market-data.md
-      - "Write alphas in Alpha Studio": how-to/write-alphas-in-studio.md
+      - "Write algorithms": how-to/write-algorithms.md
       - "Backtest from the web UI": how-to/backtest-from-ui.md
+      - "Train and compare models": how-to/train-models.md
       - "Use the web app": how-to/use-the-web-app.md
       - "Deploy the daily live runner": how-to/deploy-live-runner.md
       - "Documentation site": how-to/docs-site.md
@@ -105,6 +106,7 @@ nav:
       - "CLI": reference/cli.md
       - "Configuration (env vars)": reference/configuration.md
       - "Database schema": reference/database.md
+      - "Data sources by environment": reference/data-sources.md
       - "HTTP API": reference/http-api.md
       - Python API:
           - "Package (shunya)": reference/python/library.md
@@ -121,4 +123,13 @@ nav:
       - "UI design tokens": reference/ui-design-tokens.md
       - "ADR 001: layering": reference/adr-001-architecture-layers.md
       - Glossary: reference/glossary.md
+  - Research:
+      - Core with volatility target: research/core-vol-target.md
+      - Machine learning, January 2027: research/ml-cross-section-2027-01.md
+      - Momentum 12-1: research/mom-12-1.md
+      - 5-day reversal: research/reversal-5d.md
+      - One-year strength: research/high-52w.md
+      - Low volatility: research/low-vol-trend.md
+      - Ten ideas, January 2027: research/ten-ideas-2027-01.md
+      - Buy only or long/short: research/long-short-2027-01.md
   - Roadmap: roadmap.md

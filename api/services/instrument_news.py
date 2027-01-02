@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from alpaca.data.requests import NewsRequest
@@ -18,8 +18,8 @@ _log = logging.getLogger(__name__)
 def _iso_from_dt(value: Any) -> str | None:
     if isinstance(value, datetime):
         if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc).isoformat()
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).isoformat()
     if isinstance(value, str) and value.strip():
         return value.strip()
     return None

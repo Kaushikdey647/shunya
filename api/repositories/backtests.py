@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import datetime, UTC
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Boolean, RowMapping, delete, false, func, insert, literal, select, update
@@ -34,6 +34,8 @@ _JOB_SELECT = (
         J.created_at,
         J.started_at,
         J.finished_at,
+        J.suite_id,
+        J.scenario_key,
         ApiAlpha.name.label("alpha_name"),
         _payload_text("index_code").label("index_code"),
         _payload_text("universe_id").label("universe_id"),
@@ -62,22 +64,37 @@ def _job_row_to_out(row: RowMapping) -> BacktestJobOut:
         created_at=row["created_at"],
         started_at=row["started_at"],
         finished_at=row["finished_at"],
+        suite_id=str(row["suite_id"]) if row["suite_id"] else None,
+        scenario_key=row["scenario_key"],
     )
 
 
-def insert_job(payload: BacktestCreate) -> BacktestJobOut:
-    """Enqueue a backtest with status ``queued`` and return the enriched job row."""
-    stmt = (
-        insert(J)
-        .values(
-            alpha_id=UUID(payload.alpha_id),
-            status=JobStatus.QUEUED.value,
-            request_payload=payload.model_dump(mode="json"),
+def job_values(payload: BacktestCreate, alpha_snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Column values of a queued job; the alpha is frozen so later edits don't change what it runs."""
+    return {
+        "alpha_id": UUID(payload.alpha_id),
+        "status": JobStatus.QUEUED.value,
+        "request_payload": payload.model_dump(mode="json"),
+        "alpha_snapshot": alpha_snapshot,
+    }
+
+
+def insert_job(payload: BacktestCreate, alpha_snapshot: dict[str, Any]) -> BacktestJobOut:
+    """Enqueue a backtest, or return the queued / running job that already runs the same request and code."""
+    values = job_values(payload, alpha_snapshot)
+    same = (
+        select(J.id)
+        .where(
+            J.alpha_id == values["alpha_id"],
+            J.suite_id.is_(None),
+            J.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+            J.request_payload == literal(values["request_payload"], JSONB),
+            J.alpha_snapshot == literal(alpha_snapshot, JSONB),
         )
-        .returning(J.id)
+        .limit(1)
     )
     with connect() as conn:
-        job_id = conn.execute(stmt).scalar_one()
+        job_id = conn.scalar(same) or conn.execute(insert(J).values(**values).returning(J.id)).scalar_one()
     enriched = get_job(str(job_id))
     if enriched is None:
         raise RuntimeError("insert_job: row missing after insert")
@@ -88,8 +105,8 @@ def list_jobs(
     *,
     limit: int = 50,
     offset: int = 0,
-    alpha_id: Optional[str] = None,
-    status: Optional[str] = None,
+    alpha_id: str | None = None,
+    status: str | None = None,
 ) -> list[BacktestJobOut]:
     """List jobs with optional ``alpha_id`` and ``status`` filters."""
     stmt = _JOB_SELECT
@@ -105,7 +122,7 @@ def list_jobs(
         return [_job_row_to_out(r) for r in conn.execute(stmt).mappings()]
 
 
-def get_job(job_id: str) -> Optional[BacktestJobOut]:
+def get_job(job_id: str) -> BacktestJobOut | None:
     """Fetch one job joined to alpha name, or ``None`` for bad UUID."""
     uid = parse_uuid(job_id)
     if uid is None:
@@ -115,8 +132,8 @@ def get_job(job_id: str) -> Optional[BacktestJobOut]:
     return _job_row_to_out(row) if row else None
 
 
-def claim_next_queued_job() -> Optional[tuple[str, dict[str, Any]]]:
-    """Atomically set one queued job to running; return (job_id, request_payload) or None."""
+def claim_next_queued_job() -> tuple[str, dict[str, Any], dict[str, Any]] | None:
+    """Atomically set one queued job to running; return (job_id, request_payload, alpha_snapshot) or None."""
     oldest_queued = (
         select(J.id)
         .where(J.status == JobStatus.QUEUED.value)
@@ -129,13 +146,13 @@ def claim_next_queued_job() -> Optional[tuple[str, dict[str, Any]]]:
         update(J)
         .where(J.id == oldest_queued)
         .values(status=JobStatus.RUNNING.value, started_at=func.now())
-        .returning(J.id, J.request_payload)
+        .returning(J.id, J.request_payload, J.alpha_snapshot)
     )
     with connect() as conn:
         row = conn.execute(stmt).first()
     if not row:
         return None
-    return str(row.id), dict(row.request_payload)
+    return str(row.id), dict(row.request_payload), dict(row.alpha_snapshot or {})
 
 
 def mark_job_succeeded(job_id: str, result: dict[str, Any], summary: dict[str, Any]) -> None:
@@ -157,7 +174,7 @@ def mark_job_succeeded(job_id: str, result: dict[str, Any], summary: dict[str, A
         conn.execute(stmt)
 
 
-def mark_job_failed(job_id: str, message: str, error_code: Optional[str] = None) -> None:
+def mark_job_failed(job_id: str, message: str, error_code: str | None = None) -> None:
     """Set status ``failed`` with truncated message and optional ``error_code``."""
     append_job_log(job_id, "FAILED: " + message[:1200])
     stmt = (
@@ -179,7 +196,7 @@ def append_job_log(job_id: str, message: str) -> None:
     uid = parse_uuid(job_id)
     if uid is None:
         return
-    entry = [{"ts": datetime.now(timezone.utc).isoformat(), "message": message[:4000]}]
+    entry = [{"ts": datetime.now(UTC).isoformat(), "message": message[:4000]}]
     stmt = update(J).where(J.id == uid).values(execution_log=J.execution_log.op("||")(literal(entry, JSONB)))
     with connect() as conn:
         conn.execute(stmt)
@@ -221,7 +238,7 @@ def delete_jobs_by_ids(job_ids: Sequence[str]) -> int:
         return int(conn.execute(delete(J).where(J.id.in_(parsed))).rowcount)
 
 
-def get_result_payload(job_id: str) -> Optional[dict[str, Any]]:
+def get_result_payload(job_id: str) -> dict[str, Any] | None:
     """Return ``result_payload`` only when job status is ``succeeded``."""
     uid = parse_uuid(job_id)
     if uid is None:

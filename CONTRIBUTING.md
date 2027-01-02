@@ -8,7 +8,7 @@ The project has a clean data -> signal -> sizing -> execution split:
 
 ```mermaid
 flowchart LR
-    dataProviders[shunya.data.providers] --> finTsObj[shunya.data.fints.finTs]
+    dataProviders[shunya.data.providers] --> finTsObj[shunya.data.fints.FinTs]
     finTsObj --> finStratObj[shunya.algorithm.finstrat.FinStrat]
     finStratObj --> finBtObj[shunya.algorithm.finbt.FinBT]
     finBtObj --> simulator[shunya.algorithm.simulator]
@@ -25,7 +25,7 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
 - `shunya/data/timescale/`
   - Ingest CLI (`shunya-timescale`), SQL migrations, `TimescaleAlpacaProvider` (stored bars adjusted at read time), SEC reference sync and `sec_facts` fundamentals.
 - `shunya/data/fints.py`
-  - `finTs` facade: downloads bars, builds the canonical (`Ticker`, `Date`) panel, owns the calendar and tensor cache.
+  - `FinTs` facade: downloads bars, builds the canonical (`Ticker`, `Date`) panel, owns the calendar and tensor cache.
   - Pure helpers: `panel_features.py` (provider checks, features, classifications), `panel_align.py` (`align_universe`, QA), `panel_tensors.py` (dense AlphaContext tensors).
 - `shunya/algorithm/finstrat.py`
   - Alpha pipeline: builds `AlphaContext`, computes raw scores, then optional decay, truncation, neutralization, and scaling.
@@ -33,7 +33,7 @@ Market data comes only from Alpaca (stored in TimescaleDB by `shunya-timescale`)
   - Alpha authoring interface (`ctx.open/high/low/close/vwap/volume/trade_count`, `ctx.ts.*`, `ctx.cs.*`).
 - `shunya/algorithm/finbt.py`
   - Daily backtest: whole-panel `FinStrat.weights()` fed to the jitted simulator in `shunya/algorithm/simulator.py`.
-- `shunya/algorithm/portfolio_manager.py`
+- `shunya/algorithm/sleeve_netting.py`
   - Live sleeve netting helpers (`sum_target_maps`, `allocate_proportional_by_request`).
 - `shunya/algorithm/backtest_config.py`
   - Frozen `CostModel` and `ConstraintsConfig` shared by `FinBT`, the simulator and the API request model.
@@ -82,7 +82,7 @@ These are enforced in review. Existing code that breaks them is tracked in `TODO
 - **No plotting in data or result models.** Plotting lives in `shunya.viz` (the `viz` extra); the API and cron runner must not import it.
 - **Keep imports at the top of the module.** An inline import needs a documented circular-dependency reason.
 - **Delete dead code** instead of keeping unused ports, adapters, compatibility aliases or shims for removed providers. Scheduling is daily at minimum: no intraday bar specs, streaming or OMS/EMS layers.
-- **No lookahead features** (anything using `shift(-n)`) in `finTs` feature engineering; labels for research belong in the research code that needs them.
+- **No lookahead features** (anything using `shift(-n)`) in `FinTs` feature engineering; labels for research belong in the research code that needs them.
 
 ### Errors and logging
 
@@ -92,7 +92,7 @@ These are enforced in review. Existing code that breaks them is tracked in `TODO
 ### Naming
 
 - Classes are `CapWords` (`FinBT`, `FinStrat`, `FinTsConfig`); functions and modules are `snake_case`. Names describe the role: a module of two free functions is not a `*_manager`.
-- One vocabulary per concept: don't add a second name for an existing kernel or operator (for example `tsstddev` vs `ctx.ts.std`) without documenting the mapping.
+- One vocabulary per concept: don't add a second name for an existing kernel or operator (for example `tsstd` vs `ctx.ts.std`) without documenting the mapping.
 - Use explicit finance names (`targets_usd`, `deltas_usd`, `gross_cap`).
 
 ### JAX

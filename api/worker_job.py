@@ -1,12 +1,11 @@
-"""Synchronous backtest job execution (invoked from async worker via ``asyncio.to_thread``)."""
+"""Synchronous backtest job execution (runs in the worker process, see :mod:`api.job_process`)."""
 
 from __future__ import annotations
 
 import traceback
-from typing import Any, Optional
+from typing import Any
 
 from api.errors import FinTsConfigurationError
-from api.repositories import alphas as alphas_repo
 from api.repositories import backtests as jobs_repo
 from api.runner import run_backtest_from_payload
 from shunya.errors import ErrorCode
@@ -25,26 +24,23 @@ def _truncate(msg: str, limit: int) -> str:
 
 
 def execute_claimed_backtest_job(
-    job_id: str, payload: dict[str, Any]
-) -> tuple[Optional[str], Optional[str], Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+    job_id: str, payload: dict[str, Any], alpha_snapshot: dict[str, Any]
+) -> tuple[str | None, str | None, dict[str, Any] | None, dict[str, Any] | None]:
     """
     Run backtest once and return ``(error_message, error_code, serialized_result, summary)``.
 
     On success the first two are ``None`` and the latter two are set; on failure
     ``error_message`` is set and ``error_code`` may be a stable :class:`~shunya.errors.ErrorCode` string.
     """
-    jobs_repo.append_job_log(job_id, "Worker started; resolving alpha and universe.")
-    alpha_id = str(payload["alpha_id"])
-    ar = alphas_repo.get_alpha_raw(alpha_id)
-    if ar is None:
-        return "Alpha not found.", str(ErrorCode.ALPHA_NOT_FOUND), None, None
-    finstrat = dict(ar["finstrat_config"])
+    jobs_repo.append_job_log(job_id, "Worker started; building the panel.")
 
     try:
         serialized, summary = run_backtest_from_payload(
             payload,
-            ar["source_code"],
-            finstrat,
+            alpha_snapshot["source_code"],
+            dict(alpha_snapshot["finstrat_config"]),
+            model=alpha_snapshot.get("model"),
+            log=lambda message: jobs_repo.append_job_log(job_id, message),
         )
         return None, None, serialized, summary
     except FinTsConfigurationError as exc:

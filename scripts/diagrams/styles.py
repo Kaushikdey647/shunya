@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 # UML swimlane fill/stroke by domain palette.
 PALETTES: Mapping[str, Mapping[str, str]] = {

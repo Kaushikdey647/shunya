@@ -1,4 +1,4 @@
-"""Tests for :meth:`finTs.align_universe` and trading calendar helpers."""
+"""Tests for :meth:`FinTs.align_universe` and trading calendar helpers."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shunya.data.fints import PanelAlignReport, finTs
+from shunya.data.fints import PanelAlignReport, FinTs
 from shunya.data.panel_align import align_panel
 from shunya.data.timeframes import default_bar_index_policy
 
@@ -83,7 +83,7 @@ def test_finbt_runs_when_calendar_is_wider_than_one_tickers_rows():
         },
         index=idx,
     )
-    stub = object.__new__(finTs)
+    stub = object.__new__(FinTs)
     stub.start_date = str(d1.date())
     stub.end_date = str(d3.date())
     stub.session = None

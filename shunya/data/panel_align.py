@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Literal
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -13,14 +14,14 @@ from ..utils import indicators as _indicators
 
 @dataclass(frozen=True)
 class PanelAlignReport:
-    """Result of :meth:`finTs.align_universe`: common trading calendar and ticker survival."""
+    """Result of :meth:`FinTs.align_universe`: common trading calendar and ticker survival."""
 
     calendar: pd.DatetimeIndex
-    kept_tickers: Tuple[str, ...]
-    dropped_tickers: Tuple[str, ...]
-    drop_reasons: Tuple[Tuple[str, str], ...]  # (ticker, reason)
+    kept_tickers: tuple[str, ...]
+    dropped_tickers: tuple[str, ...]
+    drop_reasons: tuple[tuple[str, str], ...]  # (ticker, reason)
 
-    def as_dict(self) -> Dict[str, Union[List[str], Dict[str, str], int, None]]:
+    def as_dict(self) -> dict[str, list[str] | dict[str, str] | int | None]:
         """Serialize calendar bounds, kept/dropped tickers, and drop reasons for APIs."""
         nb = int(len(self.calendar))
         return {
@@ -42,9 +43,9 @@ class PanelQADiagnostics:
     missing_ticker_dates: int
     stale_days_from_last_date: int
     invalid_ohlcv_rows: int
-    warnings: Tuple[str, ...]
+    warnings: tuple[str, ...]
 
-    def as_dict(self) -> Dict[str, Union[int, List[str]]]:
+    def as_dict(self) -> dict[str, int | list[str]]:
         """Export duplicate/missing/stale/invalid OHLCV counts and warning strings."""
         return {
             "duplicate_rows": self.duplicate_rows,
@@ -60,7 +61,7 @@ def _dates_in(sub: pd.DataFrame, t0: pd.Timestamp, t1: pd.Timestamp) -> set:
     return set(idx[(idx >= t0) & (idx <= t1)])
 
 
-def _first_defect(sub: pd.DataFrame, calendar: pd.DatetimeIndex, req: Sequence[str]) -> Optional[str]:
+def _first_defect(sub: pd.DataFrame, calendar: pd.DatetimeIndex, req: Sequence[str]) -> str | None:
     """Reason for the earliest calendar date where ``sub`` is missing, duplicated or non-finite in ``req``."""
     on_cal = sub[sub.index.isin(calendar)]
     # (date, priority, reason): at one date a missing row wins over a duplicate, which wins over NaN.
@@ -73,16 +74,16 @@ def _first_defect(sub: pd.DataFrame, calendar: pd.DatetimeIndex, req: Sequence[s
     return min(defects)[2] if defects else None
 
 
-def align_panel(
+def align_panel(  # noqa: C901, PLR0913
     df: pd.DataFrame,
     tickers: Sequence[str],
     required_columns: Sequence[str],
     *,
     t0: pd.Timestamp,
     t1: pd.Timestamp,
-    reference_ticker: Optional[str] = None,
+    reference_ticker: str | None = None,
     on_bad_ticker: Literal["drop", "raise"] = "drop",
-) -> Tuple[pd.DataFrame, PanelAlignReport]:
+) -> tuple[pd.DataFrame, PanelAlignReport]:
     """
     Keep tickers with finite ``required_columns`` on every date of the common calendar
     (intersection of each ticker's dates in ``[t0, t1]``, optionally clipped to
@@ -100,7 +101,7 @@ def align_panel(
     level_tickers = set(df.index.get_level_values(0))
     candidates = [t for t in tickers if t in level_tickers]
     subs = {t: df.xs(t, level="Ticker").sort_index() for t in candidates}
-    ref_dates: Optional[set] = None
+    ref_dates: set | None = None
     if reference_ticker is not None:
         if reference_ticker not in level_tickers:
             raise KeyError(f"reference_ticker {reference_ticker!r} not in panel index")
@@ -115,8 +116,8 @@ def align_panel(
     if len(calendar) == 0:
         raise ValueError("Empty calendar after intersecting ticker date sets; widen dates or tickers.")
 
-    kept: List[str] = []
-    reasons: List[Tuple[str, str]] = []
+    kept: list[str] = []
+    reasons: list[tuple[str, str]] = []
     for t in candidates:
         reason = _first_defect(subs[t], calendar, req)
         if reason is None:
@@ -140,9 +141,9 @@ def align_panel(
     return aligned.sort_index(), PanelAlignReport(calendar, tuple(kept), tuple(dropped), tuple(reasons))
 
 
-def _all_nan_warnings(df: pd.DataFrame, limit: int = 8) -> List[str]:
+def _all_nan_warnings(df: pd.DataFrame, limit: int = 8) -> list[str]:
     """Engineered feature columns that are entirely NaN (per ticker for panels), capped at ``limit``."""
-    out: List[str] = []
+    out: list[str] = []
     for col in _indicators.ENGINEERED_FEATURES:
         if col not in df.columns:
             continue
@@ -158,7 +159,7 @@ def _all_nan_warnings(df: pd.DataFrame, limit: int = 8) -> List[str]:
     return out[:limit]
 
 
-def qa_diagnostics(df: pd.DataFrame, *, as_of: Optional[pd.Timestamp] = None, max_stale_days: int = 7) -> PanelQADiagnostics:
+def qa_diagnostics(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None, max_stale_days: int = 7) -> PanelQADiagnostics:
     """Duplicate / missing / stale / invalid-OHLCV counters and warnings for a non-empty panel."""
     duplicate_rows = int(df.index.duplicated().sum())
     if isinstance(df.index, pd.MultiIndex):
@@ -183,7 +184,7 @@ def qa_diagnostics(df: pd.DataFrame, *, as_of: Optional[pd.Timestamp] = None, ma
             bad |= chk["High"].to_numpy(dtype=float) < chk["Low"].to_numpy(dtype=float)
         invalid_ohlcv_rows = int(bad.sum())
 
-    warnings: List[str] = []
+    warnings: list[str] = []
     if duplicate_rows > 0:
         warnings.append(f"duplicate_rows={duplicate_rows}")
     if missing_ticker_dates > 0:

@@ -10,7 +10,7 @@ from api.schemas import DataSummaryRequest, DataSummaryResponse, TickerNanRow, T
 from shunya.algorithm.equity_metrics import TRADING_DAYS_PER_YEAR
 
 
-def compute_data_summary(req: DataSummaryRequest) -> DataSummaryResponse:
+def compute_data_summary(req: DataSummaryRequest) -> DataSummaryResponse:  # noqa: C901
     """Raise ``ValueError`` when the fin_ts panel is empty, then aggregate NaN and risk rows per ticker."""
     fts = build_fin_ts(req)
     df = fts.df

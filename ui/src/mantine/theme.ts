@@ -19,20 +19,20 @@ const yellowBrand: MantineColorsTuple = [
 ]
 
 /**
- * Cool slate neutral scale: Mantine indexes 0 = lightest … 9 = darkest.
- * Used for surfaces and borders in dark mode (higher contrast than warm brown-gray).
+ * Cool slate scale. Mantine's dark mode uses fixed shades: 0 text, 2 dimmed, 4 borders, 5 hover,
+ * 6 inputs and table stripes, 7 body.
  */
 const coolDark: MantineColorsTuple = [
-  '#f8f9fa',
-  '#f1f3f5',
-  '#e9ecef',
-  '#dee2e6',
-  '#ced4da',
-  '#adb5bd',
-  '#868e96',
-  '#495057',
-  '#343a40',
-  '#21262d',
+  '#e6edf3',
+  '#c9d1d9',
+  '#8b949e',
+  '#6e7681',
+  '#30363d',
+  '#262c34',
+  '#1c2128',
+  '#161b22',
+  '#10151b',
+  '#0d1117',
 ]
 
 export const shunyaMantineTheme = createTheme({
@@ -69,14 +69,6 @@ export const shunyaMantineTheme = createTheme({
       defaultProps: {
         variant: 'subtle',
       },
-      styles: {
-        root: {
-          'body[data-mantine-color-scheme="dark"] &[data-active]': {
-            backgroundColor: '#FCB000',
-            color: '#000000',
-          },
-        },
-      },
     },
     Card: {
       defaultProps: {
@@ -97,21 +89,6 @@ export const shunyaMantineTheme = createTheme({
         highlightOnHover: true,
         verticalSpacing: 'xs',
         horizontalSpacing: 'sm',
-      },
-      styles: {
-        th: {
-          'body[data-mantine-color-scheme="dark"] &': {
-            fontSize: 11,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            color: '#8b949e',
-          },
-        },
-        td: {
-          'body[data-mantine-color-scheme="dark"] &': {
-            borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
-          },
-        },
       },
     },
     Anchor: {
@@ -153,13 +130,6 @@ export const shunyaMantineTheme = createTheme({
     Code: {
       defaultProps: {
         fz: 'xs',
-      },
-      styles: {
-        root: {
-          '&[data-block]': {
-            padding: 'var(--mantine-spacing-xs) var(--mantine-spacing-sm)',
-          },
-        },
       },
     },
   },

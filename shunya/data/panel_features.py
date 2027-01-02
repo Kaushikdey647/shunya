@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import List, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
-from finta import TA
 
 from ..enums import FeatureMode
 
@@ -55,28 +54,43 @@ def _with_vwap(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_full_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Add VWAP plus the technical / stationary columns in :data:`shunya.utils.indicators.ENGINEERED_FEATURES` (in place)."""
-    out = _with_vwap(df)
-    out["SMA_50"] = TA.SMA(out, 50)
-    out["SMA_200"] = TA.SMA(out, 200)
-    out["RSI_14"] = TA.RSI(out, 14)
-    macd = TA.MACD(out)
-    out["MACD"] = macd["MACD"]
-    out["MACD_Signal"] = macd["SIGNAL"]
-    bbands = TA.BBANDS(out)
-    out["BB_Upper"] = bbands["BB_UPPER"]
-    out["BB_Lower"] = bbands["BB_LOWER"]
-    out["ATR_14"] = TA.ATR(out, 14)
+    """``df`` plus VWAP and the technical / stationary columns in :data:`shunya.utils.indicators.ENGINEERED_FEATURES`."""
+    df = _with_vwap(df)
+    close, high, low = df["Close"], df["High"], df["Low"]
+    sma50, sma200 = close.rolling(50).mean(), close.rolling(200).mean()
 
-    out["Log_Ret"] = np.log(out["Close"] / out["Close"].shift(1))
-    out["Dist_SMA50"] = (out["Close"] - out["SMA_50"]) / out["SMA_50"]
-    out["Dist_SMA200"] = (out["Close"] - out["SMA_200"]) / out["SMA_200"]
-    out["BB_Width"] = (out["BB_Upper"] - out["BB_Lower"]) / out["SMA_50"]
-    out["BB_Position"] = (out["Close"] - out["BB_Lower"]) / (out["BB_Upper"] - out["BB_Lower"]).replace(0, np.nan)
-    out["MACD_Hist"] = out["MACD"] - out["MACD_Signal"]
-    out["ATR_Norm"] = out["ATR_14"] / out["Close"]
-    out["Vol_Change"] = out["Volume"].pct_change().replace([np.inf, -np.inf], np.nan).fillna(0)
-    return out
+    change = close.diff()
+    up = change.mask(change < 0, 0.0).ewm(alpha=1.0 / 14).mean()
+    down = change.mask(change > 0, 0.0).abs().ewm(alpha=1.0 / 14).mean()
+    macd = close.ewm(span=12).mean() - close.ewm(span=26).mean()
+    signal = macd.ewm(span=9).mean()
+    window = close.rolling(20)
+    middle, band = window.mean(), 2 * window.std()
+    upper, lower = middle + band, middle - band
+    before = close.shift()
+    # ``fmax`` skips missing values: the first bar has no previous close.
+    true_range = pd.Series(np.fmax(np.fmax((high - low).abs(), (high - before).abs()), (before - low).abs()), index=df.index)
+    atr = true_range.rolling(14).mean()
+
+    features = {
+        "SMA_50": sma50,
+        "SMA_200": sma200,
+        "RSI_14": 100 - 100 / (1 + up / down),
+        "MACD": macd,
+        "MACD_Signal": signal,
+        "BB_Upper": upper,
+        "BB_Lower": lower,
+        "ATR_14": atr,
+        "Log_Ret": np.log(close / before),
+        "Dist_SMA50": (close - sma50) / sma50,
+        "Dist_SMA200": (close - sma200) / sma200,
+        "BB_Width": (upper - lower) / sma50,
+        "BB_Position": (close - lower) / (upper - lower).replace(0, np.nan),
+        "MACD_Hist": macd - signal,
+        "ATR_Norm": atr / close,
+        "Vol_Change": df["Volume"].pct_change().replace([np.inf, -np.inf], np.nan).fillna(0),
+    }
+    return pd.concat([df, pd.DataFrame(features, index=df.index)], axis=1)
 
 
 def featurize(df: pd.DataFrame, mode: FeatureMode) -> pd.DataFrame:
@@ -106,8 +120,8 @@ def assemble_panel(
         return featurize(raw.copy(), mode)
 
     available = set(raw.columns.get_level_values(0))
-    frames: List[pd.DataFrame] = []
-    keys: List[str] = []
+    frames: list[pd.DataFrame] = []
+    keys: list[str] = []
     for t in tickers:
         if t not in available:
             if strict_provider_universe:
@@ -127,7 +141,7 @@ def assemble_panel(
     return out
 
 
-def check_feature_history(df: pd.DataFrame, mode: FeatureMode, require_history_bars: Optional[int]) -> None:
+def check_feature_history(df: pd.DataFrame, mode: FeatureMode, require_history_bars: int | None) -> None:
     """Raise when the shortest series is below the indicator warm-up for ``mode``."""
     if df.empty:
         return
@@ -158,8 +172,10 @@ def attach_classifications(
     """
     if df.empty:
         return
-    tickers = (
-        df.index.get_level_values(0) if isinstance(df.index, pd.MultiIndex) else [single_ticker] * len(df)
-    )
+    if isinstance(df.index, pd.MultiIndex):
+        codes, tickers = pd.factorize(df.index.get_level_values(0))
+    else:
+        codes, tickers = np.zeros(len(df), dtype=int), pd.Index([single_ticker])
     for col, fallback in _CLASSIFICATION_FALLBACKS.items():
-        df[col] = [str(class_map.get(str(t), {}).get(col) or fallback) for t in tickers]
+        labels = [str(class_map.get(str(t), {}).get(col) or fallback) for t in tickers]
+        df[col] = pd.array(labels, dtype="str").take(codes)

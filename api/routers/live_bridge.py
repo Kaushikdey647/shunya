@@ -10,15 +10,15 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import asdict
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from api.repositories import alphas as alphas_repo
 from api.repositories import universes as universes_repo
-from api.schemas.live import AuditOut, BookOut, DeployOut, IdOut, KillOut, ResumeOut, RunDetailOut, RunOut, SleevePatchOut, VersionOut
+from api.schemas.live import AuditOut, BookOut, DeployOut, IdOut, KillOut, ResumeOut, RunDetailOut, RunOut, SleevePatchOut, TradeLogOut, VersionOut
+from api.services.algorithms import require_runnable
 from api.settings import get_settings
 from shunya.data.timescale.reference_sync import tradable_symbols
 from shunya.db.engine import connect
@@ -32,7 +32,7 @@ _log = logging.getLogger(__name__)
 
 
 def require_admin_token(
-    x_token: Annotated[Optional[str], Header(alias="X-Shunya-Admin-Token")] = None,
+    x_token: Annotated[str | None, Header(alias="X-Shunya-Admin-Token")] = None,
 ) -> None:
     """Require ``X-Shunya-Admin-Token`` matching ``SHUNYA_API_ADMIN_TOKEN``."""
     expected = get_settings().admin_token
@@ -54,7 +54,7 @@ class HostedUnavailable(RuntimeError):
     """Hosted runner not configured or not reachable."""
 
 
-def _hosted(method: str, path: str, *, json: Any = None, params: Optional[Dict[str, Any]] = None) -> Any:
+def _hosted(method: str, path: str, *, json: Any = None, params: dict[str, Any] | None = None) -> Any:
     base = os.environ.get("SHUNYA_LIVE_URL", "").strip().rstrip("/")
     token = os.environ.get("SHUNYA_LIVE_TOKEN", "").strip()
     if not base or not token:
@@ -99,12 +99,12 @@ def _local_trading_client(_request: Request) -> Any:
 
 
 @router.get("/status")
-def bridge_status(request: Request) -> Dict[str, Any]:
+def bridge_status(request: Request) -> dict[str, Any]:
     """Hosted status; when the runner is down, a direct Alpaca view so the dashboard still shows the account."""
     try:
         return {"hosted_reachable": True, **_hosted("GET", "/live/status")}
     except HostedUnavailable as exc:
-        out: Dict[str, Any] = {"hosted_reachable": False, "hosted_error": str(exc)}
+        out: dict[str, Any] = {"hosted_reachable": False, "hosted_error": str(exc)}
         client = _local_trading_client(request)
         if client is not None:
             b = AlpacaBroker(client, lambda: Control(state=ControlState.HALTED, reason="read-only bridge"))
@@ -171,18 +171,18 @@ class DeployIn(BaseModel):
     """Snapshot a local alpha + universe and push it to the hosted runner."""
 
     alpha_id: str
-    universe_id: Optional[str] = None
-    tickers: Optional[List[str]] = None
-    name: Optional[str] = None
+    universe_id: str | None = None
+    tickers: list[str] | None = None
+    name: str | None = None
     lookback_days: int = Field(default=400, ge=30, le=3650)
-    finstrat_config: Optional[Dict[str, Any]] = None
-    constraints: Optional[Dict[str, Any]] = None
-    book_id: Optional[str] = None
-    weight: Optional[float] = Field(default=None, ge=0, le=1)
+    finstrat_config: dict[str, Any] | None = None
+    constraints: dict[str, Any] | None = None
+    book_id: str | None = None
+    weight: float | None = Field(default=None, ge=0, le=1)
     ramp_days: int = Field(default=1, ge=1, le=60)
 
 
-def _tradable(tickers: List[str]) -> List[str]:
+def _tradable(tickers: list[str]) -> list[str]:
     """Subset of ``tickers`` flagged ``is_alpaca_tradable`` in Timescale."""
     with connect() as conn:
         return tradable_symbols(conn, tickers)
@@ -191,9 +191,7 @@ def _tradable(tickers: List[str]) -> List[str]:
 @router.post("/deploy", status_code=201)
 def bridge_deploy(body: DeployIn) -> DeployOut:
     """Freeze alpha source, FinStrat config and tickers; optionally attach as a sleeve to ``book_id``."""
-    raw = alphas_repo.get_alpha_raw(body.alpha_id)
-    if raw is None:
-        raise HTTPException(status_code=404, detail="alpha not found")
+    alpha = require_runnable(body.alpha_id)
     if body.tickers:
         tickers = body.tickers
         bad = sorted(set(tickers) - set(_tradable(tickers)))
@@ -205,19 +203,17 @@ def bridge_deploy(body: DeployIn) -> DeployOut:
         raise HTTPException(status_code=422, detail="pass universe_id or tickers")
     if not tickers:
         raise HTTPException(status_code=422, detail="universe has no members")
-    cfg = {**(raw.get("finstrat_config") or {}), **(body.finstrat_config or {})}
+    cfg = {**alpha.finstrat_config, **(body.finstrat_config or {})}
     try:
-        cfg = validate_live_strategy(raw["source_code"], cfg)
+        cfg = validate_live_strategy(alpha.source_code, cfg)
     except (UnsupportedForLive, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    alpha = alphas_repo.get_alpha(body.alpha_id)
-    name = body.name or (alpha.name if alpha is not None else body.alpha_id)
     version = _proxy(
         "POST",
         "/live/strategy-versions",
         json={
-            "name": name,
-            "alpha_source": raw["source_code"],
+            "name": body.name or alpha.name,
+            "alpha_source": alpha.source_code,
             "finstrat_config": cfg,
             "tickers": tickers,
             "lookback_days": body.lookback_days,
@@ -235,37 +231,37 @@ def bridge_deploy(body: DeployIn) -> DeployOut:
 
 
 @router.get("/books")
-def bridge_books() -> List[BookOut]:
+def bridge_books() -> list[BookOut]:
     """Hosted books with sleeves."""
     return _proxy("GET", "/live/books")
 
 
 @router.post("/books", status_code=201)
-def bridge_create_book(body: Dict[str, Any] = Body(...)) -> IdOut:
+def bridge_create_book(body: dict[str, Any] = Body(...)) -> IdOut:
     """Create a hosted book."""
     return _proxy("POST", "/live/books", json=body)
 
 
 @router.patch("/books/{book_id}")
-def bridge_patch_book(book_id: str, body: Dict[str, Any] = Body(...)) -> BookOut:
+def bridge_patch_book(book_id: str, body: dict[str, Any] = Body(...)) -> BookOut:
     """Patch a hosted book."""
     return _proxy("PATCH", f"/live/books/{book_id}", json=body)
 
 
 @router.patch("/books/{book_id}/sleeves/{sleeve_id}")
-def bridge_patch_sleeve(book_id: str, sleeve_id: str, body: Dict[str, Any] = Body(...)) -> SleevePatchOut:
+def bridge_patch_sleeve(book_id: str, sleeve_id: str, body: dict[str, Any] = Body(...)) -> SleevePatchOut:
     """Change a sleeve's weight / status."""
     return _proxy("PATCH", f"/live/books/{book_id}/sleeves/{sleeve_id}", json=body)
 
 
 @router.get("/strategy-versions")
-def bridge_versions() -> List[VersionOut]:
+def bridge_versions() -> list[VersionOut]:
     """Deployed snapshots."""
     return _proxy("GET", "/live/strategy-versions")
 
 
 @router.get("/runs")
-def bridge_runs(book_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200)) -> List[RunOut]:
+def bridge_runs(book_id: str | None = None, limit: int = Query(30, ge=1, le=200)) -> list[RunOut]:
     """Recent runs."""
     return _proxy("GET", "/live/runs", params={"book_id": book_id, "limit": limit})
 
@@ -276,7 +272,13 @@ def bridge_run(run_id: str) -> RunDetailOut:
     return _proxy("GET", f"/live/runs/{run_id}")
 
 
+@router.get("/trades")
+def bridge_trades(limit: int = Query(200, ge=1, le=1000)) -> TradeLogOut:
+    """Trade log."""
+    return _proxy("GET", "/live/trades", params={"limit": limit})
+
+
 @router.get("/audit")
-def bridge_audit(limit: int = Query(50, ge=1, le=500)) -> List[AuditOut]:
+def bridge_audit(limit: int = Query(50, ge=1, le=500)) -> list[AuditOut]:
     """Kill / resume history."""
     return _proxy("GET", "/live/audit", params={"limit": limit})

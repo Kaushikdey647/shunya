@@ -4,7 +4,6 @@ Strict checks on provider OHLCV frames before feature engineering.
 
 from __future__ import annotations
 
-from typing import List
 
 import numpy as np
 import pandas as pd
@@ -39,10 +38,10 @@ def bounds_for_validation(
     return _midnight_in_policy_zone(window.start, policy), _midnight_in_policy_zone(window.end, policy)
 
 
-def validate_core_ohlcv_coverage(
+def validate_core_ohlcv_coverage(  # noqa: C901, PLR0913
     raw: pd.DataFrame,
     *,
-    ticker_list: List[str],
+    ticker_list: list[str],
     strict_provider_universe: bool,
     strict_ohlcv: bool,
     strict_empty: bool,

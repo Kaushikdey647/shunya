@@ -7,9 +7,10 @@ import logging
 from api.index_universe import tickers_with_ohlcv_in_window, validate_ohlcv_window
 from api.repositories import universes as universes_repo
 from api.schemas import BacktestCreate
+from shunya.enums import MarketDataMode
 from shunya.errors import ErrorCode, ShunyaError
 
-_LOG = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 
 def resolve_universe_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
@@ -71,7 +72,7 @@ def resolve_universe_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
                 http_status=400,
             )
         if dropped:
-            _LOG.info(
+            _log.info(
                 "Universe %s: omitting %d/%d members missing OHLCV in [%s, %s)",
                 uid,
                 dropped,
@@ -93,7 +94,7 @@ def resolve_universe_backtest_if_needed(body: BacktestCreate) -> BacktestCreate:
     ft = body.fin_ts.model_copy(
         update={
             "ticker_list": tickers,
-            "market_data_provider": "timescale",
+            "market_data_provider": MarketDataMode.TIMESCALE,
         }
     )
     return body.model_copy(

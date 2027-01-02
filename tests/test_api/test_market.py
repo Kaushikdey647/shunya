@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
 
 import pandas as pd
@@ -109,7 +109,7 @@ def test_fetch_headlines() -> None:
                             headline="Hi",
                             source="Reuters",
                             url="https://x.test/a",
-                            created_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+                            created_at=datetime(2024, 1, 2, tzinfo=UTC),
                         )
                     ]
                 }

@@ -26,6 +26,10 @@ Use them when the unit is economically meaningful and comparable across names, o
 
 `jnp.where(cond, signal, 0.0)` switches a signal on and off (regime filters, entry/exit rules). In library code, `logical.trade_when(condition, alpha, otherwise, exit_condition=...)` expresses entry/exit pairs with hysteresis.
 
+### Missing values in `jnp` reductions
+
+`jnp.max` and `jnp.min` can skip NaN on the CPU, unlike NumPy, so a 21-day maximum may start before 21 days exist. Mask it yourself, for example with `jnp.isfinite(ts.sum(x, 21).data)`. The `ts.*` operators already return NaN until their window is full.
+
 ## Neutralization
 
 | `neutralization` | Effect |
@@ -35,11 +39,11 @@ Use them when the unit is economically meaningful and comparable across names, o
 | `sector` / `industry` | Demean within SEC-derived `Sector` / `Industry`; removes structural group bets. |
 | `group` | Demean within caller-supplied groups (`group_column` on `FinBT`). |
 
-The live runner supports `none` and `market` only and trades long-only; see [Daily live trading](live-trading.md).
+The live runner supports `none` and `market` only; see [Daily live trading](live-trading.md).
 
 ## Styles
 
-Examples use the Alpha Studio names (`ctx`, `ts`, `cs`, `fun`, `jnp`).
+Examples assume `ts, cs, fun = ctx.ts, ctx.cs, ctx.fun` at the top of `alpha(ctx)`, and `import jax.numpy as jnp`.
 
 **Momentum:** names that rose over a medium horizon tend to keep outperforming in the short term.
 

@@ -121,6 +121,17 @@ export default function InstrumentDetailPage() {
     [barTimes],
   )
 
+  const universeSelectData = useMemo(() => {
+    const rows = universesQ.data ?? []
+    return [
+      { value: '', label: universesQ.isLoading ? 'Loading…' : rows.length ? 'Select…' : 'No universes' },
+      ...rows.map((u) => ({
+        value: u.id,
+        label: `${u.name} (${u.member_count})`,
+      })),
+    ]
+  }, [universesQ.data, universesQ.isLoading])
+
   if (!symbol) {
     return (
       <PageScaffold>
@@ -134,17 +145,6 @@ export default function InstrumentDetailPage() {
       </PageScaffold>
     )
   }
-
-  const universeSelectData = useMemo(() => {
-    const rows = universesQ.data ?? []
-    return [
-      { value: '', label: universesQ.isLoading ? 'Loading…' : rows.length ? 'Select…' : 'No universes' },
-      ...rows.map((u) => ({
-        value: u.id,
-        label: `${u.name} (${u.member_count})`,
-      })),
-    ]
-  }, [universesQ.data, universesQ.isLoading])
 
   return (
     <PageScaffold size="fluid" px={{ base: 'sm', md: 'md' }}>

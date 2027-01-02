@@ -15,7 +15,7 @@ from .risk_engine import (
     RiskVetConfig,
     RiskVetResult,
 )
-from .portfolio_manager import (
+from .sleeve_netting import (
     allocate_proportional_by_request,
     sum_target_maps,
 )

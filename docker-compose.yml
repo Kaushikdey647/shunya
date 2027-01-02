@@ -5,6 +5,9 @@
 # DATABASE_URL in this file overrides .env so the API targets the timescaledb service inside the network.
 # UI: http://localhost:8080  (nginx proxies /api to the api service)
 # API direct: http://localhost:8000  (optional; use for /docs or curl without nginx)
+# Trading: `live` serves books / kill switch, `scheduler` places the orders and updates bars after each session.
+#   Both need APCA_* paper keys in .env; real-money keys are refused unless SHUNYA_LIVE_ALLOW_REAL_MONEY=1.
+#   To run research only: docker compose up timescaledb bootstrap api ui
 #
 # The bootstrap service runs once per compose up: migrations, then (if the DB looks empty) Alpaca ingest.
 # Set SHUNYA_COMPOSE_AUTO_BOOTSTRAP=0 to run migrations only. First full ingest can take a long time.
@@ -15,6 +18,7 @@ x-api-build: &api_build
 services:
   timescaledb:
     image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
     ports:
       - "5432:5432"
     environment:
@@ -46,21 +50,56 @@ services:
 
   api:
     build: *api_build
+    restart: unless-stopped
     # Optional: repo-root .env (e.g. Alpaca, Ollama). Compose 2.24+; ignored if .env is missing.
     env_file:
       - path: .env
         required: true
     ports:
       - "8000:8000"
+    volumes:
+      - ./algorithms:/app/algorithms:ro
     environment:
       DATABASE_URL: postgresql://postgres:postgres@timescaledb:5432/shunya
       RUN_MIGRATIONS: "1"
       SHUNYA_TLS_VERIFY: ${SHUNYA_TLS_VERIFY:-}
+      SHUNYA_LIVE_URL: http://live:8001
+      SHUNYA_LIVE_TOKEN: ${SHUNYA_LIVE_TOKEN:-local-only}
     depends_on:
       timescaledb:
         condition: service_healthy
       bootstrap:
         condition: service_completed_successfully
+
+  live:
+    build: *api_build
+    entrypoint: ["/app/.venv/bin/uvicorn", "api.live_main:app", "--host", "0.0.0.0", "--port", "8001"]
+    command: []
+    env_file:
+      - path: .env
+        required: true
+    environment: &live_env
+      DATABASE_URL: postgresql://postgres:postgres@timescaledb:5432/shunya
+      RUN_MIGRATIONS: "0"
+      SHUNYA_TLS_VERIFY: ${SHUNYA_TLS_VERIFY:-}
+      SHUNYA_LIVE_TOKEN: ${SHUNYA_LIVE_TOKEN:-local-only}
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  scheduler:
+    build: *api_build
+    entrypoint: ["/app/.venv/bin/shunya-live", "run"]
+    command: []
+    env_file:
+      - path: .env
+        required: true
+    environment: *live_env
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   ui:
     build:
@@ -68,6 +107,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:80"
+    restart: unless-stopped
     depends_on:
       - api
 

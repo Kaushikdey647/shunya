@@ -47,17 +47,15 @@ def _rects_block_segment(
         if hi_y < n.y - pad or lo_y > n.y + n.h + pad:
             continue
         # horizontal segment: y fixed
-        if abs(y1 - y2) < 1e-6:
-            if n.y - pad <= y1 <= n.y + n.h + pad and not (
-                hi_x < n.x - pad or lo_x > n.x + n.w + pad
-            ):
-                return True
+        if abs(y1 - y2) < 1e-6 and n.y - pad <= y1 <= n.y + n.h + pad and not (
+            hi_x < n.x - pad or lo_x > n.x + n.w + pad
+        ):
+            return True
         # vertical segment: x fixed
-        if abs(x1 - x2) < 1e-6:
-            if n.x - pad <= x1 <= n.x + n.w + pad and not (
-                hi_y < n.y - pad or lo_y > n.y + n.h + pad
-            ):
-                return True
+        if abs(x1 - x2) < 1e-6 and n.x - pad <= x1 <= n.x + n.w + pad and not (
+            hi_y < n.y - pad or lo_y > n.y + n.h + pad
+        ):
+            return True
     return False
 
 
@@ -110,7 +108,7 @@ def _edge_segments(
         *e.points,
         (t.x + t.w * e.entry_x, t.y + t.h * e.entry_y),
     ]
-    return list(zip(pts, pts[1:]))
+    return list(zip(pts, pts[1:], strict=False))
 
 
 def _orient(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> float:

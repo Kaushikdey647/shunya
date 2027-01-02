@@ -12,7 +12,7 @@ import asyncio
 import importlib
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,6 +31,8 @@ from api.routers import (
     instruments,
     live_bridge,
     market,
+    models,
+    scenarios,
     universes,
 )
 from api.schemas import HealthResponseModel
@@ -66,10 +68,8 @@ async def lifespan(app: FastAPI):
     stop.set()
     for task in tasks:
         task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
 
 def create_app() -> FastAPI:
@@ -91,6 +91,8 @@ def create_app() -> FastAPI:
     app.include_router(indices.router)
     app.include_router(universes.router)
     app.include_router(backtests.router)
+    app.include_router(scenarios.router)
+    app.include_router(models.router)
     app.include_router(data.router)
     app.include_router(downloads.router)
     app.include_router(market.router)

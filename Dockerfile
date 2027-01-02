@@ -7,12 +7,13 @@ ENV UV_COMPILE_BYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 COPY pyproject.toml uv.lock README.md LICENSE ./
-RUN uv sync --frozen --no-dev --extra api --extra timescale --no-install-project
+RUN uv sync --frozen --no-dev --extra api --extra timescale --extra ml --no-install-project
 
 COPY shunya/ shunya/
 COPY api/ api/
+COPY algorithms/ algorithms/
 
-RUN uv sync --frozen --no-dev --extra api --extra timescale
+RUN uv sync --frozen --no-dev --extra api --extra timescale --extra ml
 
 COPY scripts/ scripts/
 COPY docker/api-entrypoint.sh /api-entrypoint.sh

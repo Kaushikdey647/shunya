@@ -2,42 +2,32 @@
 
 Assumes [Local development](local-dev.md) works (API on :8000, UI running, database migrated) and the database has daily bars for your universe ([Load market and reference data](load-market-data.md)).
 
-## 1. Pick an alpha
+## 1. Pick an algorithm
 
-Open **Studio** (`/studio`) and an alpha workspace (`/studio/:alphaId`), or create one ([Write alphas in Alpha Studio](write-alphas-in-studio.md)). You can also start from **Backtests → New** (`/backtests/new`) and choose the alpha there.
+Open **Studio** (`/studio`) and choose one. Algorithms are files; to add or change one, see [Write algorithms](write-algorithms.md).
 
-## 2. Configure the run
+## 2. Check its settings
 
-The backtest panel (same form in the workspace and on `/backtests/new`):
+The page shows the file, its `CONFIG` and its `BACKTEST` settings. Universe, benchmark, costs and test period are set in the file, not in the browser. An index uses **today's** members, so long runs have survivorship bias; [scenarios](#5-test-it-on-scenarios) do not.
 
-| Setting | Meaning |
-|---------|---------|
-| **Index universe** | members from `symbol_index_membership` (needs `sync-index-memberships`). Only indexes with members are offered. Memberships are **current** constituents, not point-in-time |
-| **Saved universe** | members of a universe from **Universes** (`/universe`) |
-| **Benchmark ticker** | saved-universe runs only, optional. Empty = cap-weighted benchmark of the members |
-| **Skip members with no OHLCV** | drop members without bars in the window instead of failing the job. Members never downloaded still prompt for a download first |
-| **Include test period** | show results through the test slice (see below) |
-| **Finstrat override** | optional JSON merged over the alpha's stored `finstrat_config` |
-| **finbt.*** | `cash`, `costs.commission`, `costs.slippage_frac`, `constraints.sector_group_column`, `validate_finite_targets` (nested `costs` / `constraints` objects mirror `CostModel` / `ConstraintsConfig`) |
+What the server does with the request (`POST /alphas/{id}/backtest`):
 
-What the server does with the request (`POST /backtests`):
-
-- **Fixed window:** daily bars over `[2020-01-01, 2026-01-01)`; any client dates or bar spec are overwritten.
-- **Tune vs test:** with *Include test period* off (default), stored metrics and series stop before **2025-01-01**, so the last year stays out-of-sample.
-- **Data source:** index and universe runs read stored bars only (`market_data_provider=timescale`) and fail up front if a member has no bars in the window, unless the skip option is on.
-- **Benchmark:** without `benchmark_ticker`, the result compares against the cap-weighted total return of the run's own members (previous-session weights from point-in-time SEC shares × close). An explicit ticker such as `SPY` needs its own bars in the database. Index runs always use the member benchmark in the UI.
+- **Window:** daily bars from 2016-01-01 to the last session whose bars are due (four hours after its close).
+- **Tune vs test:** without `include_test_period` (default), stored metrics and series stop before **2025-01-01**, so everything after stays out-of-sample.
+- **Data source:** index and universe runs read stored bars only (`market_data_provider=timescale`) and fail up front if a member has no bars in the window, unless `skip_missing` is on.
+- **Benchmark:** without `benchmark`, the result compares against the cap-weighted total return of the run's own members (previous-session weights from point-in-time SEC shares × close). An explicit ticker such as `SPY` needs its own bars in the database.
 - **Fundamentals:** an alpha that references `fun.*` gets SEC fundamentals attached automatically.
 
 ## 3. Run and follow progress
 
-Submit with **Run backtest** (⌘/Ctrl+Enter in the workspace). The job is queued in Postgres and picked up by the worker loop inside the API process.
+Submit with **Run backtest** (⌘/Ctrl+Enter). The job is queued in Postgres and picked up by the worker loop inside the API process.
 
 - **Backtests** (`/backtests`) lists jobs and their status (`queued`, `running`, `succeeded`, `failed`).
-- The detail page (`/backtests/:jobId`) polls `GET /backtests/{job_id}` and loads `GET /backtests/{job_id}/result` on success. The Studio workspace also shows the job's execution log (`GET /backtests/{job_id}/logs`).
+- The detail page (`/backtests/:jobId`) polls `GET /backtests/{job_id}` and loads `GET /backtests/{job_id}/result` on success. The Studio page also shows the job's execution log (`GET /backtests/{job_id}/logs`).
 
 ## 4. Read the results
 
-A metrics strip, a performance chart indexed to 100 against the benchmark, and tearsheets: monthly returns heatmap, turnover, sector exposure, return distribution, rolling Sharpe, target weights.
+A metrics strip, a performance chart indexed to 100 against the benchmark, and tearsheets: monthly returns heatmap, turnover, sector exposure, return distribution, rolling Sharpe, target weights, returns by calendar year and the return at higher trading costs.
 
 ![Backtest detail: KPIs and performance](../backtest-1.png)
 
@@ -45,14 +35,22 @@ A metrics strip, a performance chart indexed to 100 against the benchmark, and t
 
 In Studio, **AI review** can summarize the numbers when Ollama is configured. What the metrics mean: [Alpha evaluation](../concepts/alpha-evaluation.md).
 
+## 5. Test it on scenarios
+
+**Scenarios** (`/scenarios`) runs the alpha on 12 market events with a point-in-time universe ([how it works](../concepts/strategy-and-backtest.md#scenario-suites)). Judge an alpha there before a single long run: look for a positive excess return in most events, a similar result with changed parameters, and an edge that survives doubled costs.
+
 ## Troubleshooting
 
 | Symptom | Check |
 |---------|-------|
 | Job stays `queued` | the API process is running with the same `DATABASE_URL` as the UI's API; check its logs |
-| "No daily bars in range" | ingest the missing tickers (`ingest-bars --symbols ...`), or enable the skip option |
+| "No daily bars in range" | ingest the missing tickers (`ingest-bars --symbols ...`), or set `skip_missing` in the file |
 | Index list empty | run `shunya-timescale sync-index-memberships` |
 | Benchmark shows an error | for the member benchmark, members need SEC shares (`ingest-companyfacts`); for a ticker, ingest its bars |
+
+## Limits on stored results
+
+Metrics, the equity curve and the benchmark always cover the whole run. To keep results small, four detail histories keep only their latest rows: target weights, group exposure and exposure (500 rebalances each) and trade events (2,000). On a long run, those charts and tables therefore start later than the equity curve. The limits (`max_target_history_points`, `max_group_exposure_history_points`, `max_exposure_history_points`, `max_trade_events`) are on the Settings page and apply to new runs.
 
 ## See also
 

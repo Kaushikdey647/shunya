@@ -8,10 +8,12 @@ import os
 import sys
 from datetime import date
 from pathlib import Path
-from typing import List, Sequence
+from collections.abc import Sequence
 
 from shunya.db.engine import database_url, get_engine
 from shunya.db.migrate import upgrade
+from shunya.env_file import load_env_file
+from shunya.enums import BarDataset
 
 from . import alpaca_ingest as ai
 from .companyfacts_sync import (
@@ -21,6 +23,7 @@ from .companyfacts_sync import (
     tradable_ciks,
 )
 from .alpaca_write import index_tickers
+from .factors import sync_factors
 from .index_membership_sync import load_py_ticker_index_union, sync_symbol_index_memberships
 from .reference_sync import SecClient, pad_cik, sec_user_agent, sync_reference
 
@@ -53,7 +56,7 @@ def _extract_database_url_from_argv(argv: Sequence[str]) -> tuple[list[str], str
     return out, found
 
 
-def _parse_symbols(s: str) -> List[str]:
+def _parse_symbols(s: str) -> list[str]:
     return [x.strip() for x in s.replace(",", " ").split() if x.strip()]
 
 
@@ -93,6 +96,8 @@ def cmd_ingest_bars(args: argparse.Namespace) -> int:
         limit=args.db_limit,
         offset=int(args.db_offset or 0),
         feed=args.feed,
+        dataset=BarDataset(args.dataset),
+        top=args.top,
         corporate_actions=not args.skip_corporate_actions,
     )
     stats["empty"] = len(stats["empty"])
@@ -122,6 +127,12 @@ def cmd_update_daily(args: argparse.Namespace) -> int:
 def cmd_migrate(_: argparse.Namespace) -> int:
     """Upgrade the schema to the latest Alembic revision."""
     upgrade()
+    return 0
+
+
+def cmd_sync_factors(_: argparse.Namespace) -> int:
+    """Load daily Fama-French factors into ``ff_factors_daily``."""
+    print(f"sync-factors: {sync_factors(get_engine())} days")
     return 0
 
 
@@ -197,6 +208,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Populate symbol_index_membership (+ symbols names) from PyTickerSymbols (SP100, SP500, …)",
     )
 
+    sub.add_parser("sync-factors", help="Load daily Fama-French factors into the DB (used by backtest reports)")
+
     p_b = sub.add_parser(
         "ingest-bars",
         help="Alpaca raw daily bars + calendar + corporate actions into alpaca_bars_daily (needs APCA_* keys)",
@@ -210,12 +223,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     b_sym.add_argument(
         "--scope",
-        choices=["tradable", "data", "all"],
-        help="Symbols from the DB: tradable, has_alpaca_data, or all (probes delisted names for data too)",
+        choices=["tradable", "data", "assets", "all"],
+        help="Symbols from the DB: tradable, has_alpaca_data, every Alpaca asset incl. delisted, or all",
     )
     p_b.add_argument("--start", required=True, help="YYYY-MM-DD (SIP history begins 2016)")
     p_b.add_argument("--end", required=True, help="YYYY-MM-DD; clamped to 15 min before now, open sessions skipped")
     p_b.add_argument("--feed", choices=["sip", "iex"], default="sip", help="iex only as a fallback")
+    p_b.add_argument(
+        "--dataset", choices=[d.value for d in BarDataset], default="daily",
+        help="preclose also builds the bars that close-mode alphas use (30 minutes before the close)",
+    )
+    p_b.add_argument(
+        "--top", type=int, default=None,
+        help="Keep only symbols that were among the top N by dollar volume in some month of the range",
+    )
     p_b.add_argument("--skip-corporate-actions", action="store_true")
     p_b.add_argument("--db-limit", type=int, default=None)
     p_b.add_argument("--db-offset", type=int, default=0)
@@ -262,7 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901
     """Parse argv, require a Postgres DSN, and dispatch the selected subcommand."""
     argv = list(sys.argv[1:] if argv is None else argv)
     argv, argv_durl = _extract_database_url_from_argv(argv)
@@ -291,6 +312,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_sync_reference(args)
     if args.cmd == "sync-index-memberships":
         return cmd_sync_index_memberships(args)
+    if args.cmd == "sync-factors":
+        return cmd_sync_factors(args)
     if args.cmd == "ingest-bars":
         return cmd_ingest_bars(args)
     if args.cmd == "ingest-corporate-actions":
@@ -302,5 +325,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 1
 
 
+def console() -> int:
+    """Console-script entry point: like :func:`main`, with the variables of a local ``.env``."""
+    load_env_file()
+    return main()
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(console())

@@ -3,15 +3,10 @@
 from __future__ import annotations
 
 from typing import Any
-from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
 from scipy import stats
-
-from shunya.data.ff_factors import fetch_ff_factors_daily
-
-FactorFrameFn = Callable[[], pd.DataFrame]
 
 
 def compute_return_quantiles(returns: pd.Series) -> dict[str, Any]:
@@ -85,6 +80,25 @@ def compute_tearsheet_summary(
     }
 
 
+def compute_yearly_returns(equity: pd.DataFrame) -> list[dict[str, Any]]:
+    """Return, Sharpe and worst drawdown per calendar year (a strategy should not live off one of them)."""
+    r = equity["Equity"].astype(float).pct_change().dropna() if len(equity) else pd.Series(dtype=float)
+    out = []
+    for year, x in r.groupby(pd.DatetimeIndex(r.index).year):
+        level = (1.0 + x).cumprod()
+        std = float(x.std(ddof=1)) if len(x) > 1 else 0.0
+        out.append(
+            {
+                "year": int(year),
+                "return_pct": float((level.iloc[-1] - 1.0) * 100.0),
+                "sharpe_ratio": float(np.sqrt(252.0) * x.mean() / std) if std > 0 else None,
+                "max_drawdown_pct": float(-(level / level.cummax().clip(lower=1.0) - 1.0).min() * 100.0),
+                "n_bars": int(len(x)),
+            }
+        )
+    return out
+
+
 def _single_factor_ols(
     y: np.ndarray,
     x: np.ndarray,
@@ -117,15 +131,14 @@ def _single_factor_ols(
 
 def compute_ff_single_factor(
     equity: pd.DataFrame,
-    *,
-    fetch_factors: FactorFrameFn | None = None,
+    factors: pd.DataFrame,
 ) -> dict[str, Any]:
     """
     Univariate CAPM-style regressions: (R - RF) ~ alpha + beta * F for F in Mkt-RF, SMB, HML.
 
-    Uses daily Fama–French factors; strategy returns are aligned on calendar dates (normalized).
+    ``factors`` are daily Fama–French returns as decimals (columns ``Mkt-RF``, ``SMB``, ``HML``, ``RF``), e.g.
+    from :func:`shunya.data.timescale.factors.load_factors`; strategy returns are aligned on calendar dates.
     """
-    fetch_factors = fetch_factors or fetch_ff_factors_daily
     out: dict[str, Any] = {"factors": {}, "error": None}
     if equity.empty or "Equity" not in equity.columns:
         out["error"] = "empty_equity"
@@ -136,12 +149,10 @@ def compute_ff_single_factor(
     if len(r) < 10:
         out["error"] = "insufficient_returns"
         return out
-    try:
-        ff = fetch_factors()
-    except Exception as exc:  # noqa: BLE001
-        out["error"] = f"ff_fetch_failed:{exc}"
+    if factors.empty:
+        out["error"] = "no_factors"
         return out
-    ff = ff.copy()
+    ff = factors.copy()
     ff.index = pd.DatetimeIndex(ff.index).normalize()
     joined = pd.concat([r.rename("R"), ff], axis=1, join="inner").dropna()
     if len(joined) < 10:

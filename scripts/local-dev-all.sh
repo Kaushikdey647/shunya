@@ -88,7 +88,7 @@ done
 [ "${ready}" -eq 1 ] || die "timescaledb did not become ready in time (docker compose logs timescaledb?)"
 
 info "syncing Python dependencies (dev, api, timescale)"
-uv sync --extra dev --extra api --extra timescale
+uv sync --extra dev --extra api --extra timescale --extra ml
 
 export DATABASE_URL="$(pick_database_url)"
 info "running Timescale migrations"

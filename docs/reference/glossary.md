@@ -3,7 +3,7 @@
 | Term | Meaning |
 |------|---------|
 | **Alpha (finance)** | Cross-sectional score \(s_{i,t}\) used to rank or weight names; see [Alpha design](../concepts/alpha-design.md). |
-| **Alpha (product)** | A named strategy: Python body (`source_code`) plus FinStrat config, stored via `/alphas`. |
+| **Algorithm** | A Python file in `algorithms/` with `alpha(ctx)`, `CONFIG` and `BACKTEST`. The API and database call it an alpha (`/alphas`). |
 | **`AlphaContext` (`ctx`)** | What an alpha function receives: OHLCV fields, fundamentals (`ctx.fun.*`), features and operators. |
 | **`alpaca_bars_daily`** | Raw daily Alpaca bars per symbol, session and feed; adjusted at read time. |
 | **`api_runtime_config`** | Database overlay for runtime tunables; read by `GET /settings/app`, written by `PATCH /settings/app`. |
@@ -11,8 +11,8 @@
 | **Book / sleeve** | Live runner grouping: one active book holds sleeves, each a deployed strategy version with its own ledger. |
 | **`cross_section` (`cs`)** | Cross-sectional operators (`rank`, `zscore`, …) on per-session vectors. |
 | **Feed** | Alpaca bar feed: `sip` (all exchanges, default for stored history) or `iex` (fallback). |
-| **`finTs`** | Multi-ticker panel builder: OHLCV, features, optional fundamentals and classifications, trading calendar. |
-| **`FinBT`** | JAX simulator that runs a FinStrat's whole-panel weights over its `finTs` panel with costs, constraints and daily rebalancing. |
+| **`FinTs`** | Multi-ticker panel builder: OHLCV, features, optional fundamentals and classifications, trading calendar. |
+| **`FinBT`** | JAX simulator that runs a FinStrat's whole-panel weights over its `FinTs` panel with costs, constraints and daily rebalancing. |
 | **`FinStrat`** | Binds a panel to `alpha(ctx) -> weights` with neutralization, decay, truncation and temporal modes. |
 | **`fun.*`** | Point-in-time SEC XBRL fundamentals exposed to alphas; visible from the session after the filing date. |
 | **`has_alpaca_data`** | Symbol flag: Alpaca serves bars for it. Entities without data are skipped outside ticker info. |

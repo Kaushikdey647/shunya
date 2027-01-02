@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from shunya.enums import BookStatus, ControlState, KillLevel, OrderSide, RunStatus, SleeveStatus
+from shunya.enums import BookStatus, ControlState, ExecutionMode, KillLevel, OrderSide, RunStatus, SleeveStatus
 
 
 class IdOut(BaseModel):
@@ -27,8 +27,8 @@ class VersionOut(BaseModel):
 
     id: str
     name: str
-    finstrat_config: Dict[str, Any]
-    constraints: Dict[str, Any]
+    finstrat_config: dict[str, Any]
+    constraints: dict[str, Any]
     n_tickers: int
     lookback_days: int
     created_at: datetime
@@ -40,7 +40,7 @@ class AuditOut(BaseModel):
     ts: datetime
     actor: str
     action: str
-    detail: Dict[str, Any]
+    detail: dict[str, Any]
 
 
 class SleeveOut(BaseModel):
@@ -63,19 +63,19 @@ class BookOut(BaseModel):
     name: str
     status: BookStatus
     capital_fraction: float
-    risk_config: Dict[str, Any]
-    hwm_equity: Optional[float] = None
-    last_equity: Optional[float] = None
-    sleeves: Optional[List[SleeveOut]] = None
+    risk_config: dict[str, Any]
+    hwm_equity: float | None = None
+    last_equity: float | None = None
+    sleeves: list[SleeveOut] | None = None
 
 
 class SleevePatchOut(BaseModel):
     """Echo of the applied sleeve patch."""
 
     id: str
-    weight: Optional[float] = None
-    status: Optional[SleeveStatus] = None
-    ramp_days: Optional[int] = None
+    weight: float | None = None
+    status: SleeveStatus | None = None
+    ramp_days: int | None = None
 
 
 class RunOut(BaseModel):
@@ -83,13 +83,14 @@ class RunOut(BaseModel):
 
     id: str
     book_id: str
+    mode: ExecutionMode = ExecutionMode.OPEN
     session_date: date
     signal_date: date
     status: RunStatus
-    error: Optional[str] = None
-    equity: Optional[float] = None
-    detail: Dict[str, Any]
-    created_at: Optional[datetime] = None
+    error: str | None = None
+    equity: float | None = None
+    detail: dict[str, Any]
+    created_at: datetime | None = None
 
 
 class TargetOut(BaseModel):
@@ -111,17 +112,50 @@ class OrderOut(BaseModel):
     side: OrderSide
     qty: int
     status: str
-    alpaca_id: Optional[str] = None
+    alpaca_id: str | None = None
     filled_qty: float
-    filled_avg_price: Optional[float] = None
-    error: Optional[str] = None
+    filled_avg_price: float | None = None
+    signal_price: float | None = Field(default=None, description="Price the order was sized on.")
+    error: str | None = None
 
 
 class RunDetailOut(RunOut):
     """Run with sleeve targets and orders."""
 
-    targets: List[TargetOut]
-    orders: List[OrderOut]
+    targets: list[TargetOut]
+    orders: list[OrderOut]
+
+
+class TradeOut(BaseModel):
+    """One fill from Alpaca; the order fields are empty for trades outside a run."""
+
+    id: str
+    filled_at: datetime
+    symbol: str
+    side: str
+    qty: float
+    price: float
+    alpaca_order_id: str
+    client_order_id: str | None = None
+    run_id: str | None = None
+    signal_price: float | None = None
+    slippage_bps: float | None = Field(default=None, description="Cost against the signal price; positive is worse.")
+
+
+class FillMismatchOut(BaseModel):
+    """An order whose recorded quantity differs from Alpaca's fills."""
+
+    client_order_id: str
+    symbol: str
+    recorded_qty: float
+    alpaca_qty: float
+
+
+class TradeLogOut(BaseModel):
+    """Trade log, newest first, with the result of the check."""
+
+    trades: list[TradeOut]
+    mismatches: list[FillMismatchOut]
 
 
 class KillOut(BaseModel):
@@ -129,12 +163,12 @@ class KillOut(BaseModel):
 
     model_config = ConfigDict(extra="allow")  # engage_kill adds step keys (flag_set, orders_cancelled, ...)
 
-    route: Optional[str] = None
-    level: Optional[KillLevel] = None
-    hosted_error: Optional[str] = None
-    warning: Optional[str] = None
-    orders_cancelled: Optional[int] = None
-    positions_closed: Optional[int] = None
+    route: str | None = None
+    level: KillLevel | None = None
+    hosted_error: str | None = None
+    warning: str | None = None
+    orders_cancelled: int | None = None
+    positions_closed: int | None = None
 
 
 class DeployOut(BaseModel):
@@ -142,4 +176,4 @@ class DeployOut(BaseModel):
 
     version_id: str
     n_tickers: int
-    sleeve_id: Optional[str] = None
+    sleeve_id: str | None = None

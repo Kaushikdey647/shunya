@@ -4,22 +4,29 @@ from __future__ import annotations
 
 import os
 from contextlib import nullcontext
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Connection, create_engine, text
 
+from api.repositories import scenario_suites as suites
+from api.schemas import BacktestCreate
+from api.schemas.scenarios import SuiteCreate
 from shunya.data.timescale import alpaca_ingest as ai
 from shunya.data.timescale import alpaca_write as aw
 from shunya.data.timescale import reference_sync as rs
 from shunya.data.timescale.alpaca_provider import assemble_panel, read_raw
-from shunya.data.timescale.sec_facts_provider import latest_market_caps
+from shunya.data.timescale.liquidity import liquidity_rank, monthly_members
+from shunya.data.timescale.companyfacts_sync import SecFactRow, upsert_sec_facts
+from shunya.data.timescale.sec_facts_provider import _load_raw_facts, latest_market_caps
 from shunya.db.engine import get_engine, sqlalchemy_url
 from shunya.db.migrate import include_object, upgrade
 from shunya.db.models import Base
-from shunya.enums import Feed
+from shunya.enums import Feed, LiquidityTier
+from shunya.live.broker import FillView
+from shunya.live.store import OrderRow, PostgresLiveStore
 
 pytestmark = pytest.mark.timescale
 
@@ -130,8 +137,8 @@ def test_alpaca_bar_upsert_and_action_factors(db: Connection) -> None:
         return {"symbol_id": sid, "session_date": date.fromisoformat(d), "feed": "sip", "open": c, "high": c,
                 "low": c, "close": c, "volume": 100, "vwap": c, "trade_count": 5}
 
-    db.execute(aw._upsert_bars_stmt(), [bar("2099-02-02", 99.0), bar("2099-02-03", 100.0)])
-    db.execute(aw._upsert_bars_stmt(), [bar("2099-02-03", 101.0)])  # late correction
+    aw.upsert_bar_rows(db, [bar("2099-02-02", 99.0), bar("2099-02-03", 100.0)])
+    aw.upsert_bar_rows(db, [bar("2099-02-03", 101.0)])  # late correction
     agg = db.execute(text("SELECT count(*), max(close) FROM alpaca_bars_daily WHERE symbol_id = :sid"), {"sid": sid})
     assert tuple(agg.one()) == (2, 101.0)
     aid = "00000000-0000-0000-0000-0000000000aa"
@@ -165,6 +172,20 @@ def test_timescale_alpaca_provider_reads_gaps_and_adjusts(db: Connection) -> Non
     out = assemble_panel(bars, events, last, cal, ["__SHY_P__"])
     assert len(out) == 3 and out["Close"].isna().sum() == 1
     assert out.loc["2098-03-02", "Close"] == 50.0 and out.loc["2098-03-04", "Close"] == 100.0
+
+
+def test_sec_facts_upsert_takes_repeats_and_updates(db: Connection) -> None:
+    db.execute(text("INSERT INTO sec_companies (cik) VALUES ('0009999994')"))
+    day = date(2099, 3, 31)
+
+    def fact(val: float, accn: str = "a") -> SecFactRow:
+        return SecFactRow("0009999994", "us-gaap", "Revenues", "USD", None, day, val, 2099, "Q1", "10-Q", day, accn)
+
+    assert upsert_sec_facts(db, []) == 0
+    assert upsert_sec_facts(db, [fact(1.0), fact(2.0), fact(3.0, "b")]) == 2
+    upsert_sec_facts(db, [fact(4.0)])
+    stored = db.execute(text("SELECT accn, val FROM sec_facts WHERE cik = '0009999994' ORDER BY accn")).all()
+    assert [tuple(r) for r in stored] == [("a", 4.0), ("b", 3.0)]
 
 
 def test_latest_market_caps_shares_times_close(db: Connection) -> None:
@@ -235,3 +256,102 @@ def test_index_sync_replaces_members_and_cleans_sp100_universe(timescale_dsn: st
             tx.rollback()
     assert index == ["__SHY_NEW__"]
     assert "__SHY-PK__" not in members and {"__SHY_USER__", "__SHY_NEW__"} <= set(members)
+
+
+def test_liquidity_uses_the_classification_of_the_time(db: Connection) -> None:
+    days = [date(2099, 1, 1) + timedelta(days=i) for i in range(60)]
+    sid = db.execute(text("INSERT INTO symbols (ticker, name) VALUES ('ZZREUSE', 'Old Widgets Inc') RETURNING id")).scalar_one()
+    for d in days:
+        db.execute(
+            text(
+                "INSERT INTO alpaca_bars_daily (symbol_id, session_date, feed, open, high, low, close, volume) "
+                "VALUES (:s, :d, 'sip', 10, 10, 10, 10, 1000000)"
+            ),
+            {"s": sid, "d": d},
+        )
+    rs.record_classifications(db, date(2099, 1, 1))
+    db.execute(text("UPDATE symbols SET name = 'Widgets 2X ETF' WHERE id = :s"), {"s": sid})
+    assert rs.record_classifications(db, date(2099, 2, 25)) == 1
+    assert rs.record_classifications(db, date(2099, 2, 26)) == 0
+    for month in ("2099-02-16", "2099-03-02"):
+        _session(db, month)
+    members = monthly_members(db, date(2099, 2, 1), date(2099, 4, 1), LiquidityTier.TOP100)
+    assert members["ZZREUSE"].tolist() == [True, False]  # an operating company first, a fund from 25 February
+    assert "ZZREUSE" in liquidity_rank(db, date(2099, 2, 24), 10)
+    assert "ZZREUSE" not in liquidity_rank(db, date(2099, 3, 1), 10)
+
+
+def test_daily_update_keeps_index_members_that_stopped_trading(db: Connection) -> None:
+    for ticker, member in (("ZZGONE", False), ("ZZMEMBER", True)):
+        sid = db.execute(
+            text("INSERT INTO symbols (ticker, has_alpaca_data) VALUES (:t, true) RETURNING id"), {"t": ticker}
+        ).scalar_one()
+        db.execute(
+            text("INSERT INTO bar_ingest_windows (symbol_id, feed, start_date, end_date) VALUES (:s, 'sip', '2024-01-02', '2024-01-31')"),
+            {"s": sid},
+        )
+        if member:
+            db.execute(text("INSERT INTO symbol_index_membership (symbol_id, index_code) VALUES (:s, 'SP100')"), {"s": sid})
+    tracked = aw.symbols_to_ingest(db, "tracked")
+    assert "ZZMEMBER" in tracked and "ZZGONE" not in tracked
+
+
+def test_trade_log_joins_orders_and_finds_differences(db: Connection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("shunya.live.store.base.connect", lambda dsn: nullcontext(db))
+    store = PostgresLiveStore("unused")
+    book = db.execute(text("INSERT INTO live_books (name, status) VALUES ('zz-test', 'inactive') RETURNING id")).scalar_one()
+    run = db.execute(
+        text(
+            "INSERT INTO live_runs (book_id, session_date, signal_date, status) "
+            "VALUES (:b, '2099-01-05', '2099-01-02', 'reconciled') RETURNING id"
+        ),
+        {"b": book},
+    ).scalar_one()
+    for coid, filled in (("zz-ok", 5), ("zz-off", 3)):
+        store.upsert_order(OrderRow(str(run), coid, "ZZ", "buy", 5, "filled", alpaca_id=f"a-{coid}", filled_qty=filled, signal_price=10.0))
+    at = datetime(2099, 1, 5, 14, 30, tzinfo=UTC)
+    fills = [FillView(f"zz{n}", order, "ZZ", "buy", qty, 10.1, at) for n, order, qty in
+             ((1, "a-zz-ok", 2.0), (2, "a-zz-ok", 3.0), (3, "a-zz-off", 5.0), (4, "manual", 1.0))]
+    assert len(store.insert_fills(fills)) == 4 and store.insert_fills(fills) == []
+    assert store.last_fill_at() == at
+    orders = {t["id"]: t["client_order_id"] for t in store.list_trades(limit=4)}
+    assert orders == {"zz1": "zz-ok", "zz2": "zz-ok", "zz3": "zz-off", "zz4": None}
+    ours = [m for m in store.fill_mismatches() if m["symbol"] == "ZZ"]
+    assert ours == [{"client_order_id": "zz-off", "symbol": "ZZ", "recorded_qty": 3.0, "alpaca_qty": 5.0}]
+
+
+def test_only_an_identical_unfinished_suite_is_found_again(db: Connection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(suites, "connect", lambda: nullcontext(db))
+    alpha = db.execute(
+        text("INSERT INTO api_alphas (name, source_code) VALUES ('suite-test', 'x') RETURNING id")
+    ).scalar_one()
+    body, code = SuiteCreate(alpha_id=str(alpha), tier="top100"), {"source_code": "x", "finstrat_config": {}}
+    job = BacktestCreate(alpha_id=str(alpha), fin_ts={"ticker_list": ["A", "B"], "start_date": "2020-01-01", "end_date": "2021-01-01"})
+
+    def found(b: SuiteCreate = body, c: dict = code) -> str | None:
+        with suites.unfinished_suite(b, c) as suite_id:
+            return suite_id
+
+    assert found() is None
+    first = suites.insert_suite(body, [], [("covid_crash_2020", job)], code)
+    assert found() == first
+    assert found(body.model_copy(update={"warmup_days": 77})) is None
+    assert found(c={**code, "source_code": "y"}) is None
+    db.execute(text("UPDATE api_backtest_jobs SET status = 'succeeded' WHERE suite_id = :s"), {"s": first})
+    assert found() is None
+
+
+def test_repeated_figures_load_once_and_dollars_win(db: Connection) -> None:
+    db.execute(text("INSERT INTO sec_companies (cik, name) VALUES ('0999999902', 'Two Currencies')"))
+    _symbol(db, "ZZCUR", cik="0999999902")
+    rows = [("USD", 10.0, "2021-02-01"), ("CNY", 70.0, "2021-02-01"), ("USD", 10.0, "2022-02-01")]
+    for k, (unit, val, filed) in enumerate(rows):
+        db.execute(
+            text(
+                "INSERT INTO sec_facts (cik, taxonomy, concept, unit, period_end, val, filed, accn) "
+                "VALUES ('0999999902', 'us-gaap', 'Assets', :u, '2020-12-31', :v, :f, :a)"
+            ),
+            {"u": unit, "v": val, "f": filed, "a": f"zz-{k}"},
+        )
+    facts = _load_raw_facts(db, tickers=["ZZCUR"])["ZZCUR"]
+    assert [(f.unit, f.val, f.filed) for f in facts] == [("CNY", 70.0, date(2021, 2, 1)), ("USD", 10.0, date(2021, 2, 1))]

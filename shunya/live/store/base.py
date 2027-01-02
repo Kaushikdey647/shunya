@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from shunya.db.engine import connect, database_url
 
@@ -19,7 +19,7 @@ class LiveStoreBase:
             res = conn.execute(stmt, params)
             return list(res.mappings()) if res.returns_rows else []
 
-    def _first(self, stmt: Any) -> Optional[Any]:
+    def _first(self, stmt: Any) -> Any | None:
         """First row of ``stmt`` as a mapping, or ``None``."""
         rows = self._execute(stmt)
         return rows[0] if rows else None

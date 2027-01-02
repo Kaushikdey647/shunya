@@ -1,20 +1,22 @@
-"""FinStrat: BRAIN-style alpha pipeline (decay, truncate, neutralize, scale) on finTs panels."""
+"""FinStrat: BRAIN-style alpha pipeline (decay, truncate, neutralize, scale) on FinTs panels."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, ClassVar
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
+from pydantic import ConfigDict
 
 from ..time.types import to_session_date
-from ..enums import DecayMode, NanPolicy, Neutralization, TemporalMode, TradingAxisMode
-from ..data.fints import ContextOhlcvTensorBundle, finTs
+from ..enums import DecayMode, ExecutionMode, Exposure, NanPolicy, Neutralization, TemporalMode, TradingAxisMode
+from ..data.fints import ContextOhlcvTensorBundle, FinTs
+from ..data.panel_tensors import require_group_labels
 from . import cross_section
 from .alpha_context import AlphaContext, AlphaSeries
 
@@ -26,7 +28,7 @@ class SignalPanel:
     """
     Output of :meth:`FinStrat.weights`: one row per execution bar of the panel calendar.
 
-    ``weights`` rows sum to gross 1 on rebalance bars (0 for names outside the bar's
+    ``weights`` rows sum to gross 1 on rebalance bars, or less with ``exposure='signal'`` (0 for names outside the bar's
     universe and on non-rebalance bars). ``tradable[t]`` is the universe used at bar
     ``t`` (finite OHLCV on its signal bar); ``rebalance[t]`` is False where no name was
     tradable (warm-up rows before ``signal_delay``, empty universes).
@@ -41,7 +43,7 @@ class SignalPanel:
 
 @partial(
     jax.jit,
-    static_argnames=("decay_mode", "decay_window", "truncation", "neutralization", "num_groups"),
+    static_argnames=("decay_mode", "decay_window", "truncation", "neutralization", "num_groups", "long_only", "exposure"),
 )
 def _post_alpha_pipeline(  # noqa: PLR0913 — jitted panel pipeline; decay/max_weight traced
     raw: jnp.ndarray,
@@ -56,15 +58,18 @@ def _post_alpha_pipeline(  # noqa: PLR0913 — jitted panel pipeline; decay/max_
     truncation: float,
     neutralization: Neutralization,
     num_groups: int,
+    long_only: bool,
+    exposure: Exposure,
 ) -> jnp.ndarray:
     """
-    Decay → truncate → neutralize → gross-1 scaling → per-name cap over a ``(T, n)`` panel.
+    Decay → truncate → neutralize → drop shorts (``long_only``) → gross-1 scaling → per-name cap
+    over a ``(T, n)`` panel. ``exposure=signal`` only scales down to gross 1, and a cap leaves the rest in cash.
 
     ``active[t]`` marks the names traded at bar ``t``; decay state only advances there,
     as it did when the pipeline ran bar by bar. ``max_weight <= 0`` disables the cap.
 
     Compile-time keys (one XLA compile per distinct combination): ``decay_mode``, ``decay_window``,
-    ``truncation``, ``neutralization`` (``StrEnum``, hashable) and ``num_groups``. ``decay`` and
+    ``truncation``, ``neutralization`` (``StrEnum``, hashable), ``num_groups``, ``long_only`` and ``exposure``. ``decay`` and
     ``max_weight`` are traced, so sweeping them does not recompile.
     """
     n = raw.shape[1]
@@ -110,12 +115,42 @@ def _post_alpha_pipeline(  # noqa: PLR0913 — jitted panel pipeline; decay/max_
         s = jnp.where(active, cross_section.neutralize_market(s), nan)
     elif neutralization.is_grouped:
         s = jnp.where(active, cross_section.neutralize_group_codes(s, codes, num_groups), nan)
+    if long_only:
+        s = jnp.maximum(s, 0.0)  # NaN (inactive) stays NaN
+    if exposure is Exposure.SIGNAL:
+        w = jnp.where(jnp.isfinite(s), s, 0.0)
+        w = w / jnp.maximum(jnp.sum(jnp.abs(w), axis=-1, keepdims=True), 1.0)
+        w = jnp.where(max_weight > 0, jnp.clip(w, -max_weight, max_weight), w)
+        return jnp.where(active, w, 0.0)
     w = cross_section.scale(s)
     clipped = jnp.clip(w, -max_weight, max_weight)
     g = jnp.sum(jnp.abs(clipped), axis=-1, keepdims=True)
     capped = jnp.where(g > 0, clipped / jnp.where(g > 0, g, 1.0), 0.0)
     w = jnp.where(max_weight > 0, capped, w)
     return jnp.where(active, w, 0.0)
+
+
+@partial(jax.jit, static_argnames=("window",))
+def _scale_to_volatility(w: jnp.ndarray, returns: jnp.ndarray, target: jnp.ndarray, *, window: int) -> jnp.ndarray:
+    """Shrink each row so the portfolio's yearly volatility is at most ``target``.
+
+    The estimate is what today's weights would have returned on each of the last ``window`` days. That equals
+    ``w' C w`` with the sample covariance ``C`` of all names, so names that move together count as one big risk.
+    Rows without ``window`` days of history hold nothing.
+    """
+    clean = jnp.where(jnp.isfinite(returns), returns, 0.0)
+
+    def add(k, acc):
+        total, squares = acc
+        past = jnp.sum(w * jnp.roll(clean, k, axis=0), axis=-1)
+        return total + past, squares + past**2
+
+    zeros = jnp.zeros(w.shape[0], jnp.float32)
+    total, squares = jax.lax.fori_loop(0, window, add, (zeros, zeros))
+    variance = jnp.maximum(squares - total**2 / window, 0.0) / (window - 1)
+    shrink = jnp.minimum(1.0, target / jnp.maximum(jnp.sqrt(variance * 252.0), 1e-6))
+    # Row 0 has no return, so a full window ends at row ``window`` at the earliest.
+    return jnp.where(jnp.arange(w.shape[0]) >= window, shrink, 0.0)[:, None] * w
 
 
 @dataclass(frozen=True)
@@ -127,12 +162,23 @@ class FinStratParams:
     - ``decay_mode`` / ``decay`` / ``decay_window``: ``ema`` with coefficient in ``[0, 1)``,
       or ``linear`` (BRAIN integer window ``>= 1``).
     - ``signal_delay``: lag in bars on the panel calendar (``1`` = prior bar).
-    - ``nan_policy``: ``strict`` raises on non-finite raw scores; ``zero_fill`` zeroes them.
+    - ``nan_policy``: ``strict`` raises on non-finite raw scores; ``zero_fill`` gives
+      those names no position that day, and the cross-section leaves them out.
     - ``neutralization``: ``market`` (demean), ``none``, ``sector`` / ``industry``, or ``group``
       (demean within the ``group_column`` passed to :meth:`FinStrat.weights`).
     - ``truncation``: symmetric winsor fraction in ``[0, 0.5)``.
     - ``max_single_weight``: optional per-name cap as a fraction of gross.
+    - ``execution_mode``: ``open`` (full bar of T, fill at T+1's open) or ``close`` (pre-close bar of T, fill
+      at T's close). The panel must be loaded in the same mode.
+    - ``long_only``: ``True`` is buy only: negative scores are dropped after neutralization. ``False`` shorts
+      them, in backtests and live. Deploying needs the setting spelled out.
+    - ``target_volatility``: optional limit for the portfolio's yearly volatility (``0.15`` is 15%), from the joint
+      movement of all held names over ``volatility_days``. Above it every position shrinks and the rest is cash.
+    - ``exposure``: ``full`` rescales every day to gross 1. ``signal`` reads the scores as portfolio fractions: a
+      gross below 1 leaves the rest in cash, a gross above 1 is scaled down to 1.
     """
+
+    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
     decay_mode: DecayMode = DecayMode.EMA
     decay: float = 0.0
@@ -143,6 +189,11 @@ class FinStratParams:
     neutralization: Neutralization = Neutralization.MARKET
     truncation: float = 0.0
     max_single_weight: float | None = None
+    execution_mode: ExecutionMode = ExecutionMode.OPEN
+    long_only: bool = False
+    exposure: Exposure = Exposure.FULL
+    target_volatility: float | None = None
+    volatility_days: int = 63
 
     def __post_init__(self) -> None:
         set_ = partial(object.__setattr__, self)
@@ -150,6 +201,13 @@ class FinStratParams:
         set_("nan_policy", NanPolicy(self.nan_policy))
         set_("temporal_mode", TemporalMode(self.temporal_mode))
         set_("neutralization", Neutralization(self.neutralization))
+        set_("execution_mode", ExecutionMode(self.execution_mode))
+        set_("exposure", Exposure(self.exposure))
+        set_("volatility_days", int(self.volatility_days))
+        if self.target_volatility is not None and not (0.0 < self.target_volatility <= 2.0):
+            raise ValueError(f"target_volatility must be in (0, 2], got {self.target_volatility}")
+        if self.volatility_days < 10:
+            raise ValueError(f"volatility_days must be at least 10, got {self.volatility_days}")
         set_("decay", float(self.decay))
         set_("decay_window", int(self.decay_window))
         set_("signal_delay", int(self.signal_delay))
@@ -180,9 +238,11 @@ class FinStrat:
 
     def __init__(
         self,
-        fin_ts: finTs,
+        fin_ts: FinTs,
         algorithm: Callable[[AlphaContext], AlphaSeries | jnp.ndarray],
         params: FinStratParams = FinStratParams(),
+        *,
+        members: pd.DataFrame | None = None,
     ) -> None:
         """
         Args:
@@ -191,22 +251,30 @@ class FinStrat:
                 whole-panel :class:`~shunya.algorithm.alpha_context.AlphaContext`.
             params: Post-alpha settings (decay, delay, NaN policy, neutralization,
                 truncation, per-name cap); see :class:`FinStratParams`.
+            members: Universe that changes over time: a boolean frame of tickers by date, each row valid until the
+                next one. Names outside it have no score and no position that day. Default: every name, always.
         """
         if not callable(algorithm):
             raise TypeError("algorithm must be callable and accept AlphaContext")
+        if fin_ts.execution_mode is not params.execution_mode:
+            raise ValueError(
+                f"strategy execution_mode={params.execution_mode.value!r} needs a panel loaded in that mode, "
+                f"got {fin_ts.execution_mode.value!r}"
+            )
         self._ts = fin_ts
         self._algorithm = algorithm
         self.params = params
+        self._members = members
 
     @property
-    def fin_ts(self) -> finTs:
+    def fin_ts(self) -> FinTs:
         """Panel the strategy reads (and :class:`~shunya.algorithm.finbt.FinBT` simulates on)."""
         return self._ts
 
     def _bundle(self) -> ContextOhlcvTensorBundle:
         bundle = self._ts.get_or_build_context_ohlcv_tensor_bundle()
         if bundle is None:
-            raise ValueError("finTs panel must be a non-empty (Ticker, Date) MultiIndex frame")
+            raise ValueError("FinTs panel must be a non-empty (Ticker, Date) MultiIndex frame")
         return bundle
 
     def _columns(self, tickers: Sequence[str] | None) -> list[int]:
@@ -217,12 +285,22 @@ class FinStrat:
         wanted = set(tickers)
         return [j for j, t in enumerate(order) if t in wanted]
 
+    def _member_rows(self, cols: list[int]) -> np.ndarray | None:
+        """Universe per calendar row and selected column; ``None`` when it never changes."""
+        if self._members is None:
+            return None
+        bundle = self._bundle()
+        names = [bundle.ticker_order[j] for j in cols]
+        known = self._members.reindex(columns=names, fill_value=False).astype(float)
+        return known.reindex(bundle.calendar, method="ffill").fillna(0.0).to_numpy() > 0
+
     def panel_context(self, tickers: Sequence[str] | None = None) -> AlphaContext:
         """:class:`AlphaContext` over the whole panel calendar (one row per bar), optionally for a ticker subset."""
         bundle = self._bundle()
         cols = self._columns(tickers)
         if not cols:
             raise ValueError("no panel tickers selected")
+        members = self._member_rows(cols)
         return AlphaContext(
             open=bundle.open[:, cols],
             high=bundle.high[:, cols],
@@ -231,7 +309,11 @@ class FinStrat:
             volume=bundle.volume[:, cols],
             vwap=bundle.vwap[:, cols],
             trade_count=bundle.trade_count[:, cols],
+            raw_close=bundle.raw_close[:, cols],
             features={k: v[:, cols] for k, v in bundle.extras.items()},
+            tickers=[bundle.ticker_order[j] for j in cols],
+            members=None if members is None else jnp.asarray(members),
+            dates=bundle.calendar,
         )
 
     def group_codes(self, column: str) -> tuple[np.ndarray, np.ndarray, tuple[str, ...]]:
@@ -271,7 +353,7 @@ class FinStrat:
     ) -> SignalPanel:
         """
         Run the alpha **once** over the whole panel and the post-alpha pipeline over
-        every bar: returns gross-1 target weights per execution bar.
+        every bar: returns target weights per execution bar (gross 1, or less with ``exposure='signal'``).
 
         Bar ``t`` uses the alpha's row ``t - signal_delay`` and trades the names with
         finite OHLCV on that row. ``group_column`` names the label column for
@@ -304,13 +386,14 @@ class FinStrat:
             codes, known, labels = self.group_codes(col)
             codes, known = codes[:, cols], known[:, cols]
             num_groups = max(len(labels), 1)
-            missing = tradable & ~known
-            if missing.any():
-                t, j = map(int, np.argwhere(missing)[0])
-                raise ValueError(f"Missing group label for {tickers[j]!r} at {cal[src[t]]}")
+            require_group_labels(tradable & ~known, tickers, cal[src])
 
+        # A zero is a real score (the lowest ``cs.rank``), so names without one leave the cross-section instead.
+        members = self._member_rows(cols)
+        eligible = tradable if members is None else tradable & members[src]
+        scored = eligible & np.isfinite(raw_exec)
         if self.params.nan_policy is NanPolicy.STRICT:
-            bad = tradable & ~np.isfinite(raw_exec)
+            bad = eligible & ~scored
             if bad.any():
                 t = int(np.argwhere(bad)[0][0])
                 raise ValueError(
@@ -324,7 +407,7 @@ class FinStrat:
         mw = float(self.params.max_single_weight) if self.params.max_single_weight is not None else 0.0
         w = _post_alpha_pipeline(
             jnp.asarray(raw_exec),
-            jnp.asarray(tradable),
+            jnp.asarray(scored),
             jnp.asarray(gaps),
             jnp.asarray(codes),
             jnp.float32(self.params.decay),
@@ -334,7 +417,18 @@ class FinStrat:
             truncation=self.params.truncation,
             neutralization=self.params.neutralization,
             num_groups=num_groups,
+            long_only=self.params.long_only,
+            exposure=self.params.exposure,
         )
+        if self.params.target_volatility is not None:
+            close = bundle.close[:, cols]
+            returns = jnp.asarray(close[1:] / close[:-1] - 1.0, dtype=jnp.float32)
+            w = _scale_to_volatility(
+                w,
+                jnp.concatenate([jnp.full((1, n), jnp.nan, jnp.float32), returns]),
+                jnp.float32(self.params.target_volatility),
+                window=self.params.volatility_days,
+            )
         return SignalPanel(
             dates=cal,
             tickers=tuple(tickers),

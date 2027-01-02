@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -13,13 +14,14 @@ from api.settings import get_settings
 
 _CACHE_TTL_SEC = 1.5
 # One (monotonic_time, value) tuple swapped atomically, so API worker threads never see a torn pair.
-_cached: Optional[tuple[float, "EffectiveTunables"]] = None
+_cached: tuple[float, EffectiveTunables] | None = None
 
 
 class RuntimeOverlayPatch(BaseModel):
     """Partial update stored in ``api_runtime_config.payload`` (subset only)."""
 
     worker_poll_interval_seconds: float | None = Field(default=None, gt=0, le=3600.0)
+    backtest_timeout_seconds: float | None = Field(default=None, gt=0, le=86_400.0)
     max_target_history_points: int | None = Field(default=None, ge=1, le=50_000)
     max_group_exposure_history_points: int | None = Field(default=None, ge=1, le=50_000)
     max_exposure_history_points: int | None = Field(default=None, ge=1, le=50_000)
@@ -40,6 +42,7 @@ class RuntimeOverlayPatch(BaseModel):
 class EffectiveTunables:
     """Frozen effective worker and serializer limits after env and DB overlay merge."""
     worker_poll_interval_seconds: float
+    backtest_timeout_seconds: float
     max_target_history_points: int
     max_group_exposure_history_points: int
     max_exposure_history_points: int
@@ -51,6 +54,7 @@ class EffectiveTunables:
         """Expose tunable fields as a plain dict for settings APIs."""
         return {
             "worker_poll_interval_seconds": self.worker_poll_interval_seconds,
+            "backtest_timeout_seconds": self.backtest_timeout_seconds,
             "max_target_history_points": self.max_target_history_points,
             "max_group_exposure_history_points": self.max_group_exposure_history_points,
             "max_exposure_history_points": self.max_exposure_history_points,
@@ -115,6 +119,7 @@ def get_effective_tunables(*, force_refresh: bool = False) -> EffectiveTunables:
 
     eff = EffectiveTunables(
         worker_poll_interval_seconds=fnum("worker_poll_interval_seconds", s.worker_poll_interval_seconds),
+        backtest_timeout_seconds=fnum("backtest_timeout_seconds", s.backtest_timeout_seconds),
         max_target_history_points=fint("max_target_history_points", s.max_target_history_points),
         max_group_exposure_history_points=fint(
             "max_group_exposure_history_points", s.max_group_exposure_history_points

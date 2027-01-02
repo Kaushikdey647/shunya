@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isEditableTarget, isInsideMonaco } from './domGuards'
+import { isEditableTarget } from './domGuards'
 
 export type RovingTableKeyboardOptions = {
   rowCount: number
@@ -29,7 +29,6 @@ export function useRovingTableKeyboard({ rowCount, onActivate }: RovingTableKeyb
       if (rowCount <= 0) return
       const t = e.target
       if (!(t instanceof HTMLElement)) return
-      if (isInsideMonaco(t)) return
       if (isEditableTarget(t)) return
 
       const max = rowCount - 1

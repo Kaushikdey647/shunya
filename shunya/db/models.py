@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -44,6 +44,8 @@ NAMING_CONVENTION = {
 
 _NOW = text("now()")
 _JOB_STATUS = "status IN ('queued', 'running', 'succeeded', 'failed')"
+_DATASET = "dataset IN ('daily', 'preclose')"
+_MODE = "mode IN ('open', 'close')"
 
 
 class Base(DeclarativeBase):
@@ -60,7 +62,7 @@ def _now_col() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=_NOW)
 
 
-def _opt_ts() -> Mapped[Optional[datetime]]:
+def _opt_ts() -> Mapped[datetime | None]:
     return mapped_column(DateTime(timezone=True))
 
 
@@ -80,8 +82,8 @@ class SicCode(Base):
 
     __tablename__ = "sic_codes"
     sic: Mapped[str] = mapped_column(Text, primary_key=True)
-    description: Mapped[Optional[str]] = mapped_column(Text)
-    owner_org: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    owner_org: Mapped[str | None] = mapped_column(Text)
 
 
 class SecCompany(Base):
@@ -90,15 +92,15 @@ class SecCompany(Base):
     __tablename__ = "sec_companies"
     __table_args__ = (Index("idx_sec_companies_sic", "sic"),)
     cik: Mapped[str] = mapped_column(Text, primary_key=True)
-    name: Mapped[Optional[str]] = mapped_column(Text)
-    entity_type: Mapped[Optional[str]] = mapped_column(Text)
-    sic: Mapped[Optional[str]] = mapped_column(Text, _fk("sic_codes.sic"))
-    category: Mapped[Optional[str]] = mapped_column(Text)
-    fiscal_year_end: Mapped[Optional[str]] = mapped_column(Text)
-    state_of_incorporation: Mapped[Optional[str]] = mapped_column(Text)
-    ein: Mapped[Optional[str]] = mapped_column(Text)
-    exchanges: Mapped[Optional[list[str]]] = mapped_column(ARRAY(Text))
-    fetched_at: Mapped[Optional[datetime]] = _opt_ts()
+    name: Mapped[str | None] = mapped_column(Text)
+    entity_type: Mapped[str | None] = mapped_column(Text)
+    sic: Mapped[str | None] = mapped_column(Text, _fk("sic_codes.sic"))
+    category: Mapped[str | None] = mapped_column(Text)
+    fiscal_year_end: Mapped[str | None] = mapped_column(Text)
+    state_of_incorporation: Mapped[str | None] = mapped_column(Text)
+    ein: Mapped[str | None] = mapped_column(Text)
+    exchanges: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    fetched_at: Mapped[datetime | None] = _opt_ts()
 
 
 class Symbol(Base):
@@ -112,16 +114,26 @@ class Symbol(Base):
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     ticker: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    mic: Mapped[Optional[str]] = mapped_column(Text)
-    name: Mapped[Optional[str]] = mapped_column(Text)
+    mic: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = _now_col()
-    cik: Mapped[Optional[str]] = mapped_column(Text, _fk("sec_companies.cik"))
+    cik: Mapped[str | None] = mapped_column(Text, _fk("sec_companies.cik"))
     in_sec_tickers: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     is_alpaca_tradable: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
-    alpaca_asset_id: Mapped[Optional[str]] = mapped_column(Text)
-    alpaca_checked_at: Mapped[Optional[datetime]] = _opt_ts()
+    alpaca_asset_id: Mapped[str | None] = mapped_column(Text)
+    alpaca_checked_at: Mapped[datetime | None] = _opt_ts()
     has_alpaca_data: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+
+
+class SymbolClassification(Base):
+    """Name and SIC code of a symbol from ``valid_from`` on; a new row is added when either changes."""
+
+    __tablename__ = "symbol_classifications"
+    symbol_id: Mapped[int] = mapped_column(BigInteger, _fk("symbols.id", ondelete="CASCADE"), primary_key=True)
+    valid_from: Mapped[date] = mapped_column(Date, primary_key=True)
+    name: Mapped[str | None] = mapped_column(Text)
+    sic: Mapped[str | None] = mapped_column(Text)
 
 
 class EquityIndex(Base):
@@ -157,15 +169,15 @@ class SecFact(Base):
     taxonomy: Mapped[str] = mapped_column(Text, nullable=False)
     concept: Mapped[str] = mapped_column(Text, nullable=False)
     unit: Mapped[str] = mapped_column(Text, nullable=False)
-    period_start: Mapped[Optional[date]] = mapped_column(Date)
+    period_start: Mapped[date | None] = mapped_column(Date)
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
     period_start_key: Mapped[date] = mapped_column(
         Date, Computed("COALESCE(period_start, DATE '0001-01-01')", persisted=True), nullable=False
     )
     val: Mapped[float] = mapped_column(Double, nullable=False)
-    fy: Mapped[Optional[int]] = mapped_column(Integer)
-    fp: Mapped[Optional[str]] = mapped_column(Text)
-    form: Mapped[Optional[str]] = mapped_column(Text)
+    fy: Mapped[int | None] = mapped_column(Integer)
+    fp: Mapped[str | None] = mapped_column(Text)
+    form: Mapped[str | None] = mapped_column(Text)
     filed: Mapped[date] = mapped_column(Date, nullable=False)
     accn: Mapped[str] = mapped_column(Text, nullable=False)
     ingested_at: Mapped[datetime] = _now_col()
@@ -205,14 +217,43 @@ class AlpacaBarDaily(Base):
     symbol_id: Mapped[int] = mapped_column(BigInteger, _fk("symbols.id", "CASCADE"), primary_key=True)
     session_date: Mapped[date] = mapped_column(Date, primary_key=True)
     feed: Mapped[str] = mapped_column(Text, primary_key=True)
-    open: Mapped[Optional[float]] = mapped_column(Double)
-    high: Mapped[Optional[float]] = mapped_column(Double)
-    low: Mapped[Optional[float]] = mapped_column(Double)
-    close: Mapped[Optional[float]] = mapped_column(Double)
-    volume: Mapped[Optional[float]] = mapped_column(Double)
-    vwap: Mapped[Optional[float]] = mapped_column(Double)
-    trade_count: Mapped[Optional[int]] = mapped_column(BigInteger)
+    open: Mapped[float | None] = mapped_column(Double)
+    high: Mapped[float | None] = mapped_column(Double)
+    low: Mapped[float | None] = mapped_column(Double)
+    close: Mapped[float | None] = mapped_column(Double)
+    volume: Mapped[float | None] = mapped_column(Double)
+    vwap: Mapped[float | None] = mapped_column(Double)
+    trade_count: Mapped[int | None] = mapped_column(BigInteger)
     ingested_at: Mapped[datetime] = _now_col()
+
+
+class AlpacaBarPreclose(Base):
+    """Raw daily bar aggregated from 30-minute bars, session open up to the pre-close cutoff (``close`` alphas)."""
+
+    __tablename__ = "alpaca_bars_preclose"
+    __table_args__ = (Index("idx_alpaca_bars_preclose_feed_date", "feed", text("session_date DESC")),)
+    symbol_id: Mapped[int] = mapped_column(BigInteger, _fk("symbols.id", "CASCADE"), primary_key=True)
+    session_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    feed: Mapped[str] = mapped_column(Text, primary_key=True)
+    open: Mapped[float | None] = mapped_column(Double)
+    high: Mapped[float | None] = mapped_column(Double)
+    low: Mapped[float | None] = mapped_column(Double)
+    close: Mapped[float | None] = mapped_column(Double)
+    volume: Mapped[float | None] = mapped_column(Double)
+    vwap: Mapped[float | None] = mapped_column(Double)
+    trade_count: Mapped[int | None] = mapped_column(BigInteger)
+    ingested_at: Mapped[datetime] = _now_col()
+
+
+class FactorDaily(Base):
+    """Daily Fama-French factors as decimal returns (loaded by ``shunya-timescale sync-factors``)."""
+
+    __tablename__ = "ff_factors_daily"
+    session_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    mkt_rf: Mapped[float] = mapped_column(Double, nullable=False)
+    smb: Mapped[float] = mapped_column(Double, nullable=False)
+    hml: Mapped[float] = mapped_column(Double, nullable=False)
+    rf: Mapped[float] = mapped_column(Double, nullable=False)
 
 
 class AlpacaCorporateAction(Base):
@@ -226,20 +267,20 @@ class AlpacaCorporateAction(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     action_type: Mapped[str] = mapped_column(Text, nullable=False)
     symbol: Mapped[str] = mapped_column(Text, nullable=False)
-    symbol_id: Mapped[Optional[int]] = mapped_column(BigInteger, _fk("symbols.id", "SET NULL"))
-    other_symbol: Mapped[Optional[str]] = mapped_column(Text)
+    symbol_id: Mapped[int | None] = mapped_column(BigInteger, _fk("symbols.id", "SET NULL"))
+    other_symbol: Mapped[str | None] = mapped_column(Text)
     ex_date: Mapped[date] = mapped_column(Date, nullable=False)
-    process_date: Mapped[Optional[date]] = mapped_column(Date)
-    record_date: Mapped[Optional[date]] = mapped_column(Date)
-    payable_date: Mapped[Optional[date]] = mapped_column(Date)
-    old_rate: Mapped[Optional[float]] = mapped_column(Double)
-    new_rate: Mapped[Optional[float]] = mapped_column(Double)
-    rate: Mapped[Optional[float]] = mapped_column(Double)
-    special: Mapped[Optional[bool]] = mapped_column(Boolean)
+    process_date: Mapped[date | None] = mapped_column(Date)
+    record_date: Mapped[date | None] = mapped_column(Date)
+    payable_date: Mapped[date | None] = mapped_column(Date)
+    old_rate: Mapped[float | None] = mapped_column(Double)
+    new_rate: Mapped[float | None] = mapped_column(Double)
+    rate: Mapped[float | None] = mapped_column(Double)
+    special: Mapped[bool | None] = mapped_column(Boolean)
     payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
     ingested_at: Mapped[datetime] = _now_col()
-    price_factor: Mapped[Optional[float]] = mapped_column(Double)
-    volume_factor: Mapped[Optional[float]] = mapped_column(Double)
+    price_factor: Mapped[float | None] = mapped_column(Double)
+    volume_factor: Mapped[float | None] = mapped_column(Double)
 
 
 class MarketSession(Base):
@@ -268,10 +309,12 @@ class BarIngestWindow(Base):
     """A (symbol, feed, window) that bar ingest already requested, even if no bars came back."""
 
     __tablename__ = "bar_ingest_windows"
+    __table_args__ = (CheckConstraint(_DATASET, name="dataset"),)
     symbol_id: Mapped[int] = mapped_column(BigInteger, _fk("symbols.id", "CASCADE"), primary_key=True)
     feed: Mapped[str] = mapped_column(Text, primary_key=True)
     start_date: Mapped[date] = mapped_column(Date, primary_key=True)
     end_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    dataset: Mapped[str] = mapped_column(Text, primary_key=True, server_default=text("'daily'"))
     ingested_at: Mapped[datetime] = _now_col()
 
 
@@ -284,7 +327,7 @@ class ApiUniverse(Base):
     __tablename__ = "api_universes"
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    description: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now_col()
     updated_at: Mapped[datetime] = _now_col()
 
@@ -302,27 +345,32 @@ class ApiUniverseMember(Base):
 
 
 class ApiAlpha(Base):
-    """Stored alpha: source code plus FinStrat parameters."""
+    """Id and last valid copy of an algorithm file, keyed by its name."""
 
     __tablename__ = "api_alphas"
-    __table_args__ = (
-        CheckConstraint("btrim(source_code) <> ''", name="source_code"),
-        Index(
-            "idx_api_alphas_default_universe",
-            "default_universe_id",
-            postgresql_where=text("default_universe_id IS NOT NULL"),
-        ),
-    )
+    __table_args__ = (CheckConstraint("btrim(source_code) <> ''", name="source_code"),)
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    description: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     finstrat_config: Mapped[Any] = _jsonb("{}")
     created_at: Mapped[datetime] = _now_col()
     updated_at: Mapped[datetime] = _now_col()
     source_code: Mapped[str] = mapped_column(Text, nullable=False)
-    default_universe_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), _fk("api_universes.id", "SET NULL")
+
+
+class ApiScenarioSuite(Base):
+    """One alpha evaluated on the scenario catalog; each feasible scenario is an ``api_backtest_jobs`` row."""
+
+    __tablename__ = "api_scenario_suites"
+    __table_args__ = (Index("idx_api_scenario_suites_alpha", "alpha_id", text("created_at DESC")),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    alpha_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), _fk("api_alphas.id", "CASCADE"), nullable=False
     )
+    tier: Mapped[str] = mapped_column(Text, nullable=False)
+    config: Mapped[Any] = _jsonb("{}")
+    feasibility: Mapped[Any] = _jsonb("[]")
+    created_at: Mapped[datetime] = _now_col()
 
 
 class ApiBacktestJob(Base):
@@ -333,6 +381,7 @@ class ApiBacktestJob(Base):
         CheckConstraint(_JOB_STATUS, name="status"),
         Index("idx_api_backtest_jobs_alpha_created", "alpha_id", text("created_at DESC")),
         Index("idx_api_backtest_jobs_status_created", "status", "created_at"),
+        Index("idx_api_backtest_jobs_suite", "suite_id"),
     )
     id: Mapped[uuid.UUID] = _uuid_pk()
     alpha_id: Mapped[uuid.UUID] = mapped_column(
@@ -341,13 +390,18 @@ class ApiBacktestJob(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     request_payload: Mapped[Any] = mapped_column(JSONB, nullable=False)
     result_payload: Mapped[Any] = mapped_column(JSONB, nullable=True)
-    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
     result_summary: Mapped[Any] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _now_col()
-    started_at: Mapped[Optional[datetime]] = _opt_ts()
-    finished_at: Mapped[Optional[datetime]] = _opt_ts()
+    started_at: Mapped[datetime | None] = _opt_ts()
+    finished_at: Mapped[datetime | None] = _opt_ts()
     execution_log: Mapped[Any] = _jsonb("[]")
-    error_code: Mapped[Optional[str]] = mapped_column(Text)
+    alpha_snapshot: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    suite_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), _fk("api_scenario_suites.id", "CASCADE")
+    )
+    scenario_key: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
 
 
 class ApiRuntimeConfig(Base):
@@ -366,6 +420,7 @@ class ApiIngestJob(Base):
     __tablename__ = "api_ingest_jobs"
     __table_args__ = (
         CheckConstraint(_JOB_STATUS, name="status"),
+        CheckConstraint(_DATASET, name="dataset"),
         Index("idx_api_ingest_jobs_status_created", "status", "created_at"),
     )
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -374,14 +429,15 @@ class ApiIngestJob(Base):
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     feed: Mapped[str] = mapped_column(Text, nullable=False)
+    dataset: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'daily'"))
     phase: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'queued'"))
     total_symbols: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     done_symbols: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     bars_written: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
-    error_message: Mapped[Optional[str]] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now_col()
-    started_at: Mapped[Optional[datetime]] = _opt_ts()
-    finished_at: Mapped[Optional[datetime]] = _opt_ts()
+    started_at: Mapped[datetime | None] = _opt_ts()
+    finished_at: Mapped[datetime | None] = _opt_ts()
 
 
 # --- Live runner ------------------------------------------------------------------------------
@@ -398,9 +454,9 @@ class LiveControl(Base):
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     state: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'armed'"))
-    level: Mapped[Optional[str]] = mapped_column(Text)
-    reason: Mapped[Optional[str]] = mapped_column(Text)
-    actor: Mapped[Optional[str]] = mapped_column(Text)
+    level: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = _now_col()
 
 
@@ -421,8 +477,9 @@ class LiveHeartbeat(Base):
     __tablename__ = "live_heartbeat"
     __table_args__ = (CheckConstraint("id = 1", name="singleton"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    last_tick_at: Mapped[Optional[datetime]] = _opt_ts()
-    last_result: Mapped[Optional[str]] = mapped_column(Text)
+    last_tick_at: Mapped[datetime | None] = _opt_ts()
+    last_result: Mapped[str | None] = mapped_column(Text)
+    last_ingested_session: Mapped[date | None] = mapped_column(Date)
 
 
 class LiveStrategyVersion(Base):
@@ -454,8 +511,8 @@ class LiveBook(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'active'"))
     capital_fraction: Mapped[float] = mapped_column(Double, nullable=False, server_default=text("1.0"))
     risk_config: Mapped[Any] = _jsonb("{}")
-    hwm_equity: Mapped[Optional[float]] = mapped_column(Double)
-    last_equity: Mapped[Optional[float]] = mapped_column(Double)
+    hwm_equity: Mapped[float | None] = mapped_column(Double)
+    last_equity: Mapped[float | None] = mapped_column(Double)
     created_at: Mapped[datetime] = _now_col()
     updated_at: Mapped[datetime] = _now_col()
 
@@ -492,15 +549,17 @@ class LiveRun(Base):
             "status IN ('running', 'submitted', 'reconciling', 'reconciled', 'failed', 'skipped')",
             name="status",
         ),
-        UniqueConstraint("book_id", "session_date"),
+        CheckConstraint(_MODE, name="mode"),
+        UniqueConstraint("book_id", "session_date", "mode"),
     )
     id: Mapped[uuid.UUID] = _uuid_pk()
     book_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), _fk("live_books.id", "CASCADE"), nullable=False)
     session_date: Mapped[date] = mapped_column(Date, nullable=False)
     signal_date: Mapped[date] = mapped_column(Date, nullable=False)
+    mode: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'open'"))
     status: Mapped[str] = mapped_column(Text, nullable=False)
-    error: Mapped[Optional[str]] = mapped_column(Text)
-    equity: Mapped[Optional[float]] = mapped_column(Double)
+    error: Mapped[str | None] = mapped_column(Text)
+    equity: Mapped[float | None] = mapped_column(Double)
     detail: Mapped[Any] = _jsonb("{}")
     created_at: Mapped[datetime] = _now_col()
     updated_at: Mapped[datetime] = _now_col()
@@ -535,13 +594,29 @@ class LiveOrder(Base):
     symbol: Mapped[str] = mapped_column(Text, nullable=False)
     side: Mapped[str] = mapped_column(Text, nullable=False)
     qty: Mapped[int] = mapped_column(Integer, nullable=False)
-    alpaca_id: Mapped[Optional[str]] = mapped_column(Text)
+    alpaca_id: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     filled_qty: Mapped[float] = mapped_column(Double, nullable=False, server_default=text("0"))
-    filled_avg_price: Mapped[Optional[float]] = mapped_column(Double)
-    error: Mapped[Optional[str]] = mapped_column(Text)
+    filled_avg_price: Mapped[float | None] = mapped_column(Double)
+    signal_price: Mapped[float | None] = mapped_column(Double)
+    error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now_col()
     updated_at: Mapped[datetime] = _now_col()
+
+
+class LiveFill(Base):
+    """One execution as Alpaca reports it (append-only); orders placed outside Shunya are included."""
+
+    __tablename__ = "live_fills"
+    __table_args__ = (Index("idx_live_fills_order", "alpaca_order_id"), Index("idx_live_fills_time", "filled_at"))
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    alpaca_order_id: Mapped[str] = mapped_column(Text, nullable=False)
+    symbol: Mapped[str] = mapped_column(Text, nullable=False)
+    side: Mapped[str] = mapped_column(Text, nullable=False)
+    qty: Mapped[float] = mapped_column(Double, nullable=False)
+    price: Mapped[float] = mapped_column(Double, nullable=False)
+    filled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = _now_col()
 
 
 class LiveSleevePosition(Base):

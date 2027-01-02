@@ -1,5 +1,5 @@
 """
-Pluggable market data for :class:`finTs` (research parity and broker-aligned history).
+Pluggable market data for :class:`FinTs` (research parity and broker-aligned history).
 
 Implement :class:`MarketDataProvider` to swap Alpaca bars (or custom feeds)
 without changing :class:`~shunya.algorithm.finstrat.FinStrat`.
@@ -8,7 +8,7 @@ without changing :class:`~shunya.algorithm.finstrat.FinStrat`.
 from __future__ import annotations
 
 import logging
-from typing import List, Optional, Protocol
+from typing import Protocol
 
 import pandas as pd
 from alpaca.data.enums import Adjustment, DataFeed
@@ -29,7 +29,7 @@ from .timeframes import (
     normalize_history_index,
 )
 
-_LOG = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 
 class MarketDataProvider(Protocol):
@@ -46,11 +46,11 @@ class MarketDataProvider(Protocol):
 
     def download(
         self,
-        ticker_list: List[str],
+        ticker_list: list[str],
         start: DateLike,
         end: DateLike,
         *,
-        bar_index_policy: Optional[BarIndexPolicy] = None,
+        bar_index_policy: BarIndexPolicy | None = None,
     ) -> pd.DataFrame:
         """Return raw dataframe: MultiIndex columns per ticker for multi-name, or single-level for one ticker."""
 
@@ -63,14 +63,14 @@ class AlpacaHistoricalMarketDataProvider:
     data may differ by symbol universe; handle API errors at call time.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         *,
-        api_key: Optional[str] = None,
-        secret_key: Optional[str] = None,
+        api_key: str | None = None,
+        secret_key: str | None = None,
         paper: bool = True,
-        data_feed: Optional[DataFeed] = None,
-        adjustment: Optional[Adjustment] = None,
+        data_feed: DataFeed | None = None,
+        adjustment: Adjustment | None = None,
         max_missing_fraction: float = 0.0,
     ) -> None:
         if not 0.0 <= float(max_missing_fraction) < 1.0:
@@ -79,7 +79,7 @@ class AlpacaHistoricalMarketDataProvider:
         self._adjustment: Adjustment = adjustment or env.adjustment
         self._data_feed: DataFeed = data_feed or env.live_feed
         self._max_missing_fraction = float(max_missing_fraction)
-        self.missing_symbols: List[str] = []
+        self.missing_symbols: list[str] = []
         """Symbols dropped by the last :meth:`download` (only when ``max_missing_fraction > 0``)."""
         if (api_key or secret_key) and not (api_key and secret_key):
             raise ValueError("Pass both api_key and secret_key, or omit both to load from the environment.")
@@ -91,11 +91,11 @@ class AlpacaHistoricalMarketDataProvider:
 
     def download(
         self,
-        ticker_list: List[str],
+        ticker_list: list[str],
         start: DateLike,
         end: DateLike,
         *,
-        bar_index_policy: Optional[BarIndexPolicy] = None,
+        bar_index_policy: BarIndexPolicy | None = None,
     ) -> pd.DataFrame:
         """Fetch Alpaca stock bars for each symbol and assemble a multi-ticker frame."""
         if not ticker_list:
@@ -122,8 +122,8 @@ class AlpacaHistoricalMarketDataProvider:
                 "Check credentials, symbol permissions, and network/API status."
             ) from exc
 
-        frames: List[pd.DataFrame] = []
-        keys: List[str] = []
+        frames: list[pd.DataFrame] = []
+        keys: list[str] = []
         for sym in ticker_list:
             bars = barset.data.get(sym)
             if not bars:
@@ -156,7 +156,7 @@ class AlpacaHistoricalMarketDataProvider:
                 + ", ".join(sorted(missing))
             )
         if missing:
-            _LOG.warning(
+            _log.warning(
                 "Alpaca bars missing for %d/%d symbols (dropped): %s",
                 len(missing),
                 len(ticker_list),

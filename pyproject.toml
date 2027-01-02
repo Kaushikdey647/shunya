@@ -34,7 +34,6 @@ classifiers = [
 ]
 dependencies = [
     "alpaca-py>=0.43.2",
-    "finta>=1.3",
     "jax>=0.9.2",
     "jaxlib>=0.9.2",
     "numpy>=2.4.4",
@@ -53,7 +52,7 @@ dependencies = [
 [project.optional-dependencies]
 notebook = ["ipykernel>=7.2.0"]
 viz = ["matplotlib>=3.10.8", "seaborn>=0.13.2"]
-timescale = ["psycopg[binary]>=3.2", "rich>=13.9", "alembic>=1.18.4"]
+timescale = ["psycopg[binary]>=3.2", "rich>=13.9", "alembic>=1.18.4", "python-dotenv>=1.0.0"]
 api = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
@@ -61,8 +60,8 @@ api = [
     "pydantic-settings>=2.6.0",
     "python-dotenv>=1.0.0",
     "httpx>=0.28.0",
-    "pyright>=1.1.350",
 ]
+ml = ["torch>=2.9"]
 dev = [
     "pytest>=8.0",
     "testcontainers[postgres]>=4.7.0",
@@ -77,8 +76,8 @@ dev = [
 ]
 
 [project.scripts]
-shunya-timescale = "shunya.data.timescale.cli:main"
-shunya-live = "shunya.live.cli:main"
+shunya-timescale = "shunya.data.timescale.cli:console"
+shunya-live = "shunya.live.cli:console"
 
 [project.urls]
 Homepage = "https://github.com/Kaushikdey647/shunya"
@@ -113,13 +112,31 @@ docs = [
     "mkdocstrings[python]>=0.26.0",
 ]
 
+# The CPU build is ten times smaller than the CUDA one and the same on Windows, Linux and in Docker.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
 [tool.ruff]
 target-version = "py312"
 src = ["shunya", "api", "tests"]
 
 [tool.ruff.lint]
-# Backlog G (#41): start with algorithm + time; expand the check path as packages clear.
-select = ["UP", "B", "SIM", "BLE", "PLR0913", "C901"]
+select = ["F", "UP", "B", "SIM", "BLE", "PLR0913", "C901"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Query", "fastapi.Body", "fastapi.Depends", "shunya.live.runner.RunnerConfig",
+    "shunya.algorithm.backtest_config.CostModel",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0913", "C901"]
+"scripts/**" = ["PLR0913", "C901"]
 
 [tool.ruff.lint.pylint]
 max-args = 5
@@ -173,5 +190,7 @@ source_modules = ["shunya.live"]
 forbidden_modules = ["shunya.data.timescale"]
 ignored_imports = [
     "shunya.live.cli -> shunya.data.timescale.sec_facts_provider",
+    "shunya.live.cli -> shunya.data.timescale.alpaca_ingest",
+    "shunya.live.cli -> shunya.data.timescale.live_bars",
     "shunya.live.cli -> shunya.data.timescale.classifications",
 ]

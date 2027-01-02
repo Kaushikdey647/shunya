@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPE = ["shunya/algorithm", "shunya/time"]
+STRICT_TYPES = ["shunya/algorithm", "shunya/time"]
 
 
-def test_ruff_algorithm_and_time() -> None:
+def test_ruff_whole_repo() -> None:
     proc = subprocess.run(
-        [sys.executable, "-m", "ruff", "check", *SCOPE, "--select", "UP,B,SIM,BLE,PLR0913,C901"],
+        [sys.executable, "-m", "ruff", "check", "."],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -23,7 +23,7 @@ def test_ruff_algorithm_and_time() -> None:
 
 def test_mypy_strict_algorithm_and_time() -> None:
     proc = subprocess.run(
-        [sys.executable, "-m", "mypy", "--config-file", str(ROOT / "pyproject.toml"), *SCOPE],
+        [sys.executable, "-m", "mypy", "--config-file", str(ROOT / "pyproject.toml"), *STRICT_TYPES],
         cwd=ROOT,
         check=False,
         capture_output=True,

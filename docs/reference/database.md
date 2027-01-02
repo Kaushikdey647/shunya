@@ -21,6 +21,8 @@ Loaded by `shunya-timescale sync-reference` and `sync-index-memberships` (see [C
 | `equity_indexes` | `code` | `display_name` (unique). Seeded with 5 US indexes (DOWJONES, NASDAQ100, SP100, SP500, SP600). |
 | `symbol_index_membership` | (`symbol_id`, `index_code`) | Current constituents from PyTickerSymbols (not point-in-time). |
 
+**Table `symbol_classifications`** (`symbol_id`, `valid_from`): `name` and `sic` of a symbol from that date on. `sync-reference` adds a row when either changes; liquidity tiers read the row valid on their date. The first row applies from 2016, because SEC only publishes current classifications.
+
 **View `symbol_reference`:** `symbols` LEFT JOIN `sec_companies` LEFT JOIN `sic_codes`. Columns: `symbol_id`, `ticker`, `name` (SEC name, else symbol name), `cik`, `is_alpaca_tradable`, `has_alpaca_data`, `sic`, `sector` (`owner_org`), `industry` (`description`), `entity_type`, `category`, `exchanges`. Universe summaries, dashboards and classification lookups read this view.
 
 Trading paths (live runner, deploys, live universes) filter on `is_alpaca_tradable`. Historical reads never filter on current tradability, so delisted symbols with data stay usable in backtests.
@@ -32,8 +34,10 @@ Loaded by `ingest-bars`, `ingest-corporate-actions` and the `update-daily` cron.
 | Table | Key | Notable columns |
 |-------|-----|-----------------|
 | `alpaca_bars_daily` (hypertable on `session_date`, 1-year chunks) | (`symbol_id`, `session_date`, `feed`) | Raw (unadjusted) `open`, `high`, `low`, `close`, `volume`, `vwap`, `trade_count`; `feed` is `sip` or `iex`. |
+| `alpaca_bars_preclose` | (`symbol_id`, `session_date`, `feed`) | Same columns, built from half-hour bars up to 30 minutes before the close. The signal bars of `close`-mode alphas; loaded with `ingest-bars --dataset preclose`. |
 | `alpaca_corporate_actions` | `id` (Alpaca action id) | `action_type`, `symbol`, `symbol_id` (SET NULL on delete), `ex_date`, rates, `payload` jsonb, and the stored `price_factor` / `volume_factor` computed at ingest. |
 | `market_sessions` | `session_date` | `open_at`, `close_at` from the Alpaca calendar. |
+| `ff_factors_daily` | `session_date` | Fama-French factors from `sync-factors`. |
 | `symbol_data_coverage` | (`symbol_id`, `feed`) | `first_session`, `last_session`, `n_sessions`, `missing_sessions`, `refreshed_at`. |
 
 Bars are adjusted at read time (`TimescaleAlpacaProvider`): a bar on date `d` is multiplied by the factors of every action with `ex_date > d`, so the latest close is never scaled.
@@ -54,8 +58,9 @@ A fact becomes visible on the first session after `filed`; restatements (later `
 
 | Table | Key | Notable columns |
 |-------|-----|-----------------|
-| `api_alphas` | `id` uuid; `name` unique | `source_code` (NOT NULL, CHECK non-blank), `finstrat_config` jsonb, `default_universe_id` → `api_universes` (SET NULL). |
+| `api_alphas` | `id` uuid; `name` unique | Id and last valid copy (`source_code`, `finstrat_config`, `description`) of each algorithm file. Written by the API when it scans the folder; edit the file, not the row. |
 | `api_backtest_jobs` | `id` uuid | `alpha_id` → `api_alphas` (RESTRICT), `status` (`queued`, `running`, `succeeded`, `failed`), `request_payload`, `result_payload`, `result_summary`, `execution_log` jsonb, `error_message`, `error_code`, timestamps. Indexes on (`alpha_id`, `created_at`) and (`status`, `created_at`). |
+| `api_scenario_suites` | `id` uuid | `alpha_id`, `tier`, `config`, `feasibility` jsonb. Its results are the `api_backtest_jobs` rows with this `suite_id`. |
 | `api_universes` | `id` uuid; `name` unique | `description`. Seeded with an `SP100` row. |
 | `api_universe_members` | (`universe_id`, `symbol_id`) | `added_at`. |
 | `api_runtime_config` | `id` = 1 | `payload` jsonb overlay for runtime tunables (`PATCH /settings/app`). |
@@ -69,7 +74,8 @@ Created by the Alembic baseline (`shunya-live migrate` or `shunya-timescale migr
 | Table | Key | Notable columns |
 |-------|-----|-----------------|
 | `live_control` | `id` = 1 | Kill switch: `state` (`armed`, `halted`), `level` (`halt`, `cancel`, `flatten`), `reason`, `actor`. |
-| `live_heartbeat` | `id` = 1 | `last_tick_at`, `last_result`. |
+| `live_heartbeat` | `id` = 1 | `last_tick_at`, `last_result`, `last_ingested_session` (a restarted scheduler does not ingest that session again). |
+| `live_fills` | `id` (Alpaca activity id) | Append-only trade log: `alpaca_order_id`, `symbol`, `side`, `qty`, `price`, `filled_at`. Also holds trades that no run placed. |
 | `live_audit` | `id` bigserial | `ts`, `actor`, `action`, `detail` jsonb. |
 | `live_strategy_versions` | `id` uuid | Frozen `alpha_source`, `finstrat_config`, `constraints` jsonb (FinBT `ConstraintsConfig`), `tickers` text[], `lookback_days` (default 400). |
 | `live_books` | `id` uuid; `name` unique | `status` (`active`, `inactive`); at most one active book (partial unique index). |

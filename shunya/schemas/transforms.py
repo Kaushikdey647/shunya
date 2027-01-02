@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 from pydantic import TypeAdapter
 
@@ -13,7 +14,7 @@ _PARAMS = TypeAdapter(FinStratParams)
 
 def finstrat_params(
     stored: Mapping[str, Any],
-    override: Optional[Mapping[str, Any]] = None,
+    override: Mapping[str, Any] | None = None,
 ) -> FinStratParams:
     """Validate stored FinStrat JSON with ``override`` keys layered on top."""
     return _PARAMS.validate_python({**stored, **(override or {})})

@@ -1,6 +1,6 @@
-# Alpha DSL (body editor)
+# Alpha DSL
 
-Inside `alpha(ctx)` the saved module injects `ts = ctx.ts`, `cs = ctx.cs`, `fun = ctx.fun`. Named features: `ctx.feature("Name")`.
+Below, `ts`, `cs` and `fun` stand for `ctx.ts`, `ctx.cs` and `ctx.fun`. Named features: `ctx.feature("Name")`.
 
 ## Bar fields
 
@@ -19,11 +19,11 @@ The alpha runs **once** over the whole panel and must return a `(time, n_tickers
 
 A session without a bar for a ticker (halt, not yet listed, delisted) is NaN in every field. Tickers without a finite OHLCV bar on a date are not traded on that date and carry NaN into every `cs.*` statistic, so they are left out of it.
 
-- `ts.*` rolling ops return NaN until the window is full. `ts.sum` / `ts.mean` / `ts.std` / `ts.zscore` also return NaN while any gap is inside the window; `ts.rank` needs only the current bar finite and ranks over the finite values in the window; `ts.regression` uses the jointly finite pairs (at least 2). `ts.delay` / `ts.delta` count gap sessions as bars.
+- `ts.*` rolling ops return NaN until the window is full. `ts.sum` / `ts.mean` / `ts.std` / `ts.zscore` also return NaN while any gap is inside the window; `ts.rank` and `ts.regression` skip gaps but need data on 80% of the window, so a new listing has no score yet (`ts.rank` also needs the current bar). `ts.delay` / `ts.delta` count gap sessions as bars.
 - `cs.rank` ranks the finite values only. NaN inputs map to `0.5`, the midpoint.
 - `cs.zscore`, `cs.scale`, `cs.sign`, `cs.winsorize` and `cs.neutralize_*` map NaN to `0`.
 - As a result, warm-up bars (e.g. the first 19 of `cs.rank(ts.mean(ctx.close, 20))`) produce flat scores and no positions after market neutralization.
-- A NaN left in the final score fails the bar under `nan_policy="strict"` (default) or becomes 0 under `zero_fill`.
+- A NaN left in the final score fails the bar under `nan_policy="strict"` (default) or means no position for that name under `zero_fill`.
 
 ## Time series (`ts`)
 

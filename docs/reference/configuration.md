@@ -1,6 +1,6 @@
 # Configuration (environment variables)
 
-Every variable below is read by current code. The API loads a repo-root `.env` (if present) before reading the environment; process environment wins. [`.env.example`](https://github.com/Kaushikdey647/shunya/blob/main/.env.example) is a commented template.
+Every variable below is read by current code. The API loads a repo-root `.env`, and the command-line tools the nearest `.env` at or above the working directory, before reading the environment; process environment wins. [`.env.example`](https://github.com/Kaushikdey647/shunya/blob/main/.env.example) is a commented template.
 
 ## Database
 
@@ -38,10 +38,13 @@ Pydantic settings in `api/settings.py`. Runtime tunables can also be overridden 
 |----------|---------|---------|
 | `SHUNYA_API_ALPACA_ENABLED` | `false` | Alpaca probe in `GET /health`; direct-Alpaca fallback for the live bridge. |
 | `SHUNYA_API_ADMIN_TOKEN` | — | Shared secret for `X-Shunya-Admin-Token` (`PATCH /settings/app`, `/live/*` bridge). The bridge is disabled when unset. |
-| `SHUNYA_API_OLLAMA_HOST` | — | Ollama base URL for alpha assist; assist returns no markers when unset. |
+| `SHUNYA_API_ALGORITHMS_DIR` | `algorithms` | Folder with the algorithm files ([Write algorithms](../how-to/write-algorithms.md)). Relative paths start at the repo root. |
+| `SHUNYA_API_OLLAMA_HOST` | — | Ollama base URL for the AI review of backtests; off when unset. |
 | `SHUNYA_API_OLLAMA_MODEL` | `llama3.2` | Ollama model id (tunable). |
 | `SHUNYA_API_OLLAMA_TIMEOUT_SECONDS` | `120` | Ollama request timeout (tunable). |
 | `SHUNYA_API_WORKER_POLL_INTERVAL_SECONDS` | `1.0` | Backtest worker poll interval (tunable). |
+| `SHUNYA_API_BACKTEST_TIMEOUT_SECONDS` | `900` | A backtest running longer is killed and marked failed (tunable). |
+| `SHUNYA_API_TRAINING_TIMEOUT_SECONDS` | `3600` | The same limit for a model of the Models page. |
 | `SHUNYA_API_MAX_TARGET_HISTORY_POINTS` | `500` | Cap on serialized `target_history` rows (tunable). |
 | `SHUNYA_API_MAX_GROUP_EXPOSURE_HISTORY_POINTS` | `500` | Cap on `group_exposure_history` rows (tunable). |
 | `SHUNYA_API_MAX_EXPOSURE_HISTORY_POINTS` | `500` | Cap on `exposure_history` rows (tunable). |
@@ -57,6 +60,7 @@ Pydantic settings in `api/settings.py`. Runtime tunables can also be overridden 
 | `SHUNYA_LIVE_TOKEN` | — | `api.live_main` (required), research API bridge | Shared secret for `X-Shunya-Live-Token`. |
 | `SHUNYA_LIVE_URL` | — | research API bridge | Base URL of the hosted runner. |
 | `SHUNYA_LIVE_HEARTBEAT_URL` | — | `shunya-live tick` | Optional dead-man's-switch ping after each tick. |
+| `SHUNYA_LIVE_ALERT_URL` | — | `shunya-live tick`, `run` | Receives run errors, automatic halts and position drift as a `{\"text\": ...}` POST (Slack-compatible). |
 | `SHUNYA_LIVE_ALLOW_REAL_MONEY` | — | `shunya-live`, `api.live_main` | Must be `1` to run with non-paper keys. |
 
 ## Docker Compose bootstrap

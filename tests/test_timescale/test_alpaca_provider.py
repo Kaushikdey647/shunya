@@ -1,4 +1,4 @@
-"""TimescaleAlpacaProvider panel assembly and finTs gap semantics (no database)."""
+"""TimescaleAlpacaProvider panel assembly and FinTs gap semantics (no database)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from shunya.data.adjustments import AdjustmentEvent
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 from shunya.data.fints_config import FinTsConfig
 from shunya.data.timescale.alpaca_provider import TimescaleAlpacaProvider, assemble_panel
 
@@ -48,7 +48,7 @@ def test_carries_real_vwap_and_trade_count_and_omits_symbols_without_bars() -> N
 
 def test_single_ticker_is_flat() -> None:
     out = assemble_panel(_bars([_row("AAA", "2024-01-02", 10.0)]), {}, {}, CAL, ["AAA"])
-    assert list(out.columns) == ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount"]
+    assert list(out.columns) == ["Open", "High", "Low", "Close", "Volume", "VWAP", "TradeCount", "RawClose"]
     assert len(out) == len(CAL)
 
 
@@ -78,6 +78,17 @@ def test_dates_outside_calendar_are_kept() -> None:
     assert pd.Timestamp("2024-01-13") in out.index and len(out) == len(CAL) + 1
 
 
+def test_close_mode_panel_adjusts_fill_columns_and_uses_events_of_the_newest_bar() -> None:
+    bars = _bars([_row("AAA", d, 100.0) for d in ("2024-01-02", "2024-01-03")])
+    bars = bars.assign(FillClose=[104.0, np.nan], FillHigh=[106.0, np.nan], FillLow=[98.0, np.nan])
+    split = AdjustmentEvent(date(2024, 1, 3), "forward_split", 0.5, 2.0)
+    # The 3rd has only its pre-close bar so far: the last daily bar is the 2nd, yet the split already applies.
+    out = assemble_panel(bars, {"AAA": [split]}, {"AAA": date(2024, 1, 2)}, CAL, ["AAA"])
+    assert out.loc["2024-01-02", ["Close", "FillClose", "FillHigh", "FillLow"]].tolist() == [50.0, 52.0, 53.0, 49.0]
+    assert out.loc["2024-01-02", "RawClose"] == 100.0
+    assert out.loc["2024-01-03", "Close"] == 100.0 and np.isnan(out.loc["2024-01-03", "FillClose"])
+
+
 def test_provider_rejects_unknown_feed() -> None:
     with pytest.raises(ValueError, match="feed"):
         TimescaleAlpacaProvider(dsn="postgresql://x/y", feed="bogus")
@@ -94,7 +105,7 @@ def test_fints_over_gappy_panel_keeps_every_calendar_date_and_nan_semantics() ->
         def download(self, tickers, start, end, *, bar_index_policy=None):
             return panel
 
-    fts = finTs(
+    fts = FinTs(
         FinTsConfig(
             start_date="2024-01-02",
             end_date="2024-01-09",
@@ -122,7 +133,7 @@ def test_fints_strict_ohlcv_rejects_partial_rows_but_not_gap_rows() -> None:
         def download(self, *a, **k):
             return self.df
 
-    finTs(
+    FinTs(
         FinTsConfig(
             start_date="2024-01-02",
             end_date="2024-01-03",
@@ -133,7 +144,7 @@ def test_fints_strict_ohlcv_rejects_partial_rows_but_not_gap_rows() -> None:
     )
     partial = pd.DataFrame({**base, "Close": [1.0, 2.0], "Open": [1.0, np.nan]}, index=idx)
     with pytest.raises(ValueError, match="strict_ohlcv"):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-01-02",
                 end_date="2024-01-03",
@@ -146,7 +157,7 @@ def test_fints_strict_ohlcv_rejects_partial_rows_but_not_gap_rows() -> None:
 
 def test_fints_requires_market_data() -> None:
     with pytest.raises(TypeError):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-01-02",
                 end_date="2024-01-03",

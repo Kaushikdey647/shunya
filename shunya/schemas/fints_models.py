@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from ..algorithm.backtest_config import ConstraintsConfig, CostModel
+from ..algorithm.backtest_config import ALPACA_COST_MODEL, ConstraintsConfig, CostModel
 from ..data.fints_config import FinTsConfig
 from ..enums import MarketDataMode
-
 
 
 class FinTsRequest(FinTsConfig):
@@ -20,8 +18,12 @@ class FinTsRequest(FinTsConfig):
 
 class FinBtConfig(BaseModel):
     """FinBT backtest cash, costs and portfolio constraints (HTTP ``finbt`` body)."""
+    model_config = ConfigDict(extra="forbid")
     cash: float = Field(default=100_000.0, gt=0.0)
-    costs: CostModel = CostModel()
+    whole_shares: bool = Field(
+        default=False, description="Hold whole shares as live trading does; matters when cash is small."
+    )
+    costs: CostModel = ALPACA_COST_MODEL
     constraints: ConstraintsConfig = ConstraintsConfig()
-    group_column: Optional[str] = None
+    group_column: str | None = None
     validate_finite_targets: bool = True

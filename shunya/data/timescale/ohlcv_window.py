@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import UTC
 
 import pandas as pd
 
@@ -17,20 +17,17 @@ def period_to_utc_bounds(
     ``end_exclusive`` is midnight UTC strictly after the anchor calendar day so daily
     bars through ``anchor``'s date are included with ``ts < end_exclusive``.
     """
-    now = anchor if anchor is not None else pd.Timestamp.now(tz=timezone.utc)
-    if now.tzinfo is None:
-        now = now.tz_localize("UTC")
-    else:
-        now = now.tz_convert("UTC")
+    now = anchor if anchor is not None else pd.Timestamp.now(tz=UTC)
+    now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
 
     end_exclusive = now.normalize() + pd.Timedelta(days=1)
 
     if period == "ytd":
-        start = pd.Timestamp(year=now.year, month=1, day=1, tzinfo=timezone.utc)
+        start = pd.Timestamp(year=now.year, month=1, day=1, tzinfo=UTC)
         return start, end_exclusive
 
     if period == "max":
-        start = pd.Timestamp("1970-01-01", tzinfo=timezone.utc)
+        start = pd.Timestamp("1970-01-01", tzinfo=UTC)
         return start, end_exclusive
 
     offsets: dict[str, pd.DateOffset | pd.Timedelta] = {
@@ -47,10 +44,7 @@ def period_to_utc_bounds(
     if period not in offsets:
         raise ValueError(f"unsupported period: {period!r}")
     delta = offsets[period]
-    if isinstance(delta, pd.Timedelta):
-        start = now - delta
-    else:
-        start = now - delta
+    start = now - delta if isinstance(delta, pd.Timedelta) else now - delta
     if start.tzinfo is None:
         start = start.tz_localize("UTC")
     else:

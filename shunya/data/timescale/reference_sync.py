@@ -13,14 +13,16 @@ import os
 import time
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, List, Mapping, Optional, Sequence
+from datetime import date, datetime
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
-from sqlalchemy import Connection, Engine, Text, func, literal, select, update
+from sqlalchemy import Connection, Engine, Text, case, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 
-from shunya.db.models import SecCompany as Company, SicCode, Symbol
+from shunya.db.models import SecCompany as Company, SicCode, Symbol, SymbolClassification
 
-from .alpaca_fetch import raw_us_equity_assets
+from .alpaca_fetch import NY, SIP_HISTORY_START, raw_us_equity_assets
 from .alpaca_ingest import add_inactive_assets, alpaca_inactive_assets
 
 COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -43,16 +45,16 @@ class SecCompany:
     """Profile fields from a ``submissions`` document (``filings`` ignored)."""
 
     cik: str
-    name: Optional[str]
-    entity_type: Optional[str]
-    sic: Optional[str]
-    sic_description: Optional[str]
-    owner_org: Optional[str]
-    category: Optional[str]
-    fiscal_year_end: Optional[str]
-    state_of_incorporation: Optional[str]
-    ein: Optional[str]
-    exchanges: List[str]
+    name: str | None
+    entity_type: str | None
+    sic: str | None
+    sic_description: str | None
+    owner_org: str | None
+    category: str | None
+    fiscal_year_end: str | None
+    state_of_incorporation: str | None
+    ein: str | None
+    exchanges: list[str]
 
 
 def pad_cik(cik: Any) -> str:
@@ -65,14 +67,14 @@ def normalize_sec_ticker(ticker: str) -> str:
     return str(ticker).strip().upper().replace("-", ".")
 
 
-def _blank_to_none(v: Any) -> Optional[str]:
+def _blank_to_none(v: Any) -> str | None:
     if v is None:
         return None
     s = str(v).strip()
     return s or None
 
 
-def parse_company_tickers(doc: Mapping[str, Any]) -> List[SecTicker]:
+def parse_company_tickers(doc: Mapping[str, Any]) -> list[SecTicker]:
     """Parse ``{"0": {"cik_str": .., "ticker": .., "title": ..}, ...}``; first entry wins per ticker."""
     out: dict[str, SecTicker] = {}
     for row in doc.values():
@@ -110,7 +112,7 @@ def sec_user_agent() -> str:
 class SecClient:
     """Throttled JSON GETs against sec.gov."""
 
-    def __init__(self, user_agent: Optional[str] = None, *, min_interval_s: float = SEC_MIN_INTERVAL_S) -> None:
+    def __init__(self, user_agent: str | None = None, *, min_interval_s: float = SEC_MIN_INTERVAL_S) -> None:
         self._ua = user_agent or sec_user_agent()
         self._min_interval = float(min_interval_s)
         self._last = 0.0
@@ -131,7 +133,7 @@ class SecClient:
         """GET ``url`` and decode JSON, keeping under SEC's request rate."""
         return json.loads(self.get_bytes(url, accept="application/json", timeout=30))
 
-    def company_tickers(self) -> List[SecTicker]:
+    def company_tickers(self) -> list[SecTicker]:
         """Download and parse ``company_tickers.json``."""
         return parse_company_tickers(self.get_json(COMPANY_TICKERS_URL))
 
@@ -163,7 +165,11 @@ def upsert_sec_tickers(conn: Connection, rows: Sequence[SecTicker]) -> int:
         set_={
             "cik": stmt.excluded.cik,
             "in_sec_tickers": True,
-            "name": func.coalesce(Symbol.name, stmt.excluded.name),
+            # A ticker that moved to another registrant takes the new name.
+            "name": case(
+                (Symbol.cik != stmt.excluded.cik, stmt.excluded.name),
+                else_=func.coalesce(Symbol.name, stmt.excluded.name),
+            ),
         },
     )
     conn.execute(stmt, [{"ticker": r.ticker, "name": r.title or None, "cik": r.cik, "in_sec_tickers": True} for r in rows])
@@ -176,7 +182,7 @@ def upsert_sec_tickers(conn: Connection, rows: Sequence[SecTicker]) -> int:
     return len(rows)
 
 
-def ciks_needing_submissions(conn: Connection, *, refresh: bool, limit: Optional[int] = None) -> List[str]:
+def ciks_needing_submissions(conn: Connection, *, refresh: bool, limit: int | None = None) -> list[str]:
     """CIKs never fetched (or all with ``refresh``), tradable symbols' CIKs first."""
     stmt = (
         select(Company.cik)
@@ -237,10 +243,41 @@ def apply_alpaca_tradable(conn: Connection, assets: Mapping[str, str]) -> int:
     return int(conn.execute(select(func.count()).select_from(Symbol).where(Symbol.is_alpaca_tradable)).scalar_one())
 
 
+def record_classifications(conn: Connection, on: date) -> int:
+    """Add a dated row for every symbol whose name or SIC code differs from its latest one; returns how many.
+
+    A symbol's first row applies from :data:`SIP_HISTORY_START`: SEC only publishes the current classification.
+    """
+    H = SymbolClassification
+    last = select(H).distinct(H.symbol_id).order_by(H.symbol_id, H.valid_from.desc()).subquery("last")
+    changed = (
+        select(
+            Symbol.id,
+            case((last.c.symbol_id.is_(None), literal(SIP_HISTORY_START)), else_=literal(on)),
+            Symbol.name,
+            Company.sic,
+        )
+        .outerjoin(Company, Company.cik == Symbol.cik)
+        .outerjoin(last, last.c.symbol_id == Symbol.id)
+        .where(
+            or_(
+                last.c.symbol_id.is_(None),
+                Symbol.name.is_distinct_from(last.c.name),
+                Company.sic.is_distinct_from(last.c.sic),
+            )
+        )
+    )
+    stmt = insert(H).from_select(["symbol_id", "valid_from", "name", "sic"], changed)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[H.symbol_id, H.valid_from], set_={"name": stmt.excluded.name, "sic": stmt.excluded.sic}
+    )
+    return len(conn.execute(stmt.returning(H.symbol_id)).all())
+
+
 # --- DB reads (the only path backtests / order cycles use) ------------------------------------
 
 
-def tradable_symbols(conn: Connection, tickers: Optional[Iterable[str]] = None) -> List[str]:
+def tradable_symbols(conn: Connection, tickers: Iterable[str] | None = None) -> list[str]:
     """Sorted tickers flagged ``is_alpaca_tradable`` (optionally restricted to ``tickers``)."""
     stmt = select(Symbol.ticker).where(Symbol.is_alpaca_tradable).order_by(Symbol.ticker)
     if tickers is not None:
@@ -248,15 +285,15 @@ def tradable_symbols(conn: Connection, tickers: Optional[Iterable[str]] = None) 
     return [str(t) for t in conn.execute(stmt).scalars()]
 
 
-def sync_reference(
+def sync_reference(  # noqa: PLR0913
     engine: Engine,
     *,
-    sec: Optional[SecClient] = None,
+    sec: SecClient | None = None,
     trading_client: Any = None,
     skip_submissions: bool = False,
     skip_alpaca: bool = False,
     refresh: bool = False,
-    limit: Optional[int] = None,
+    limit: int | None = None,
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
     """Run the three passes: SEC tickers → Alpaca flag → SEC submissions (missing CIKs only).
@@ -290,7 +327,7 @@ def sync_reference(
         for i, cik in enumerate(ciks, 1):
             try:
                 company = sec.submissions(cik)
-            except Exception as exc:  # one bad CIK must not stop a 10k-company run
+            except Exception as exc:  # noqa: BLE001 — one bad CIK must not stop a 10k-company run
                 stats["submissions_failed"] += 1
                 log(f"submissions {cik} failed: {exc}")
                 continue
@@ -299,4 +336,6 @@ def sync_reference(
             stats["submissions"] += 1
             if i % 500 == 0:
                 log(f"submissions: {i}/{len(ciks)}")
+    with engine.begin() as conn:
+        stats["classification_changes"] = record_classifications(conn, datetime.now(NY).date())
     return stats

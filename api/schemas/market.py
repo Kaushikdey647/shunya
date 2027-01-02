@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional, Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -18,17 +18,17 @@ class EquityIndexOut(BaseModel):
 class InstrumentSearchQuote(BaseModel):
     """One quote hit from instrument search."""
     symbol: str
-    shortname: Optional[str] = None
-    longname: Optional[str] = None
-    exchange: Optional[str] = None
-    quote_type: Optional[str] = None
+    shortname: str | None = None
+    longname: str | None = None
+    exchange: str | None = None
+    quote_type: str | None = None
 
 
 class InstrumentSearchNewsItem(BaseModel):
     """One news hit bundled with instrument search."""
     title: str
-    link: Optional[str] = None
-    publisher: Optional[str] = None
+    link: str | None = None
+    publisher: str | None = None
 
 
 class InstrumentNavLink(BaseModel):
@@ -48,23 +48,23 @@ class InstrumentTickerNewsItem(BaseModel):
     """Ticker-scoped news story (structured where available)."""
 
     title: str
-    link: Optional[str] = None
-    publisher: Optional[str] = None
-    published_at: Optional[str] = None
-    story_id: Optional[str] = None
-    content_type: Optional[str] = None
-    summary: Optional[str] = None
-    description: Optional[str] = None
-    provider_url: Optional[str] = None
-    provider_source_id: Optional[str] = None
-    canonical_site: Optional[str] = None
-    canonical_region: Optional[str] = None
-    canonical_lang: Optional[str] = None
-    is_hosted: Optional[bool] = None
-    thumbnail_url: Optional[str] = None
-    editors_pick: Optional[bool] = None
-    is_premium_news: Optional[bool] = None
-    is_premium_free_news: Optional[bool] = None
+    link: str | None = None
+    publisher: str | None = None
+    published_at: str | None = None
+    story_id: str | None = None
+    content_type: str | None = None
+    summary: str | None = None
+    description: str | None = None
+    provider_url: str | None = None
+    provider_source_id: str | None = None
+    canonical_site: str | None = None
+    canonical_region: str | None = None
+    canonical_lang: str | None = None
+    is_hosted: bool | None = None
+    thumbnail_url: str | None = None
+    editors_pick: bool | None = None
+    is_premium_news: bool | None = None
+    is_premium_free_news: bool | None = None
 
 
 class InstrumentTickerNewsResponse(BaseModel):
@@ -80,16 +80,16 @@ class OhlcvBar(BaseModel):
     high: float
     low: float
     close: float
-    volume: Optional[float] = None
+    volume: float | None = None
 
 class OhlcvProvenance(BaseModel):
     """How OHLCV was resolved: storage read path vs upstream semantics (canonical client contract)."""
 
     read_path: Literal["timescale", "live_fetch"]
     upstream_source_id: str
-    route_rule_id: Optional[str] = None
-    attempted_sources: Optional[list[str]] = None
-    partial_coverage: Optional[bool] = None
+    route_rule_id: str | None = None
+    attempted_sources: list[str] | None = None
+    partial_coverage: bool | None = None
 
 
 class InstrumentOhlcvResponse(BaseModel):
@@ -98,7 +98,7 @@ class InstrumentOhlcvResponse(BaseModel):
     interval: str
     period: str
     bars: list[OhlcvBar]
-    provenance: Optional[OhlcvProvenance] = None
+    provenance: OhlcvProvenance | None = None
 
 HealthComponentStatusLiteral = Literal["ok", "error", "skipped"]
 OverallHealthStatusLiteral = Literal["ok", "degraded", "error"]
@@ -124,11 +124,11 @@ MoversKindLiteral = Literal["gainers", "losers", "active"]
 class MarketSnapshotRow(BaseModel):
     """One symbol row in a batched market snapshot."""
     symbol: str
-    last: Optional[float] = None
-    pct_change_1d: Optional[float] = None
-    volume: Optional[float] = None
+    last: float | None = None
+    pct_change_1d: float | None = None
+    volume: float | None = None
     sparkline_close: list[float] = Field(default_factory=list)
-    provenance: Optional[OhlcvProvenance] = None
+    provenance: OhlcvProvenance | None = None
 
 
 class MarketSnapshotRequest(BaseModel):
@@ -150,23 +150,24 @@ class MarketSnapshotResponse(BaseModel):
 class MarketMoverRow(BaseModel):
     """One screener mover row."""
     ticker: str
-    price: Optional[float] = None
-    pct_change: Optional[float] = None
-    volume: Optional[float] = None
+    price: float | None = None
+    pct_change: float | None = None
+    volume: float | None = None
 
 
 class MarketMoversResponse(BaseModel):
     """Gainers, losers, or active list from the market screener."""
     kind: MoversKindLiteral
     rows: list[MarketMoverRow]
+    provenance: OhlcvProvenance = OhlcvProvenance(read_path="live_fetch", upstream_source_id="alpaca_screener")
 
 
 class MarketHeadlineItem(BaseModel):
     """One market-wide headline."""
     title: str
-    publisher: Optional[str] = None
-    link: Optional[str] = None
-    published_at: Optional[str] = None
+    publisher: str | None = None
+    link: str | None = None
+    published_at: str | None = None
 
 
 class MarketHeadlinesResponse(BaseModel):

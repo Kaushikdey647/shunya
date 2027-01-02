@@ -13,6 +13,7 @@ which keeps float32 exact for constant windows.
 
 from __future__ import annotations
 
+import math
 from functools import partial
 from typing import Literal
 
@@ -21,6 +22,8 @@ import jax.numpy as jnp
 import numpy as np
 
 _EPS = 1e-12
+# Share of the window that must hold data in the operators that skip gaps.
+_MIN_COVERAGE = 0.8
 _TsRegRetval = Literal["error", "a", "b", "estimate"]
 
 
@@ -51,6 +54,11 @@ def _shift(x: jnp.ndarray, k: jnp.ndarray | int) -> jnp.ndarray:
     """``x`` delayed by ``k`` rows; the first ``k`` rows are ``nan``. ``k`` may be traced."""
     rows = jnp.arange(x.shape[0])[:, None]
     return jnp.where(rows >= k, jnp.roll(x, k, axis=0), jnp.nan)
+
+
+def _enough(window: int) -> int:
+    """Fewest observations in a window for the operators that skip gaps."""
+    return math.ceil(window * _MIN_COVERAGE)
 
 
 def _warm(x: jnp.ndarray, window: int) -> jnp.ndarray:
@@ -98,7 +106,7 @@ def _tssum(x: jnp.ndarray, window: int) -> jnp.ndarray:
 
 
 @partial(jax.jit, static_argnums=1)
-def _tsstddev(x: jnp.ndarray, window: int, eps: float) -> jnp.ndarray:
+def _tsstd(x: jnp.ndarray, window: int, eps: float) -> jnp.ndarray:
     _, _, var = _window_moments(x, window)
     std = jnp.sqrt(var)
     return jnp.where(std > eps, std, jnp.where(jnp.isfinite(std), 0.0, jnp.nan))
@@ -128,7 +136,7 @@ def _tsrank(x: jnp.ndarray, window: int) -> jnp.ndarray:
     cnt, less, equal = jax.lax.fori_loop(0, window, body, (zeros, zeros, zeros))
     rank = (less + 0.5 * (equal - 1.0)) / jnp.maximum(cnt - 1.0, 1.0)
     rank = jnp.where(cnt <= 1, 0.0, rank)
-    return jnp.where(_warm(x, window) & jnp.isfinite(last), rank, jnp.nan)
+    return jnp.where(_warm(x, window) & (cnt >= _enough(window)) & jnp.isfinite(last), rank, jnp.nan)
 
 
 @partial(jax.jit, static_argnums=(2, 3, 4))
@@ -168,7 +176,7 @@ def _tsregression(  # noqa: PLR0913 — jax kernel mirrors public tsregression
 
     sxx, sxy = jax.lax.fori_loop(0, window, var_body, (zeros, zeros))
     varx = sxx / safe_cnt
-    ok = _warm(y, window) & (cnt >= 2) & (varx > eps)
+    ok = _warm(y, window) & (cnt >= max(2, _enough(window))) & (varx > eps)
     b = sxy / jnp.where(ok, sxx, 1.0)
     a = (my + ry) - b * (mx + rx)
     est = a + b * xl
@@ -210,13 +218,13 @@ def tsmean(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
     return tssum(x, window) / float(window)
 
 
-def tsstddev(
+def tsstd(
     x: jnp.ndarray | np.ndarray, window: int, *, eps: float = _EPS
 ) -> jnp.ndarray:
     """Rolling population std; emits 0 when std ≤ ``eps``."""
     _validate_window(window)
     arr, squeeze = _as_2d(x)
-    return _restore(_tsstddev(arr, int(window), float(eps)), squeeze)
+    return _restore(_tsstd(arr, int(window), float(eps)), squeeze)
 
 
 def tszscore(
@@ -229,7 +237,7 @@ def tszscore(
 
 
 def tsrank(x: jnp.ndarray | np.ndarray, window: int) -> jnp.ndarray:
-    """Rolling percentile rank of the current bar within the window."""
+    """Rolling percentile rank of the current bar within the window; ``nan`` with data on under 80% of its bars."""
     _validate_window(window)
     arr, squeeze = _as_2d(x)
     return _restore(_tsrank(arr, int(window)), squeeze)
@@ -244,7 +252,10 @@ def tsregression(  # noqa: PLR0913 — window/lag/retval/eps match WorldQuant-st
     *,
     eps: float = _EPS,
 ) -> jnp.ndarray:
-    """Rolling OLS of ``y`` on lagged ``x``; ``retval`` selects coefficient or residual."""
+    """Rolling OLS of ``y`` on lagged ``x``; ``retval`` selects coefficient or residual.
+
+    Skips bars where either side is missing; ``nan`` when fewer than 80% of the window's bars (or 2) are left.
+    """
     _validate_window(window)
     _validate_lag(lag)
     if retval not in {"error", "a", "b", "estimate"}:

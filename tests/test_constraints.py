@@ -84,7 +84,7 @@ def test_finbt_accepts_full_constraint_parameters():
     bt = FinBT(
         fs,
         constraints=ConstraintsConfig(
-            sector_gross_cap_fraction=0.5,
+            group_gross_cap_fraction=0.5,
             group_net_cap_fraction=0.3,
             turnover_budget_fraction=0.8,
             adv_participation_fraction=0.5,
@@ -115,9 +115,9 @@ def test_vector_group_caps_match_dict_helpers(seed: int) -> None:
     from shunya.algorithm import simulator
 
     jnp, t, _prev, codes, active, names = _vec_case(seed)
-    act_names = [s for s, a in zip(names, active) if a]
-    tmap = {s: float(v) for s, v, a in zip(names, t, active) if a}
-    gmap = {s: f"G{c}" for s, c in zip(names, codes)}
+    act_names = [s for s, a in zip(names, active, strict=False) if a]
+    tmap = {s: float(v) for s, v, a in zip(names, t, active, strict=False) if a}
+    gmap = {s: f"G{c}" for s, c in zip(names, codes, strict=False)}
     want, _ = apply_group_gross_cap(tmap, gmap, max_group_gross_fraction=0.4)
     got, _ = simulator.group_gross_cap(jnp.asarray(t, jnp.float32), jnp.asarray(codes), jnp.float32(0.4), 3)
     np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [want[s] for s in act_names], rtol=1e-5)
@@ -131,15 +131,15 @@ def test_vector_turnover_and_adv_match_dict_helpers(seed: int) -> None:
     from shunya.algorithm import simulator
 
     jnp, t, prev, _codes, active, names = _vec_case(seed)
-    act_names = [s for s, a in zip(names, active) if a]
-    tmap = {s: float(v) for s, v, a in zip(names, t, active) if a}
-    cur = dict(zip(names, prev.tolist()))
+    act_names = [s for s, a in zip(names, active, strict=False) if a]
+    tmap = {s: float(v) for s, v, a in zip(names, t, active, strict=False) if a}
+    cur = dict(zip(names, prev.tolist(), strict=False))
     want, _, _ = enforce_turnover_budget(tmap, cur, max_turnover_fraction=0.5)
     got, _ = simulator.turnover_budget(jnp.asarray(t, jnp.float32), jnp.asarray(prev, jnp.float32), jnp.asarray(active), jnp.float32(0.5))
     np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [want[s] for s in act_names], rtol=1e-5, atol=1e-3)
     adv = np.abs(np.random.default_rng(seed + 9).standard_normal(len(names))) * 2000.0
     deltas = {s: tmap[s] - cur[s] for s in act_names}
-    capped, _ = cap_deltas_by_adv(deltas, dict(zip(names, adv.tolist())), max_adv_fraction=0.3)
+    capped, _ = cap_deltas_by_adv(deltas, dict(zip(names, adv.tolist(), strict=False)), max_adv_fraction=0.3)
     got, _ = simulator.adv_cap(jnp.asarray(t, jnp.float32), jnp.asarray(prev, jnp.float32), jnp.asarray(active), jnp.asarray(adv, jnp.float32), jnp.float32(0.3))
     np.testing.assert_allclose([float(got[names.index(s)]) for s in act_names], [cur[s] + capped[s] for s in act_names], rtol=1e-5, atol=1e-3)
 

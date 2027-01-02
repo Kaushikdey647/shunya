@@ -15,7 +15,7 @@ import {
   Title,
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { getAppSettings, patchAppSettings } from '../api/endpoints'
 import type {
   AppRuntimeTunableKey,
@@ -28,6 +28,7 @@ import { applyTableDensity, resolveInitialTableDensity, type TableDensity } from
 
 const FIELD_LABELS: Record<AppRuntimeTunableKey, string> = {
   worker_poll_interval_seconds: 'Worker poll interval (s)',
+  backtest_timeout_seconds: 'Backtest timeout (s)',
   max_target_history_points: 'Max target history points',
   max_group_exposure_history_points: 'Max group exposure history points',
   max_exposure_history_points: 'Max exposure history points',
@@ -60,11 +61,13 @@ export default function SettingsPage() {
   const [tradeToken, setTradeToken] = useState('')
   const [density, setDensity] = useState<TableDensity>(() => resolveInitialTableDensity())
 
-  useEffect(() => {
-    if (!q.data) return
+  // Adopt newly loaded settings during render: an effect would paint the stale form first.
+  const [loaded, setLoaded] = useState(q.data)
+  if (q.data && (q.data !== loaded || !form)) {
+    setLoaded(q.data)
     setBaseline(cloneRuntime(q.data.runtime))
     setForm(cloneRuntime(q.data.runtime))
-  }, [q.data])
+  }
 
   const mut = useMutation({
     mutationFn: async () => {

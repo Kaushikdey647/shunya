@@ -5,7 +5,7 @@ FastAPI service for alphas, backtests (queued in Postgres and run by an in-proce
 ## Run locally
 
 ```bash
-uv sync --extra api --extra timescale
+uv sync --extra api --extra timescale --extra ml
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/shunya
 uv run shunya-timescale migrate
 uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
@@ -28,8 +28,8 @@ OpenAPI: <http://127.0.0.1:8000/docs>. Liveness: `GET /healthz`; readiness (Post
 | `main.py` | App factory, routers, CORS, startup worker loop |
 | `routers/` | HTTP endpoints (validate, delegate) |
 | `repositories/` | SQL for `api_*` tables |
-| `services/` | Instrument, market and universe analytics helpers |
-| `worker.py`, `worker_job.py`, `runner.py` | Backtest queue → `finTs` / `FinStrat` / `FinBT` → serialized result + benchmark |
+| `services/` | Instrument, market and universe analytics helpers; `model_lab.py` turns experiments into training jobs |
+| `worker.py`, `worker_job.py`, `runner.py` | Backtest queue → `FinTs` / `FinStrat` / `FinBT` → serialized result + benchmark |
 | `settings.py`, `tunable_config.py` | `SHUNYA_API_*` settings and the `api_runtime_config` overlay |
 | `live_main.py`, `routers/live*.py` | Daily live runner API and bridge |
 

@@ -20,6 +20,14 @@ def _clear_settings_and_tunables() -> None:
     clear_tunables_cache()
 
 
+@pytest.fixture(autouse=True)
+def _no_lifespan_db(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Startup must not connect: an unreachable port blocks for a long time on Windows."""
+    monkeypatch.setattr("api.main.ingest_worker_loop", _worker_no_db)
+    for repo in ("backtests", "ingest_jobs"):
+        monkeypatch.setattr(f"api.repositories.{repo}.reconcile_stale_running_jobs", lambda: None)
+
+
 async def _worker_no_db(stop: asyncio.Event) -> None:
     await stop.wait()
 

@@ -17,7 +17,7 @@ Lookup material. Generated Python pages use [mkdocstrings](https://mkdocstrings.
 |------|----------------|
 | [Package (`shunya`)](python/library.md) | `shunya.__all__` |
 | [Algorithms and backtesting](python/algorithm.md) | `AlphaContext`, `FinStrat`, `FinBT`, operators, portfolio blending, risk vetting |
-| [Data access](python/data.md) | `finTs`, providers, calendars, fundamentals |
+| [Data access](python/data.md) | `FinTs`, providers, calendars, fundamentals |
 | [Market data contracts](python/market-data.md) | Route types and `resolve_market_route` |
 | [Shared contracts](python/contracts.md) | Schemas, `ErrorCode`, market clock |
 | [Ports and adapters](python/ports-adapters.md) | `BacktestEngine` port and `FinBTBacktestEngine` adapter |

@@ -76,8 +76,6 @@ async def get_data_dashboard(
             code=ErrorCode.FIN_TS_TIMESCALE_UNAVAILABLE,
             http_status=503,
         ) from exc
-    except ShunyaError:
-        raise
     except Exception as exc:  # noqa: BLE001
         _log.exception("dashboard failed")
         raise ShunyaError(

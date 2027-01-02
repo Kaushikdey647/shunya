@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +32,9 @@ class Settings(BaseSettings):
     admin_token: str | None = None
     """Shared secret for ``X-Shunya-Admin-Token`` (settings PATCH + live bridge)."""
 
+    algorithms_dir: Path = Path("algorithms")
+    """Folder with the algorithm files; a relative path starts at the repo root."""
+
     ollama_host: str | None = None
     """Base URL for Ollama (e.g. ``http://127.0.0.1:11434``). When unset, alpha assist returns no markers."""
 
@@ -43,6 +47,12 @@ class Settings(BaseSettings):
     worker_poll_interval_seconds: float = 1.0
     """How often the background worker polls for queued backtest jobs."""
 
+    backtest_timeout_seconds: float = 900.0
+    """Kill a backtest that runs longer than this and mark its job failed."""
+
+    training_timeout_seconds: float = 3600.0
+    """The same limit for training a model of the Models page, which takes longer."""
+
     max_target_history_points: int = 500
     """Cap serialized target_history rows per job result."""
 
@@ -54,6 +64,11 @@ class Settings(BaseSettings):
 
     max_trade_events: int = 2000
     """Cap serialized trade_events per job result."""
+
+    @field_validator("algorithms_dir")
+    @classmethod
+    def _from_repo_root(cls, v: Path) -> Path:
+        return _REPO_ROOT / v
 
 
 @lru_cache

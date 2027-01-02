@@ -20,6 +20,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getBacktest, getBacktestResult } from '../api/endpoints'
 import ApiErrorAlert from '../components/ApiErrorAlert'
 import BacktestResultCharts from '../components/BacktestResultCharts'
+import { MODEL_LAB_PREFIX } from '../lib/modelLab'
 import PageScaffold from '../components/PageScaffold'
 import { useMantineTableDensity } from '../hooks/useMantineTableDensity'
 
@@ -171,12 +172,12 @@ export default function BacktestDetailPage() {
                       <Text ff="monospace">{jobQ.data.alpha_id}</Text>
                       <Button
                         component={Link}
-                        to={`/studio/${encodeURIComponent(jobQ.data.alpha_id)}`}
+                        to={`/${jobQ.data.alpha_name?.startsWith(MODEL_LAB_PREFIX) ? 'models' : 'studio'}/${encodeURIComponent(jobQ.data.alpha_id)}`}
                         size="compact-xs"
                         variant="light"
                         color="yellow"
                       >
-                        Open in Studio
+                        {jobQ.data.alpha_name?.startsWith(MODEL_LAB_PREFIX) ? 'Open experiment' : 'Open in Studio'}
                       </Button>
                     </Group>
                   </MetaRow>

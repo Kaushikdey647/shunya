@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shunya.data.fints import finTs
+from shunya.data.fints import FinTs
 from shunya.data.fints_config import FinTsConfig
 from shunya.data.timeframes import BarIndexPolicy
 from shunya.data.validation import validate_core_ohlcv_coverage
@@ -147,7 +147,7 @@ def test_finTs_insufficient_history_full_features() -> None:
         axis=1,
     )
     with pytest.raises(ValueError, match="insufficient_bars_for_features"):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-01-01",
                 end_date="2024-12-31",
@@ -190,7 +190,7 @@ def test_align_report_includes_n_bars() -> None:
         },
         axis=1,
     )
-    fts = finTs(
+    fts = FinTs(
         FinTsConfig(
             start_date="2024-01-01",
             end_date="2024-01-10",
@@ -214,7 +214,7 @@ def test_strict_empty_raises() -> None:
             return pd.DataFrame()
 
     with pytest.raises(ValueError, match="strict_empty"):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-01-01",
                 end_date="2024-01-10",
@@ -231,7 +231,7 @@ def test_finTs_rejects_reversed_dates_before_download() -> None:
             raise AssertionError("download must not run for a reversed window")
 
     with pytest.raises(ValueError, match="after end"):
-        finTs(
+        FinTs(
             FinTsConfig(
                 start_date="2024-02-01",
                 end_date="2024-01-01",

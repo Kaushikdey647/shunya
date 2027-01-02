@@ -2,7 +2,7 @@
 
 Shunya is a daily systematic equity stack built on Alpaca. One pipeline serves research, backtests and live trading:
 
-**stored data → `finTs` panel → alpha over `AlphaContext` → `FinStrat` targets → `FinBT` backtest or the daily live runner.**
+**stored data → `FinTs` panel → alpha over `AlphaContext` → `FinStrat` targets → `FinBT` backtest or the daily live runner.**
 
 Alpaca is the only market data source and the only broker. Daily bars come from the SIP feed (IEX as fallback). Reference data and fundamentals come from SEC. Everything is loaded into Postgres/Timescale by CLI jobs, and research and backtests read from the database, never from an external API per run.
 
@@ -10,11 +10,11 @@ Alpaca is the only market data source and the only broker. Daily bars come from 
 
 | Part | Role |
 |------|------|
-| **`shunya`** (PyPI `shunya-py`) | Library: data providers, `finTs`, `AlphaContext` operators, `FinStrat`, `FinBT`, risk vetting, live runner. |
+| **`shunya`** (PyPI `shunya-py`) | Library: data providers, `FinTs`, `AlphaContext` operators, `FinStrat`, `FinBT`, risk vetting, live runner. |
 | **`shunya-timescale`** CLI | Loads SEC reference data, Alpaca daily bars and corporate actions, SEC companyfacts. Includes the `update-daily` cron job. |
 | **`shunya-live`** CLI | Daily live runner (`tick`), dry run (`plan`), kill switch (`halt` / `resume`), `status`. |
 | **`api/`** | FastAPI app: alphas, async backtest queue (worker runs in the API process), universes, indices, data dashboard, instruments, settings, live bridge. |
-| **`ui/`** | Vite + React app: Alpha Studio, backtests, universes, data dashboard, instrument pages, Live dashboard. |
+| **`ui/`** | Vite + React app: Studio (runs algorithm files), backtests, universes, data dashboard, instrument pages, Live dashboard. |
 | **Postgres / Timescale** | Bars, corporate actions, symbol master, SEC facts, API state (alphas, jobs, universes), `live_*` tables. |
 
 ## How the parts connect
@@ -33,7 +33,7 @@ flowchart LR
         LIVE[live_* tables]
     end
     subgraph lib [shunya library]
-        FTS[finTs panel]
+        FTS[FinTs panel]
         FS[FinStrat]
         BT[FinBT]
         RUN[live runner]
@@ -75,6 +75,6 @@ UML and component views of the same layers: [Architecture diagrams](architecture
 
 - [Architecture diagrams](architecture-diagrams.md): curated class and component diagrams.
 - [Data model](data-model.md): what is stored and how it becomes a panel.
-- [Panels and operators](panels-and-operators.md): `finTs`, `AlphaContext`, `ts.*` / `cs.*`.
+- [Panels and operators](panels-and-operators.md): `FinTs`, `AlphaContext`, `ts.*` / `cs.*`.
 - [Alpha design](alpha-design.md) and [Alpha evaluation](alpha-evaluation.md).
 - [Quickstart](../get-started/quickstart.md) to run it.

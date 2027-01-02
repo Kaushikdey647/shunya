@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,16 +12,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from shunya.db.engine import connect
 from shunya.db.models import ApiRuntimeConfig
 
-logger = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 
-def fetch_runtime_payload() -> Optional[dict[str, Any]]:
+def fetch_runtime_payload() -> dict[str, Any] | None:
     """Return stored payload dict, or ``None`` if DB unavailable / table missing."""
     try:
         with connect() as conn:
             payload = conn.scalar(select(ApiRuntimeConfig.payload).where(ApiRuntimeConfig.id == 1))
     except (SQLAlchemyError, RuntimeError) as exc:  # DB down / table missing / no URL configured
-        logger.debug("runtime_config fetch skipped: %s", exc)
+        _log.debug("runtime_config fetch skipped: %s", exc)
         return None
     return dict(payload or {})
 

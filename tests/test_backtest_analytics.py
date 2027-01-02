@@ -47,21 +47,16 @@ def test_compute_tearsheet_summary_skew() -> None:
     assert len(ts["worst_bar_returns_pct"]) >= 1
 
 
-def test_compute_ff_single_factor_with_mock_fetch() -> None:
-    ff_mod.clear_ff_factors_cache()
-    zbytes = _minimal_ff_zip_bytes()
-
-    def _fake_fetch() -> pd.DataFrame:
-        return ff_mod.load_ff_factors_daily_from_zip_bytes(zbytes)
+def test_compute_ff_single_factor_on_stored_factors() -> None:
+    factors = ff_mod.load_ff_factors_daily_from_zip_bytes(_minimal_ff_zip_bytes())
 
     idx = pd.date_range("2020-01-02", periods=15, freq="D")
     r = pd.Series([0.001 * ((-1) ** i) for i in range(15)], index=idx)
     eqv = 100_000.0 * (1.0 + r).cumprod()
     eq = pd.DataFrame({"Equity": eqv.values}, index=idx)
-    out = compute_ff_single_factor(eq, fetch_factors=_fake_fetch)
+    out = compute_ff_single_factor(eq, factors)
     assert "factors" in out
     fac = out["factors"]
     assert "Mkt-RF" in fac
     assert fac["Mkt-RF"]["beta"] is not None
     assert fac["Mkt-RF"]["n"] >= 10
-    ff_mod.clear_ff_factors_cache()

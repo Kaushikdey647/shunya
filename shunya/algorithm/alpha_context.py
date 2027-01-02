@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import jax.numpy as jnp
+
+import pandas as pd
 
 from . import cross_section, time_series
 
@@ -119,8 +121,8 @@ class TimeSeriesOps:
 
     @staticmethod
     def std(x: AlphaSeries | jnp.ndarray, window: int) -> AlphaSeries:
-        """Rolling std via :func:`~shunya.algorithm.time_series.tsstddev`."""
-        return AlphaSeries(time_series.tsstddev(_coerce_series_data(x), window))
+        """Rolling std via :func:`~shunya.algorithm.time_series.tsstd`."""
+        return AlphaSeries(time_series.tsstd(_coerce_series_data(x), window))
 
     @staticmethod
     def zscore(x: AlphaSeries | jnp.ndarray, window: int) -> AlphaSeries:
@@ -163,11 +165,15 @@ class CrossSectionNamespace:
 
     Each op returns a ``(time, n_tickers)`` :class:`AlphaSeries` whose row ``t`` uses
     only row ``t`` of the input, so results compose with ``ctx.ts`` operators.
+    With ``members`` (a boolean panel), names outside the universe of a day are NaN and do not count.
     """
 
-    @staticmethod
-    def _rows(x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
-        return _as_2d_float32(_coerce_series_data(x), name="cross-sectional input")
+    def __init__(self, members: jnp.ndarray | None = None) -> None:
+        self._members = members
+
+    def _rows(self, x: AlphaSeries | jnp.ndarray) -> jnp.ndarray:
+        rows = _as_2d_float32(_coerce_series_data(x), name="cross-sectional input")
+        return rows if self._members is None else jnp.where(self._members, rows, jnp.nan)
 
     def rank(self, x: AlphaSeries | jnp.ndarray) -> AlphaSeries:
         """Cross-sectional rank of each row."""
@@ -242,7 +248,7 @@ def _install_fun_namespace_properties() -> None:
 
 
 _RESERVED_NAMES = frozenset(
-    {"open", "high", "low", "close", "volume", "vwap", "trade_count", "ts", "cs", "fun"}
+    {"open", "high", "low", "close", "volume", "vwap", "trade_count", "raw_close", "ts", "cs", "fun"}
 )
 
 
@@ -256,6 +262,9 @@ class AlphaContext:
     Base fields come from Alpaca SIP daily bars: ``open``/``high``/``low``/``close``/``vwap``
     are split- and dividend-adjusted prices, ``volume`` is consolidated volume adjusted for
     splits, ``trade_count`` is the raw number of trades. Sessions without a bar are NaN.
+    ``raw_close`` is the unadjusted close: use it for price-level rules (e.g. ``ctx.raw_close > 5``).
+    Adjusted levels are rescaled by *later* splits and dividends, so comparing them across names
+    leaks the future; returns and ratios of adjusted prices are safe.
 
     Extra tensors from fundamentals (and similar) live in ``ctx.feature(name)`` and as
     attributes on ``ctx.fun`` (e.g. ``ctx.fun.Revenue``) for editor-friendly access.
@@ -271,8 +280,15 @@ class AlphaContext:
         volume: jnp.ndarray,
         vwap: jnp.ndarray | None = None,
         trade_count: jnp.ndarray | None = None,
+        raw_close: jnp.ndarray | None = None,
         features: Mapping[str, Any] | None = None,
+        tickers: Sequence[str] | None = None,
+        members: jnp.ndarray | None = None,
+        dates: pd.DatetimeIndex | None = None,
     ) -> None:
+        self.dates = dates
+        self.members = members
+        self.tickers = None if tickers is None else tuple(tickers)
         self.open = AlphaSeries(open)
         self.high = AlphaSeries(high)
         self.low = AlphaSeries(low)
@@ -282,14 +298,26 @@ class AlphaContext:
         missing = jnp.full(self.close.shape, jnp.nan, dtype=jnp.float32)
         self.vwap = AlphaSeries(missing if vwap is None else vwap)
         self.trade_count = AlphaSeries(missing if trade_count is None else trade_count)
+        self.raw_close = AlphaSeries(missing if raw_close is None else raw_close)
         raw_features = dict(features or {})
         overlap = sorted(set(raw_features).intersection(_RESERVED_NAMES))
         if overlap:
             raise ValueError(f"feature names collide with built-in AlphaContext fields: {overlap}")
         self.features = {str(name): AlphaSeries(value) for name, value in raw_features.items()}
         self.ts = TimeSeriesOps()
-        self.cs = CrossSectionNamespace()
+        self.cs = CrossSectionNamespace(members)
         self.fun = FunNamespace(self)
+
+    def until(self, rows: int) -> AlphaContext:
+        """The first ``rows`` bars only, as the panel looked back then."""
+        base = ("open", "high", "low", "close", "volume", "vwap", "trade_count", "raw_close")
+        return AlphaContext(
+            **{name: getattr(self, name).data[:rows] for name in base},
+            features={name: series.data[:rows] for name, series in self.features.items()},
+            tickers=self.tickers,
+            members=None if self.members is None else self.members[:rows],
+            dates=None if self.dates is None else self.dates[:rows],
+        )
 
     @property
     def n_tickers(self) -> int:
@@ -300,6 +328,12 @@ class AlphaContext:
     def feature_names(self) -> tuple[str, ...]:
         """Names in the extra ``features`` map, in insertion order."""
         return tuple(self.features.keys())
+
+    def column(self, ticker: str) -> int:
+        """Column of ``ticker`` in every panel, for algorithms that treat named assets differently."""
+        if self.tickers is None or ticker not in self.tickers:
+            raise KeyError(f"ticker {ticker!r} is not in this panel")
+        return self.tickers.index(ticker)
 
     def feature(self, name: str) -> AlphaSeries:
         """Resolve alias and return a named fundamental or custom feature tensor."""

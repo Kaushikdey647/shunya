@@ -5,19 +5,16 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from api.schemas import AlphaCreate, BacktestCreate
+from api.schemas import BacktestCreate
 from shunya.algorithm.finstrat import FinStratParams
 from shunya.enums import Neutralization
 from shunya.schemas import finstrat_params, finstrat_params_json
 
 
-def test_alpha_create_validates_finstrat_params() -> None:
-    a = AlphaCreate.model_validate(
-        {"name": "x", "source_code": "def alpha(ctx): ...", "finstrat_config": {"neutralization": "group"}}
-    )
-    assert a.finstrat_config.neutralization is Neutralization.GROUP
+def test_config_of_an_algorithm_file_is_validated() -> None:
+    assert finstrat_params({"neutralization": "group"}).neutralization is Neutralization.GROUP
     with pytest.raises(ValidationError, match="decay"):
-        AlphaCreate.model_validate({"name": "x", "source_code": "s", "finstrat_config": {"decay": 1.5}})
+        finstrat_params({"decay": 1.5})
 
 
 def test_backtest_override_is_partial_and_validated() -> None:

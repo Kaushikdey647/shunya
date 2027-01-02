@@ -3,18 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Optional
 
 from shunya.db.engine import get_engine
 from api.repositories import ingest_jobs as repo
 from api.schemas import IngestJobOut
 from api.tunable_config import get_effective_tunables
 from shunya.data.timescale import alpaca_ingest as ai
+import contextlib
 
 _log = logging.getLogger(__name__)
 
 
-def execute_ingest_job(job: IngestJobOut) -> Optional[str]:
+def execute_ingest_job(job: IngestJobOut) -> str | None:
     """Run :func:`~shunya.data.timescale.alpaca_ingest.run_ingest` for a claimed job; return an error or ``None``."""
     try:
         trading, data, corp = ai.alpaca_clients()
@@ -27,6 +27,7 @@ def execute_ingest_job(job: IngestJobOut) -> Optional[str]:
             job.end,
             tickers=job.tickers,
             feed=job.feed,
+            dataset=job.dataset,
             log=lambda m: _log.info("ingest %s: %s", job.id, m),
             on_phase=lambda p: repo.update_progress(job.id, phase=p),
             on_progress=lambda done, total, bars: repo.update_progress(
@@ -49,10 +50,8 @@ async def ingest_worker_loop(stop: asyncio.Event) -> None:
             _log.warning("ingest queue unavailable: %s", exc)
             job = None
         if job is None:
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
-            except TimeoutError:
-                pass
             continue
         err = await asyncio.to_thread(execute_ingest_job, job)
         if err is not None:

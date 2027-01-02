@@ -5,14 +5,14 @@ Revises: 0001_baseline
 Create Date: 2026-03-18
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "0002_drop_non_us_equity_indexes"
-down_revision: Union[str, Sequence[str], None] = "0001_baseline"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "0001_baseline"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # Kept: DOWJONES, NASDAQ100, SP100, SP500, SP600 (see INDEX_SOURCE_TO_CODE).
 _NON_US_CODES = (

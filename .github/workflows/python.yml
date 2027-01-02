@@ -1,0 +1,24 @@
+name: Python
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --extra api --extra timescale --extra ml --extra dev
+      - run: uv run pytest -q --ignore=tests/test_timescale_integration.py
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --extra api --extra timescale --extra ml --extra dev
+      - run: uv run pytest -q tests/test_timescale_integration.py tests/test_api/test_api_integration.py
+        env:
+          SHUNYA_RUN_TIMESCALE_CONTAINER: "1"

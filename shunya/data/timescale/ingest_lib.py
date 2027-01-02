@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import Connection, func
 from sqlalchemy.dialects.postgresql import insert
 
 from shunya.db.models import Symbol
 
+_BATCH = 5000
 _NAME_MAX = 2048
 
 
@@ -22,19 +23,14 @@ def ensure_symbols(
 
     When ``display_names`` is set, non-empty values update ``symbols.name`` on insert/conflict.
     """
+    names = {str(k): str(v or "").strip()[:_NAME_MAX] or None for k, v in (display_names or {}).items()}
     out: dict[str, int] = {}
-    dn = display_names or {}
-    for t in tickers:
-        tick = str(t)
-        nm = str(dn.get(tick) or "").strip()[:_NAME_MAX]
-        stmt = insert(Symbol).values(ticker=tick, name=nm or None)
-        # A no-op SET (ticker = excluded.ticker) makes RETURNING yield the existing row's id.
-        set_ = {"ticker": stmt.excluded.ticker}
-        if nm:
-            set_["name"] = func.coalesce(func.nullif(stmt.excluded.name, ""), Symbol.name)
-        out[tick] = int(
-            conn.execute(
-                stmt.on_conflict_do_update(index_elements=[Symbol.ticker], set_=set_).returning(Symbol.id)
-            ).scalar_one()
+    rows = [{"ticker": t, "name": names.get(t)} for t in dict.fromkeys(map(str, tickers))]
+    for k in range(0, len(rows), _BATCH):
+        stmt = insert(Symbol).values(rows[k : k + _BATCH])
+        # Setting the name (or keeping it) makes RETURNING yield the ids of existing rows too.
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[Symbol.ticker], set_={"name": func.coalesce(stmt.excluded.name, Symbol.name)}
         )
+        out.update({t: int(i) for t, i in conn.execute(stmt.returning(Symbol.ticker, Symbol.id)).all()})
     return out

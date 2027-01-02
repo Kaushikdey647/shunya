@@ -35,14 +35,21 @@ Alpaca raw daily bars + trading calendar + corporate actions into `alpaca_bars_d
 
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `--symbols "AAPL MSFT"` | — | Space- or comma-separated tickers. Mutually exclusive with `--scope`; one is required. |
-| `--scope {tradable,data,all}` | — | Symbols from the DB: `is_alpaca_tradable`, `has_alpaca_data`, or all (probes delisted names for data too). |
+| `--symbols "AAPL MSFT"` | — | Space- or comma-separated tickers. One of `--symbols`, `--index`, `--scope` is required. |
+| `--index CODE` | — | Current members of `SP100`, `SP500`, `NASDAQ100`, `DOWJONES` or `SP600`. |
+| `--scope {tradable,data,assets,all}` | — | Symbols from the DB: `is_alpaca_tradable`, `has_alpaca_data`, every Alpaca asset including delisted ones, or all. |
+| `--dataset {daily,preclose}` | `daily` | `preclose` also builds the bars `close`-mode alphas use. |
+| `--top N` | none | Keep symbols among the top N by dollar volume in some month of the range. |
 | `--start YYYY-MM-DD` | required | SIP history begins 2016. |
 | `--end YYYY-MM-DD` | required | Clamped to 15 minutes before now; open sessions are skipped. |
 | `--feed {sip,iex}` | `sip` | `iex` only as a fallback. |
 | `--skip-corporate-actions` | off | Bars and calendar only. |
 | `--db-limit N` | none | With `--scope`: max symbols. |
 | `--db-offset N` | `0` | With `--scope`: skip the first N symbols. |
+
+### `sync-factors`
+
+Daily Fama-French factors into `ff_factors_daily`, used by the factor section of backtest reports. No options.
 
 ### `ingest-corporate-actions`
 
@@ -79,13 +86,15 @@ Without a zip, the command refreshes the given `--ciks`, else every Alpaca-trada
 
 ## `shunya-live`
 
-The daily live runner (Alpaca, REST only). Uses `DATABASE_URL` (or `SHUNYA_DATABASE_URL`), and refuses real-money keys unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
+The daily live runner (Alpaca, REST only). Like `shunya-timescale`, it reads the nearest `.env`; variables that are already set win. Uses `DATABASE_URL` (or `SHUNYA_DATABASE_URL`), and refuses real-money keys unless `SHUNYA_LIVE_ALLOW_REAL_MONEY=1`.
 
 | Command | Options | Meaning |
 |---------|---------|---------|
-| `migrate` | — | Apply the `live_*` table migrations. |
-| `tick` | `--now ISO8601` (override the current time, for testing) | One scheduler firing; run from cron every ~15 minutes. Exit 0 when the result is `ok` or `halted`, else 1. |
-| `plan` | `--book BOOK_ID` (required) | Dry run: compute targets and orders for a book without submitting. |
+| `migrate` | — | Upgrade the schema. |
+| `run` | `--no-ingest` (another job updates the bars) | Scheduler loop: ticks when something can be due, ingests bars after each session, loads close-mode history early, alerts on position drift. |
+| `tick` | `--now ISO8601` (override the current time, for testing) | One scheduler firing. A 15-minute cron is enough for `open` mode; `close` mode has a 4-minute window, so use `run`. Exit 0 when the result is `ok` or `halted`, else 1. |
+| `plan` | `--book BOOK_ID` (required), `--mode {open,close}` (default `open`), `--now ISO8601` (preview the cycle of another time) | Dry run: compute targets and orders for a book without submitting. Exit 1 when the signal session has no bars yet; use `--now` with a time in a past session. |
+| `trades` | `--limit N` (default 50), `--json` | Fetch new fills from Alpaca, list the trade log, and compare it with our orders. Exit 1 when a quantity differs. |
 | `halt` | `--level {halt,cancel,flatten}` (default `cancel`), `--reason TEXT` (required) | Engage the kill switch. |
 | `resume` | `--reason TEXT` (required) | Re-arm trading. |
 | `status` | — | Kill switch, heartbeat, account, books, ledger drift (JSON). |

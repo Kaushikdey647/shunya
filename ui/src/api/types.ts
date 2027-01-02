@@ -2,10 +2,6 @@
 export type FeatureMode = 'full' | 'ohlcv_only'
 export type TradingAxisMode = 'observed' | 'canonical'
 export type MarketDataProvider = 'auto' | 'timescale'
-export type DecayMode = 'ema' | 'linear'
-export type NanPolicy = 'strict' | 'zero_fill'
-export type TemporalMode = 'bar_step' | 'elapsed_trading_time'
-export type Neutralization = 'none' | 'market' | 'sector' | 'industry'
 export type SectorCapMode = 'rescale' | 'raise'
 export type ConstraintsMode = 'rescale' | 'raise'
 
@@ -24,27 +20,24 @@ export interface FinTsRequest {
   strict_empty?: boolean
 }
 
-export interface FinStratConfig {
-  decay_mode?: DecayMode
-  decay?: number
-  decay_window?: number
-  signal_delay?: number
-  nan_policy?: NanPolicy
-  temporal_mode?: TemporalMode
-  neutralization?: Neutralization
-  truncation?: number
-  max_single_weight?: number | null
-}
+export type ExecutionMode = 'open' | 'close'
+
+export type BarDataset = 'daily' | 'preclose'
 
 export interface CostModel {
   commission?: number
   slippage_frac?: number
+  /** Square-root impact: this times sqrt(order value / day's dollar volume). */
+  impact_frac?: number
+  /** Yearly fee on the value of short positions. */
+  borrow_rate?: number
+  regulatory_fees?: boolean
 }
 
 export interface ConstraintsConfig {
-  sector_gross_cap_fraction?: number | null
-  sector_cap_mode?: SectorCapMode
-  sector_group_column?: string
+  group_gross_cap_fraction?: number | null
+  group_gross_cap_mode?: SectorCapMode
+  group_column?: string
   group_net_cap_fraction?: number | null
   turnover_budget_fraction?: number | null
   adv_participation_fraction?: number | null
@@ -59,76 +52,40 @@ export interface FinBtConfig {
   validate_finite_targets?: boolean
 }
 
-export interface AlphaCreate {
-  name: string
-  description?: string | null
-  /** Module source defining `alpha(ctx)`. */
-  source_code: string
-  finstrat_config: FinStratConfig
-  /** Optional saved universe used as default for portfolio union / backtests. */
-  default_universe_id?: string | null
-}
-
-export interface AlphaPatch {
-  name?: string | null
-  description?: string | null
-  source_code?: string | null
-  finstrat_config?: FinStratConfig | null
-  default_universe_id?: string | null
+/** The `BACKTEST` dict of an algorithm file. */
+export interface AlgorithmBacktest {
+  index: string | null
+  universe: string | null
+  tickers: string[]
+  tier: string | null
+  benchmark: string | null
+  include_test_period: boolean
+  skip_missing: boolean
+  finbt: FinBtConfig
 }
 
 export interface AlphaOut {
-  id: string
+  /** Null when the file has never been valid. */
+  id: string | null
   name: string
+  file: string
   description: string | null
   source_code: string
   finstrat_config: Record<string, unknown>
-  default_universe_id?: string | null
-  created_at: string
-  updated_at: string
+  backtest: AlgorithmBacktest | null
+  /** Why it cannot run; null when it can. */
+  error: string | null
+  warnings: string[]
+  updated_at: string | null
 }
 
-export interface AlphaLintDiagnostic {
-  severity: string
-  message: string
-  startLineNumber: number
-  startColumn: number
-  endLineNumber: number
-  endColumn: number
-}
-
-export interface AlphaLintBodyResponse {
-  diagnostics: AlphaLintDiagnostic[]
-}
-
-export interface AlphaAssistMarker {
-  severity: string
-  message: string
-  startLineNumber: number
-  startColumn: number
-  endLineNumber: number
-  endColumn: number
-}
-
-export interface AlphaAssistIssue {
-  id: string
-  severity: string
-  message: string
-  startLineNumber: number
-  startColumn: number
-  endLineNumber: number
-  endColumn: number
-  corrected_body?: string | null
-}
-
-export interface AlphaAssistBodyResponse {
-  issues: AlphaAssistIssue[]
-  /** Coordinate mirror for legacy consumers. */
-  markers: AlphaAssistMarker[]
+export interface AlphaListOut {
+  folder: string
+  algorithms: AlphaOut[]
 }
 
 export interface AlphaAssistBacktestReviewRequest {
-  source_body: string
+  source_code: string
   alpha_name?: string | null
   alpha_description?: string | null
   metrics: Record<string, unknown>
@@ -138,8 +95,6 @@ export interface AlphaAssistBacktestReviewRequest {
 export interface AlphaAssistBacktestReviewResponse {
   summary_points: string[]
   risk_points: string[]
-  summary_markdown: string
-  suggested_body?: string | null
 }
 
 export interface EquityIndexOut {
@@ -254,27 +209,6 @@ export interface UniverseTickerListOut {
   tickers: string[]
 }
 
-export interface BacktestCreate {
-  alpha_id: string
-  /** When set, server resolves constituents from Timescale. */
-  index_code?: string | null
-  /** Saved custom universe (mutually exclusive with index_code). */
-  universe_id?: string | null
-  fin_ts: FinTsRequest
-  finstrat_override?: FinStratConfig | null
-  finbt?: FinBtConfig
-  /** Explicit benchmark (e.g. SPY); omitted → cap-weighted total return of the members. */
-  benchmark_ticker?: string | null
-  /** When true, result metrics and series include the test window from 2025-01-01 onward. */
-  include_test_period_in_results?: boolean
-  /**
-   * When true with index_code: drop constituents with no OHLCV in the window.
-   */
-  omit_index_members_missing_ohlcv?: boolean
-  /** When true with universe_id: drop members missing OHLCV in the window. */
-  omit_universe_members_missing_ohlcv?: boolean
-}
-
 export type BacktestJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
 export interface BacktestJobOut {
@@ -292,6 +226,8 @@ export interface BacktestJobOut {
   created_at: string
   started_at: string | null
   finished_at: string | null
+  suite_id?: string | null
+  scenario_key?: string | null
 }
 
 export interface BacktestLogLine {
@@ -319,6 +255,7 @@ export type BacktestBenchmarkPayload = Record<string, unknown> & {
   correlation?: number | null
   n_overlap?: number
   benchmark_total_return_pct?: number | null
+  excess_return_pct?: number | null
   benchmark_equity_curve?: Record<string, unknown>[]
 }
 
@@ -331,6 +268,72 @@ export interface BacktestTradeEvent {
   value: number | null
   /** Closed at the last close because the stock has no later bars (not a market fill). */
   delisted?: boolean
+}
+
+export interface YearlyReturn {
+  year: number
+  return_pct: number | null
+}
+
+/** Same signals rerun with the assumed costs multiplied. */
+export interface CostScenario {
+  multiplier: number
+  total_return_pct: number | null
+  cagr_pct: number | null
+  sharpe_ratio: number | null
+  max_drawdown_pct: number | null
+}
+
+export type LiquidityTier = 'top100' | 'top200' | 'top500' | 'top1000'
+
+export interface ScenarioSuiteCreate {
+  alpha_id: string
+  tier: LiquidityTier
+  warmup_days?: number
+  finbt?: FinBtConfig
+  include_test_period?: boolean
+}
+
+export interface ScenarioFeasibility {
+  key: string
+  label: string
+  regime: string
+  event: string
+  start: string
+  end: string
+  data_start: string
+  feasible: boolean
+  reason: string | null
+  members: number
+  missing_tickers: string[]
+  missing_dataset: BarDataset | null
+}
+
+export interface ScenarioResult extends ScenarioFeasibility {
+  job_id: string | null
+  status: BacktestJobStatus | null
+  error_message: string | null
+  metrics: Record<string, number | null> | null
+}
+
+export interface ScenarioSuite {
+  id: string
+  alpha_id: string
+  alpha_name: string | null
+  tier: LiquidityTier
+  config: Record<string, unknown>
+  created_at: string
+  scenarios: ScenarioResult[]
+  summary: {
+    finished: number
+    total: number
+    positive: number
+    beat_benchmark: number
+    median_return_pct: number | null
+    worst_return_pct: number | null
+    worst_drawdown_pct: number | null
+    median_sharpe: number | null
+  }
 }
 
 export interface BacktestResultPayload {
@@ -348,6 +351,10 @@ export interface BacktestResultPayload {
   return_quantiles?: Record<string, unknown>
   tearsheet_summary?: Record<string, unknown>
   ff_single_factor?: Record<string, unknown>
+  yearly_returns?: YearlyReturn[]
+  /** Only for models trained in the model lab. */
+  training?: TrainingReport
+  cost_sensitivity?: CostScenario[]
 }
 
 export interface DataSummaryRequest extends FinTsRequest {
@@ -485,6 +492,7 @@ export interface AppSettingsEnvironment {
 /** Effective operator tunables (env merged with optional DB overlay). */
 export interface AppRuntimeTunables {
   worker_poll_interval_seconds: number
+  backtest_timeout_seconds: number
   max_target_history_points: number
   max_group_exposure_history_points: number
   max_exposure_history_points: number
@@ -513,6 +521,7 @@ export type AppRuntimeTunableKey = keyof AppRuntimeTunables
 
 export const APP_RUNTIME_TUNABLE_KEYS = [
   'worker_poll_interval_seconds',
+  'backtest_timeout_seconds',
   'max_target_history_points',
   'max_group_exposure_history_points',
   'max_exposure_history_points',
@@ -685,6 +694,9 @@ export interface LiveSleeve {
   id: string
   version_id: string
   name: string
+  execution_mode: ExecutionMode
+  /** False when the strategy also sells short. */
+  long_only: boolean
   n_tickers: number
   weight: number
   status: 'active' | 'paused' | 'draining' | 'retired'
@@ -697,6 +709,7 @@ export interface LiveSleeve {
 export interface LiveRun {
   id: string
   book_id: string
+  mode: ExecutionMode
   session_date: string
   signal_date: string
   status: string
@@ -704,6 +717,23 @@ export interface LiveRun {
   equity: number | null
   detail: Record<string, unknown>
   created_at: string | null
+}
+
+export interface LiveTrade {
+  id: string
+  filled_at: string
+  symbol: string
+  side: string
+  qty: number
+  price: number
+  /** Null for trades that no run placed (manual trades, kill-switch flatten). */
+  client_order_id: string | null
+  slippage_bps: number | null
+}
+
+export interface LiveTradeLog {
+  trades: LiveTrade[]
+  mismatches: { client_order_id: string; symbol: string; recorded_qty: number; alpaca_qty: number }[]
 }
 
 export interface LiveBook {
@@ -787,6 +817,7 @@ export interface IngestJobOut {
   start: string
   end: string
   feed: string
+  dataset: BarDataset
   phase: string
   total_symbols: number
   done_symbols: number
@@ -801,9 +832,141 @@ export interface DownloadCreate {
   tickers: string[]
   start: string
   end: string
+  dataset?: BarDataset
 }
 
 /** ``fields`` of a ``DATA_INCOMPLETE`` error: the download that fills every gap. */
 export interface DataIncompleteFields extends DownloadCreate {
   missing: Record<string, [string, string][]>
+}
+
+export type NetworkSpec =
+  | { kind: 'linear' }
+  | { kind: 'mlp'; hidden: number[]; dropout: number }
+  | { kind: 'gru'; hidden: number; lookback: number; dropout: number }
+  | { kind: 'attention'; width: number; heads: number; dropout: number }
+
+export interface ModelDataset {
+  tier: LiquidityTier | null
+  index: string | null
+  universe_id: string | null
+  features: string[]
+  scaling: 'rank' | 'zscore' | 'none'
+  horizon: number
+  neutral: boolean
+  first_test: string
+  valid_days: number
+}
+
+export interface ModelTraining {
+  epochs: number
+  patience: number
+  learning_rate: number
+  weight_decay: number
+  seeds: number
+}
+
+export interface ModelPortfolio {
+  long_only: boolean
+  max_weight: number
+  cost: number
+}
+
+/** Every network is trained with every loss on the same dataset. */
+export interface Experiment {
+  name: string
+  notes: string | null
+  dataset: ModelDataset
+  networks: NetworkSpec[]
+  losses: string[]
+  training: ModelTraining
+  portfolio: ModelPortfolio
+}
+
+export interface LossInfo {
+  name: string
+  label: string
+  description: string
+  portfolio: boolean
+}
+
+export interface ModelCatalog {
+  features: { name: string; label: string; group: string }[]
+  losses: LossInfo[]
+  networks: { kind: NetworkSpec['kind']; description: string; defaults: NetworkSpec }[]
+  defaults: Experiment
+  max_models: number
+}
+
+export interface ModelSummary {
+  ic?: number | null
+  ic_t?: number | null
+  accuracy?: number | null
+  test_loss?: number
+  valid_loss?: number
+  parameters?: number
+  equal_weight_sharpe?: number
+  sharpe_ratio?: number
+  cagr_pct?: number
+  max_drawdown_pct?: number
+  excess_return_pct?: number
+}
+
+export interface TrainedModel {
+  id: string
+  network: string
+  loss: string
+  status: BacktestJobStatus
+  error_message: string | null
+  summary: ModelSummary | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface ExperimentOut {
+  id: string
+  experiment: Experiment
+  created_at: string
+  trials: TrainedModel[]
+  /** t the best model must exceed to be unlikely from luck alone. */
+  chance_t: number
+}
+
+export interface TrainingPeriod {
+  start: string
+  end: string
+  samples: number
+}
+
+export interface TrainingFold {
+  label: string
+  train: TrainingPeriod
+  valid: TrainingPeriod
+  test: TrainingPeriod
+  networks: { train: number[]; valid: number[]; best_epoch: number; untrained: number; test: number }[]
+  valid_loss: number
+  test_loss: number
+  ic: number | null
+  ic_t: number | null
+  accuracy: number | null
+}
+
+export interface TrainingReport {
+  settings: Record<string, unknown>
+  architecture: { text: string; parameters: number }
+  dataset: {
+    start: string
+    end: string
+    stocks: number
+    stocks_per_day: number
+    samples: number
+    features: { name: string; coverage: number; ic_drop: number }[]
+  }
+  folds: TrainingFold[]
+  test_loss: number
+  valid_loss: number
+  equal_weight: { annual_return_pct: number; sharpe_ratio: number }
+  ic: number | null
+  ic_t: number | null
+  accuracy: number | null
 }
