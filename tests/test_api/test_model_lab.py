@@ -40,6 +40,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
         )  # fmt: skip
         return uid
 
+    monkeypatch.setattr("api.routers.backtests.require_coverage", lambda *_a, **_k: None)
     monkeypatch.setattr(repo, "create", create)
     monkeypatch.setattr(repo, "get", rows.get)
     monkeypatch.setattr(repo, "list_all", lambda: list(rows.values()))
